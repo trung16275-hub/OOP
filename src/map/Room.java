@@ -292,7 +292,7 @@ public class Room {
         }
 
         for (RoomProp prop : props) {
-            if(prop.solid() && bounds.intersects(prop.getBounds())) {
+            if (prop.solid() && bounds.intersects(prop.getCollisionBounds())) {
                 return true;
             }
         }

@@ -260,6 +260,11 @@ public final class RoomTemplate {
         if (room.checkCollision(bounds)) {
             return false;
         }
+        for (RoomProp existing : room.getProps()) {
+            if (existing.solid() && bounds.intersects(existing.getBounds())) {
+                return false;
+            }
+        }
         // Keep a safety margin around every carved door opening
         int minTx = Math.max(0, bounds.x / Room.TILE_SIZE);
         int maxTx = Math.min(room.getWidth() - 1, (bounds.x + bounds.width - 1) / Room.TILE_SIZE);

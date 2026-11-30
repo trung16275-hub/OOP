@@ -64,6 +64,7 @@ public class GamePanel extends JPanel implements Runnable {
 
     public void initNewGame() {
         clearRoomProjectilesAndEffects();
+        renderer.clearRoomTransitionVfx();
         this.currentFloor = 1;
         this.openNote = null;
 
@@ -123,6 +124,7 @@ public class GamePanel extends JPanel implements Runnable {
                 }
                 return;
             }
+            renderer.updateVfx(0.016);
             if (!player.isDead()) {
                 updateState();
             }
@@ -165,6 +167,12 @@ public class GamePanel extends JPanel implements Runnable {
 
         if (keyH.consumeDashPress()) {
             player.startDash(moveX, moveY);
+        }
+
+        if (player.isDashing()) {
+            player.setFlashlightDirection(player.getDashDirectionX(), player.getDashDirectionY());
+        } else if (moveX != 0 || moveY != 0) {
+            player.setFlashlightDirection(moveX, moveY);
         }
 
         double previousX = player.getX();
@@ -212,8 +220,10 @@ public class GamePanel extends JPanel implements Runnable {
                 Point spawnPos = nextRoom.getDoorSpawnPosition(doorDir);
                 player.setX(spawnPos.x);
                 player.setY(spawnPos.y);
+                player.syncFlashlightPosition();
                 clearRoomProjectilesAndEffects();
                 room.getEnemies().forEach(Enemy::onRoomEntered);
+                renderer.triggerRoomTransitionVfx();
             }
         }
 
@@ -262,11 +272,12 @@ public class GamePanel extends JPanel implements Runnable {
         //5. Cap nhat chuyen floor
         if (worldMap.isFloorCleared()) {
             Rectangle bound = player.getMovementBounds();
-            if (room.getTile((bound.x + bound.width / 2) / Room.TILE_SIZE,
-                    (bound.y + bound.height / 2) / Room.TILE_SIZE)  == TileType.PORTAL) {
+            if (room.getTile((int)player.getCenterX() / Room.TILE_SIZE,
+                    (int) player.getCenterY() / Room.TILE_SIZE)  == TileType.PORTAL) {
                 if (currentFloor < 3) {
                     currentFloor++;
                     createFloor();
+                    renderer.triggerRoomTransitionVfx();
                 } else {
                     winGame();
                     return;
@@ -275,7 +286,7 @@ public class GamePanel extends JPanel implements Runnable {
         }
 
         //update light system
-        renderer.getLightSystem().update(room, 0.016);
+        renderer.getLightSystem().update(room, player, 0.016);
 
     }
 
@@ -293,6 +304,7 @@ public class GamePanel extends JPanel implements Runnable {
             Point spawnCenter = room.getCenterSpawnPosition(player.getWidth(),player.getHeight());
             player.setX(spawnCenter.x);
             player.setY(spawnCenter.y);
+            player.syncFlashlightPosition();
 
         }
     }
