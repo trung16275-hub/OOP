@@ -28,6 +28,7 @@ public class GameRenderer {
     private static final int PLAYER_WALK_FRAME_DURATION_MS = 190;
     private static final int PLAYER_ATTACK_FRAME_DURATION_MS = 80;
     private static final int PLAYER_PICKUP_FRAME_DURATION_MS = 140;
+    private static final int PLAYER_INTERACT_FRAME_DURATION_MS = 140;
     private static final int PLAYER_DEATH_FRAME_DURATION_MS = 200;
     private static final int VHS_GRAIN_FRAME_COUNT = 4;
     private static final double ROOM_TRANSITION_DURATION_SEC = 0.40;
@@ -465,19 +466,32 @@ public class GameRenderer {
         long pickupStartTime = player.getPickupAnimationStartTime();
         long pickupEndTime = pickupStartTime
                 + (pickupFrames == null ? 0 : pickupFrames.length * PLAYER_PICKUP_FRAME_DURATION_MS);
+        BufferedImage[] interactFrames = animations.getFrames("player.interact");
+        long interactStartTime = player.getInteractAnimationStartTime();
+        if (interactStartTime >= pickupStartTime && interactStartTime < pickupEndTime) {
+            interactStartTime = pickupEndTime;
+        }
+        long interactEndTime = interactStartTime
+                + (interactFrames == null ? 0 : interactFrames.length * PLAYER_INTERACT_FRAME_DURATION_MS);
+
         long hurtStartTime = player.getHurtAnimationStartTime();
         if (hurtStartTime >= pickupStartTime && hurtStartTime < pickupEndTime) {
             hurtStartTime = pickupEndTime;
         }
+        if (hurtStartTime >= interactStartTime && hurtStartTime < interactEndTime) {
+            hurtStartTime = interactEndTime;
+        }
         long hurtElapsed = now - hurtStartTime;
         String state = player.isDead() ? "death"
                 : pickupStartTime > 0 && now < pickupEndTime ? "pickup"
+                : interactStartTime > 0 && now >= interactStartTime && now < interactEndTime ? "interact"
                 : hurtStartTime > 0 && hurtElapsed  >= 0 && hurtElapsed < Player.HURT_ANIMATION_DURATION_MS ? "hurt"
                 : player.isDashing() ? "dash"
                 : player.isAttacking() ? "attack"
                 : player.isMoving() ? "walk" : "idle";
         BufferedImage[] frames = switch (state) {
             case "pickup" -> pickupFrames;
+            case "interact" -> interactFrames;
             case "dash" -> animations.getFrames("player.dash");
             default -> animations.getFrames(spriteKey + "." + state);
         };
@@ -492,6 +506,7 @@ public class GameRenderer {
             int frameIndex = switch (state) {
                 case "death" -> (int) Math.min(deathElapsedMs / PLAYER_DEATH_FRAME_DURATION_MS, lastFrame);
                 case "pickup" -> (int) ((now - pickupStartTime) / PLAYER_PICKUP_FRAME_DURATION_MS);
+                case "interact" -> (int) ((now - interactStartTime) / PLAYER_INTERACT_FRAME_DURATION_MS);
                 case "hurt" -> Math.min((int) (hurtElapsed
                         * frames.length / Player.HURT_ANIMATION_DURATION_MS), lastFrame);
                 case "dash" -> Math.min((int) ((now - player.getDashStartTime())

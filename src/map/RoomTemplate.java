@@ -141,11 +141,8 @@ public final class RoomTemplate {
         Room.RoomType type = room.getRoomType();
         if (type == Room.RoomType.SPAWN) {
             addSpawnRoomProps(room, rand);
+            addSpawnNote(room);
             addOfficeClutter(room, rand);
-            int boardX = (room.getWidth() / 2 - 3) * Room.TILE_SIZE;
-            int boardY = (room.getPadY() + 2) * Room.TILE_SIZE;
-            room.addWallDecal(new RoomDecal("/floor1/props_addon/prop_whiteboard_notes.png",
-                    boardX, boardY, 64, 44, 0, false, 1.0f, "boss1"));
             return pickupAnchors;
         }
 
@@ -211,6 +208,49 @@ public final class RoomTemplate {
 
         addOfficeClutter(room, rand);
         return pickupAnchors;
+    }
+
+    private static void addSpawnNote(Room room) {
+        int preferredTileX = room.getWidth() / 2 - 3;
+        int boardY = (room.getPadY() + 2) * Room.TILE_SIZE;
+        int minTileX = room.getPadX() + 2;
+        int maxTileX = room.getWidth() - room.getPadX() - 4;
+        int bestDistance = Integer.MAX_VALUE;
+        RoomDecal bestPosition = null;
+
+        for (int tx = minTileX; tx <= maxTileX; tx++) {
+            int distance = Math.abs(tx - preferredTileX);
+            RoomDecal note = new RoomDecal("/floor1/props_addon/prop_whiteboard_notes.png",
+                    tx * Room.TILE_SIZE, boardY, 64, 44, 0, false, 1.0f, "boss1");
+            if (distance < bestDistance && canPlaceWallDecal(room, note)) {
+                bestPosition = note;
+                bestDistance = distance;
+            }
+        }
+
+        room.addWallDecal(bestPosition);
+    }
+
+    private static boolean canPlaceWallDecal(Room room, RoomDecal decal) {
+        int ts = Room.TILE_SIZE;
+        Rectangle bounds = new Rectangle(decal.x(), decal.y(), decal.width(), decal.height());
+        int maxTileX = (bounds.x + bounds.width - 1) / ts;
+        int maxTileY = (bounds.y + bounds.height - 1) / ts;
+        for (int tx = bounds.x / ts; tx <= maxTileX; tx++) {
+            for (int ty = bounds.y / ts; ty <= maxTileY; ty++) {
+                if (room.getTile(tx, ty) != TileType.WALL) {
+                    return false;
+                }
+            }
+        }
+
+        bounds.grow(4, 4);
+        for (RoomDecal existing : room.getWallDecals()) {
+            if (bounds.intersects(existing.x(), existing.y(), existing.width(), existing.height())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static void addSpawnRoomProps(Room room, Random rand) {
@@ -331,18 +371,19 @@ public final class RoomTemplate {
         int accentCount = room.getRoomSize() == Room.RoomSize.BIG ? 4 : 2;
         for (int i = 0; i < accentCount; i++) {
             int tx = floorMinX + 1 + rand.nextInt(Math.max(1, floorMaxX - floorMinX - 1));
-            if (room.getTile(tx, room.getPadY() + 2) != TileType.WALL) {
-                continue; // skip north door cutout
-            }
             String sprite = wallAccents[rand.nextInt(wallAccents.length)];
+            RoomDecal decal;
             if (sprite.contains("whiteboard")) {
-                room.addWallDecal(new RoomDecal(sprite, tx * ts, northWallMidY + 2, 42, 30));
+                decal = new RoomDecal(sprite, tx * ts, northWallMidY + 2, 42, 30);
             } else if (sprite.contains("clock")) {
-                room.addWallDecal(new RoomDecal(sprite, tx * ts + 4, northWallMidY - 4, 24, 24));
+                decal = new RoomDecal(sprite, tx * ts + 4, northWallMidY - 4, 24, 24);
             } else if (sprite.contains("exit_sign")) {
-                room.addWallDecal(new RoomDecal(sprite, tx * ts + 2, (room.getPadY() + 1) * ts + 6, 28, 16));
+                decal = new RoomDecal(sprite, tx * ts + 2, (room.getPadY() + 1) * ts + 6, 28, 16);
             } else {
-                room.addWallDecal(new RoomDecal(sprite, tx * ts, northWallBotY, ts, ts, 0, false, 0.75f));
+                decal = new RoomDecal(sprite, tx * ts, northWallBotY, ts, ts, 0, false, 0.75f);
+            }
+            if (canPlaceWallDecal(room, decal)) {
+                room.addWallDecal(decal);
             }
         }
     }

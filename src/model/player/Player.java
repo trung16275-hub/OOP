@@ -35,6 +35,7 @@ public class Player extends Combatant {
     private long attackAnimationStartTime;
     private long hurtAnimationStartTime;
     private long pickupAnimationStartTime;
+    private long interactAnimationStartTime;
     private long attackAnimationEndTime;
     private long dashStartTime;
     private long dashEndTime;
@@ -277,6 +278,14 @@ public class Player extends Combatant {
 
     public long getPickupAnimationStartTime() {
         return pickupAnimationStartTime;
+    }
+
+    public void startInteractAnimation() {
+        interactAnimationStartTime = System.currentTimeMillis();
+    }
+
+    public long getInteractAnimationStartTime() {
+        return interactAnimationStartTime;
     }
 
     public boolean isHurt() {

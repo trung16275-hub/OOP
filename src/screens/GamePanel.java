@@ -121,6 +121,7 @@ public class GamePanel extends JPanel implements Runnable {
                 keyH.consumeWeaponSwitchPress();
                 if (closeNote || toggleNote) {
                     openNote = null;
+                    player.startInteractAnimation();
                 }
                 return;
             }
