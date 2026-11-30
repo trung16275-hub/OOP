@@ -8,6 +8,7 @@ import model.Projectile;
 import model.pickup.Pickup;
 import model.prop.RoomProp;
 import model.weapon.Ak47;
+import model.boss.Boss;
 import model.boss.Boss4;
 import model.RoomEffect;
 import model.player.Player;
@@ -630,11 +631,16 @@ public class GameRenderer {
             }
             if (frames != null && frames.length > 0) {
                 int frameIndex = enemy.resolveAnimFrameIndex(state, frames.length);
+                Composite previousComposite = g2.getComposite();
+                if (enemy instanceof Boss boss && boss.isHitFlashing()) {
+                    g2.setComposite(AlphaComposite.SrcOver.derive(0.55f));
+                }
                 if (enemy.getFacingX() >= 0) {
                     g2.drawImage(frames[frameIndex], x, y, w, h, null);
                 } else {
                     g2.drawImage(frames[frameIndex], x + w, y, -w, h, null);
                 }
+                g2.setComposite(previousComposite);
                 return;
             }
         }

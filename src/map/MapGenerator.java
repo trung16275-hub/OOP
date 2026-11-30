@@ -162,7 +162,7 @@ public class MapGenerator {
         for (Room r : map.getRooms()) {
             if (r.getRoomType() == Room.RoomType.BOSS) {
                 Enemy boss = switch (floorLevel) {
-                    case 1 -> new Boss1();
+                    case 1 -> new Boss2();
                     case 2 -> new Boss2();
                     case 3 -> new Boss4();
                     default -> throw new IllegalArgumentException(

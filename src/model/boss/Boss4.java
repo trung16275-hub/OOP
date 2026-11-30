@@ -1,12 +1,11 @@
 package model.boss;
 
 import model.Combatant;
-import model.Enemy;
 import model.player.Player;
 import map.Room;
 import java.awt.Rectangle;
 import map.TileType;
-public class Boss4 extends Enemy {
+public class Boss4 extends Boss {
 
     private static final String DEFAULT_NAME = "Duller";
     private static final int DEFAULT_MAX_HP = 300;
@@ -399,18 +398,16 @@ private void handleInWall(Player player, Room room, long now) {
     // =========================================================
     @Override
 public void takeDamage(int amount) {
-    if (state == State.DEATH || submergedInWall) return;
+    if (amount <= 0 || isDead() || submergedInWall) return;
 
     super.takeDamage(amount);
-    isArmActive = false;
-    isGrabbingPlayer = false;
 
     if (getHp() <= 0) {
         enterDeathState();
         return;
     }
 
-    if (state != State.PANIC_SPRINT) {
+    if (state == State.SHADOW_AMBUSH) {
         long now = System.nanoTime();
         state = State.PANIC_SPRINT;
         sprintStartTime = now;

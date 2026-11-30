@@ -3,10 +3,9 @@ package model.creep;
 
 import map.Room;
 import model.Combatant;
-import model.Enemy;
 import model.player.Player;
 
-public class AttackCreep extends Enemy {
+public class AttackCreep extends Creep {
 
     private static final int MAX_HP = 30;
     private static final int SPEED = 3;
@@ -17,12 +16,10 @@ public class AttackCreep extends Enemy {
 
     private static final long ATTACK_COOLDOWN_NANOS = 1_000_000_000L;
     private static final long ATTACK_ANIMATION_NANOS = 350_000_000L;
-    private static final long HURT_ANIMATION_NANOS = 250_000_000L;
     private static final long DEATH_ANIMATION_NANOS = 600_000_000L;
 
     private long nextAttackTime = 0L;
     private long attackAnimationEndTime = 0L;
-    private long hurtAnimationEndTime = 0L;
     private long deathAnimationEndTime = 0L;
 
     private boolean moving = false;
@@ -42,7 +39,7 @@ public class AttackCreep extends Enemy {
 
         long now = System.nanoTime();
 
-        if (now < hurtAnimationEndTime) {
+        if (isStaggered()) {
             moving = false;
             return;
         }
@@ -124,16 +121,11 @@ public void takeDamage(int damage) {
 
     super.takeDamage(damage);
 
-    long now = System.nanoTime();
-
     if (isDead()) {
-        deathAnimationEndTime = now + DEATH_ANIMATION_NANOS;
+        deathAnimationEndTime = System.nanoTime() + DEATH_ANIMATION_NANOS;
 
         moving = false;
         attackAnimationEndTime = 0L;
-        hurtAnimationEndTime = 0L;
-    } else {
-        hurtAnimationEndTime = now + HURT_ANIMATION_NANOS;
     }
 }
 
@@ -150,7 +142,7 @@ public String getSpriteKey() {
 
         long now = System.nanoTime();
 
-        if (now < hurtAnimationEndTime) {
+        if (isStaggered()) {
             return "hurt";
         }
 
