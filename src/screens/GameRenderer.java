@@ -30,6 +30,11 @@ public class GameRenderer {
     private static final int PLAYER_ATTACK_FRAME_DURATION_MS = 80;
     private static final int PLAYER_HURT_FRAME_DURATION_MS = 80;
     private static final int PLAYER_DEATH_FRAME_DURATION_MS = 200;
+    // Horizontal body offsets from each Bat frame's center, as fractions of frame height.
+    private static final float[] BAT_IDLE_BODY_OFFSETS = {0.08f, 0.08f, 0.08f, 0.06f};
+    private static final float[] BAT_WALK_BODY_OFFSETS = {-0.10f, -0.13f, -0.03f, -0.10f};
+    private static final float[] BAT_ATTACK_BODY_OFFSETS = {0.12f, -0.04f, -0.21f, -0.10f};
+    private static final float[] BAT_HURT_BODY_OFFSETS = {0.02f, 0.17f, 0.02f, -0.09f};
 
     private BufferedImage contactShadowImage;
     private BufferedImage aoNorthImage;
@@ -486,6 +491,20 @@ public class GameRenderer {
             int drawY = y + h - drawHeight;
 
             Rectangle feet = player.getHurtBounds();
+            if (spriteKey.equals("player_bat")) {
+                float[] bodyOffsets = switch (isHurt && !player.isDead() ? "hurt" : state) {
+                    case "idle" -> BAT_IDLE_BODY_OFFSETS;
+                    case "walk" -> BAT_WALK_BODY_OFFSETS;
+                    case "attack" -> BAT_ATTACK_BODY_OFFSETS;
+                    case "hurt" -> BAT_HURT_BODY_OFFSETS;
+                    default -> null;
+                };
+                if (bodyOffsets != null && frameIndex < bodyOffsets.length) {
+                    float bodyOffset = bodyOffsets[frameIndex] * drawHeight;
+                    float bodyCenter = drawWidth / 2f + (player.isFacingLeft() ? -bodyOffset : bodyOffset);
+                    drawX = Math.round(feet.x + feet.width / 2f - bodyCenter);
+                }
+            }
             int shadowW = Math.round(feet.width * 1.15f);
             int shadowH = Math.max(8, Math.round(shadowW * 0.35f));
             renderContactShadow(g2, feet.x + feet.width / 2, feet.y + feet.height + 2, shadowW, shadowH);
