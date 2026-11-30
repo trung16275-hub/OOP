@@ -27,7 +27,7 @@ public class GameRenderer {
     private static final int PLAYER_IDLE_FRAME_DURATION_MS = 250;
     private static final int PLAYER_WALK_FRAME_DURATION_MS = 190;
     private static final int PLAYER_ATTACK_FRAME_DURATION_MS = 80;
-    private static final int PLAYER_HURT_FRAME_DURATION_MS = 80;
+    private static final int PLAYER_PICKUP_FRAME_DURATION_MS = 140;
     private static final int PLAYER_DEATH_FRAME_DURATION_MS = 200;
     private static final int VHS_GRAIN_FRAME_COUNT = 4;
     private static final double ROOM_TRANSITION_DURATION_SEC = 0.40;
@@ -461,20 +461,26 @@ public class GameRenderer {
         int h = player.getHeight();
         String spriteKey = getPlayerSpriteKey(player);
         long now = System.currentTimeMillis();
+        BufferedImage[] pickupFrames = animations.getFrames("player.pickup");
+        long pickupStartTime = player.getPickupAnimationStartTime();
+        long pickupEndTime = pickupStartTime
+                + (pickupFrames == null ? 0 : pickupFrames.length * PLAYER_PICKUP_FRAME_DURATION_MS);
         long hurtStartTime = player.getHurtAnimationStartTime();
+        if (hurtStartTime >= pickupStartTime && hurtStartTime < pickupEndTime) {
+            hurtStartTime = pickupEndTime;
+        }
         long hurtElapsed = now - hurtStartTime;
-        BufferedImage[] hurtFrames = animations.getFrames(spriteKey + ".hurt");
-        boolean isHurt = hurtStartTime != 0 && hurtElapsed >= 0 && hurtFrames != null
-                && hurtElapsed / PLAYER_HURT_FRAME_DURATION_MS < hurtFrames.length;
         String state = player.isDead() ? "death"
-                : player.isHurt() ? "hurt"
+                : pickupStartTime > 0 && now < pickupEndTime ? "pickup"
+                : hurtStartTime > 0 && hurtElapsed  >= 0 && hurtElapsed < Player.HURT_ANIMATION_DURATION_MS ? "hurt"
                 : player.isDashing() ? "dash"
                 : player.isAttacking() ? "attack"
                 : player.isMoving() ? "walk" : "idle";
-        String animationKey = state.equals("dash")
-            ? "player.dash"
-            : spriteKey + "." + state;
-        BufferedImage[] frames = isHurt && !player.isDead() ? hurtFrames : animations.getFrames(animationKey);
+        BufferedImage[] frames = switch (state) {
+            case "pickup" -> pickupFrames;
+            case "dash" -> animations.getFrames("player.dash");
+            default -> animations.getFrames(spriteKey + "." + state);
+        };
         int frameDuration = switch (state) {
             case "attack" -> PLAYER_ATTACK_FRAME_DURATION_MS;
             case "walk" -> PLAYER_WALK_FRAME_DURATION_MS;
@@ -485,7 +491,8 @@ public class GameRenderer {
             int lastFrame = frames.length - 1;
             int frameIndex = switch (state) {
                 case "death" -> (int) Math.min(deathElapsedMs / PLAYER_DEATH_FRAME_DURATION_MS, lastFrame);
-                case "hurt" -> Math.min((int) ((now - player.getHurtAnimationStartTime())
+                case "pickup" -> (int) ((now - pickupStartTime) / PLAYER_PICKUP_FRAME_DURATION_MS);
+                case "hurt" -> Math.min((int) (hurtElapsed
                         * frames.length / Player.HURT_ANIMATION_DURATION_MS), lastFrame);
                 case "dash" -> Math.min((int) ((now - player.getDashStartTime())
                         * frames.length / Player.DASH_DURATION_MS), lastFrame);
@@ -503,7 +510,7 @@ public class GameRenderer {
 
             Rectangle feet = player.getHurtBounds();
             if (spriteKey.equals("player_bat")) {
-                float[] bodyOffsets = switch (isHurt && !player.isDead() ? "hurt" : state) {
+                float[] bodyOffsets = switch (state) {
                     case "idle" -> BAT_IDLE_BODY_OFFSETS;
                     case "walk" -> BAT_WALK_BODY_OFFSETS;
                     case "attack" -> BAT_ATTACK_BODY_OFFSETS;

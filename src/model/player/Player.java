@@ -34,6 +34,7 @@ public class Player extends Combatant {
     private boolean facingLeft;
     private long attackAnimationStartTime;
     private long hurtAnimationStartTime;
+    private long pickupAnimationStartTime;
     private long attackAnimationEndTime;
     private long dashStartTime;
     private long dashEndTime;
@@ -268,6 +269,14 @@ public class Player extends Combatant {
         if (amount > 0) {
             armor += Math.min(amount, Integer.MAX_VALUE - armor);
         }
+    }
+
+    public void startPickupAnimation() {
+        pickupAnimationStartTime = System.currentTimeMillis();
+    }
+
+    public long getPickupAnimationStartTime() {
+        return pickupAnimationStartTime;
     }
 
     public boolean isHurt() {

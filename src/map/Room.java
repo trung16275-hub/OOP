@@ -405,7 +405,12 @@ public class Room {
         if (index < 0) {
             return;
         }
-        Pickup remaining = pickups.get(index).collect(player, weapons);
+        Pickup pickup = pickups.get(index);
+        Pickup remaining = pickup.collect(player, weapons);
+        if (remaining == pickup) {
+            return;
+        }
+        player.startPickupAnimation();
         if (remaining == null) {
             pickups.remove(index);
         } else {
