@@ -8,7 +8,6 @@ import model.Projectile;
 import model.pickup.Pickup;
 import model.prop.RoomProp;
 import model.weapon.Ak47;
-import model.boss.Boss3;
 import model.boss.Boss4;
 import model.RoomEffect;
 import model.player.Player;
@@ -764,62 +763,6 @@ public class GameRenderer {
                     2 * tileSize, 2 * tileSize, null);
         }
     }
-        private void renderBoss3Lasers(Graphics2D g2, Boss3 boss) {
-        Stroke oldStroke = g2.getStroke();
-        Color oldColor = g2.getColor();
-
-
-        double centerX = boss.getX() + boss.getWidth() / 2.0;
-        double centerY = boss.getY() + boss.getHeight() / 2.0;
-        double baseAngle = boss.getLaserBaseAngle();
-        double length = boss.getLaserLength();
-        int count = boss.getLaserCount();
-
-        for (int i = 0; i < count; i++) {
-            double angle = baseAngle + i * (Math.PI / 2.0);
-            int endX = (int) (centerX + Math.cos(angle) * length);
-            int endY = (int) (centerY + Math.sin(angle) * length);
-
-            // Viền ngoài phát sáng (đỏ mờ)
-            g2.setColor(new Color(255, 50, 50, 120));
-            g2.setStroke(new BasicStroke(12f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g2.drawLine((int) centerX, (int) centerY, endX, endY);
-
-            // Lõi tia laze (trắng sáng)
-            g2.setColor(Color.WHITE);
-            g2.setStroke(new BasicStroke(4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g2.drawLine((int) centerX, (int) centerY, endX, endY);
-        }
-
-        g2.setStroke(oldStroke);
-        g2.setColor(oldColor);
-    }
-
-    private void renderBoss3Healing(Graphics2D g2, Boss3 boss) {
-        Stroke oldStroke = g2.getStroke();
-        Color oldColor = g2.getColor();
-
-        int padding = 10;
-        int x = (int) boss.getX() - padding;
-        int y = (int) boss.getY() - padding;
-        int w = boss.getWidth() + padding * 2;
-        int h = boss.getHeight() + padding * 2;
-
-        // Vòng hào quang xanh lá khi đang hồi máu
-        g2.setColor(new Color(46, 204, 113, 70));
-        g2.fillOval(x, y, w, h);
-        g2.setColor(new Color(46, 204, 113, 220));
-        g2.setStroke(new BasicStroke(3f));
-        g2.drawOval(x, y, w, h);
-
-        g2.setStroke(oldStroke);
-        g2.setColor(oldColor);
-    }
-
-
-
-
-
     private boolean isWalkable(Room room, int x, int y) {
         if (room == null || x < 0 || x >= room.getWidth() || y < 0 || y >= room.getHeight()) {
             return false;
@@ -1040,9 +983,6 @@ public class GameRenderer {
             }
             int sortY = (int) Math.round(enemy.getY() + enemy.getHeight());
             entries.add(new RenderEntry(sortY, () -> {
-                if (enemy instanceof Boss3 boss3 && boss3.isFiringLaser()) {
-                    renderBoss3Lasers(g2, boss3);
-                }
                 if (enemy instanceof Boss4 boss4) {
                     renderBoss4SafeZone(g2, boss4);
                     if (boss4.isSubmergedInWall()) {
@@ -1053,9 +993,6 @@ public class GameRenderer {
                     renderBoss4Arm(g2, boss4);
                 } else {
                     renderEnemy(g2, enemy);
-                }
-                if (enemy instanceof Boss3 boss3 && boss3.isHealing()) {
-                    renderBoss3Healing(g2, boss3);
                 }
             }));
         }

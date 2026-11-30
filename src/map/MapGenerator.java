@@ -3,8 +3,8 @@ package map;
 
 import model.Enemy;
 import model.boss.Boss1;
+import model.boss.Boss4;
 import model.boss.boss2.Boss2;
-import model.boss.Boss3;
 import model.creep.AttackCreep;
 import model.creep.Wretch;
 import screens.lighting.*;
@@ -164,7 +164,7 @@ public class MapGenerator {
                 Enemy boss = switch (floorLevel) {
                     case 1 -> new Boss1();
                     case 2 -> new Boss2();
-                    case 3 -> new Boss3();
+                    case 3 -> new Boss4();
                     default -> throw new IllegalArgumentException(
                             "Unsupported floor: " + floorLevel
                     );

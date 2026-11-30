@@ -1,5 +1,5 @@
 _Genre: Objective / Escape Crawler
-Core Loop: Explore each Backrooms floor -> Scavenge props (E) for ammo & heals -> Find 3 Floor Objectives to unlock the Boss Room -> Defeat the Floor Boss -> Step into the PORTAL to descend to the next floor (escape Floor 3 to win).
+Core Loop: Explore each Backrooms floor -> Scavenge props (E) for ammo & heals -> Find 3 Floor Objectives to unlock the Boss Room -> Defeat the bosses on Floors 1 and 2 to unlock their portals. On Floor 3, defeat Duller and step into the exit portal to win.
 
 
 Game Rules : 
