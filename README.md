@@ -1,4 +1,4 @@
-Genre: Objective / Escape Crawler
+_Genre: Objective / Escape Crawler
 Core Loop: Explore each Backrooms floor -> Scavenge props (E) for ammo & heals -> Find 3 Floor Objectives to unlock the Boss Room -> Defeat the Floor Boss -> Step into the PORTAL to descend to the next floor (escape Floor 3 to win).
 
 
@@ -8,15 +8,15 @@ Game Rules :
 - Space để bắn / chém và T để đổi vũ khí ( tạm thời 2 vũ khí ) .
 
 # Reccent Contribution 
-- Vũ Đình An : làm intro, gameOver; Vẽ basic asset: map, player, prob, pickup ; Cơ chế random phòng, spawn item, cơ chế chuyển floor; Quản lý asset trong gamerender và gamePanel, tối ưu class.
-- Nguyễn Quốc Anh : thiết kế class player, di chuyển, thuộc tính, animation (attack, dash, hurt, die ) , cơ chế pickup, enemy note ; quản lý logic và các class;
-- Nguyễn Đức Trung : boss4 , Duck
-- Hoàng Anh : boss2 , stalker.
-- Bảo : boss1 , ... 
+- Vũ Đình An : map dev , engine dev
+- Nguyễn Quốc Anh : combat dev , gameplay dev.
+- Nguyễn Đức Trung : creep dev
+- Hoàng Anh : creep dev
+- Bảo : creep dev
   
 # TO DO LIST :
 
-- Làm nốt 3 creep : logic , asset. ( mỗi người 1 con ).
+- Làm nốt 3 creep : logic ( mỗi người 1 con , lấy asset sẵn trong repo ) . 
 - Làm sound : player gồm hurt , shoot , swing bat , footstep, die, pick đồ. Creep : hurt - chung cho cả boss và creep . Các sound riêng cho boss : 1 sound đặc trưng.
 - Làm 1 asset như người hướng dẫn ở spawn room : giới thiệu qua bối cảnh nhân vật. ( chỉ cần idle)
 - ( Optional ) : có 1 asset huster , ai muốn làm có thể thêm vào làm intro để dẫn dắt đến backroom hoặc kết chuyện quay lại thế giới thật.
@@ -29,3 +29,4 @@ All done before 23:59 - 26/11
  Các bạn làm thì gửi lên nhóm phần ý tưởng , code thì commit còn merge thì không tự merge.
 
 
+_
