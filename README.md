@@ -6,21 +6,22 @@ Game Rules :
 - Nhân vật có chỉ số HP, Ammor Tính theo chỉ số ( 100 - 30 ) . Speed 4 dang oke
 - Nhân vật chỉ có thể gây damage với vũ khí ( tạm thời sẽ là ak47 và gậy ).
 - Space để bắn / chém và T để đổi vũ khí ( tạm thời 2 vũ khí ) .
-  
+
+# Reccent Contribution 
+- Vũ Đình An : làm intro, gameOver; Vẽ basic asset: map, player, prob, pickup ; Cơ chế random phòng, spawn item, cơ chế chuyển floor; Quản lý asset trong gamerender và gamePanel, tối ưu class.
+- Nguyễn Quốc Anh : thiết kế class player, di chuyển, thuộc tính, animation (attack, dash, hurt, die ) , cơ chế pickup, enemy note ; quản lý logic và các class;
+- Nguyễn Đức Trung : boss4 , Duck
+- Hoàng Anh : boss2 , stalker.
+- Bảo : boss1 , ... 
   
 # TO DO LIST :
-## Sprint 1:
-### QAnh
-- (new Class) Prop.Java, PickupItem.java 
-- Ammo, Almond Water, Armor, Objective item, etc... sẽ được rải rác quanh map , ở những chỗ như ngăn tủ , máy tính , thùng rác.
-- Nhân vật chuyển động ( Dùng gif ở trong  có sẵn ) . Bao gồm : Di chuyển , đứng yên , bị đánh, tấn công ( ở cả 2 dạng ), (new) die and dash.
-### 3 bạn Trung
-- Hoàn thiện 3 Boss, vẽ ảnh dần và chỉnh 
-- Tạo creep ( min 3 loại ) . Lên ý tưởng design + phương thức tấn công (eg. fast melee/ balanced chase/ ranged)
-- Sử dụng EnemyFactory để sinh quái theo phòng/ floor
-### An
-- Làm Map, escape loop (floor 2/3 prototype)
-   
+
+- Làm nốt 3 creep : logic , asset. ( mỗi người 1 con ).
+- Làm sound : player gồm hurt , shoot , swing bat , footstep, die, pick đồ. Creep : hurt - chung cho cả boss và creep . Các sound riêng cho boss : 1 sound đặc trưng.
+- Làm 1 asset như người hướng dẫn ở spawn room : giới thiệu qua bối cảnh nhân vật. ( chỉ cần idle)
+- ( Optional ) : có 1 asset huster , ai muốn làm có thể thêm vào làm intro để dẫn dắt đến backroom hoặc kết chuyện quay lại thế giới thật.
+- Chỉnh thông số spawn prob và kích thước sao cho chuẩn.
+
 All done before 23:59 - 26/11
 ## Sprint 2: After sprint 1 merges
 
