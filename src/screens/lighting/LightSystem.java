@@ -10,10 +10,18 @@ import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 
 public class LightSystem {
+    private static final float PLAYER_HALO_RADIUS = 60f;
+    private static final double FLASHLIGHT_TURN_SPEED = 14.0;
+    private static final int FLASHLIGHT_MASK_W = 400;
+    private static final int FLASHLIGHT_MASK_H = 340;
+    private static final double FLASHLIGHT_ORIGIN_X = 18.0;
+
     private final BufferedImage lightMap;
     private BufferedImage lampFixtureImage;
     private final BufferedImage tubeLightMask;
     private final BufferedImage overheadLightMask;
+    private final BufferedImage flashlightMask;
+    private final BufferedImage playerHaloMask;
     private final Graphics2D lightG;
 
 
@@ -28,16 +36,35 @@ public class LightSystem {
         );
         this.lightG = lightMap.createGraphics();
         this.lightG.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        this.lightG.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         lampFixtureImage = AssetLoader.loadImage("/floor1/props/lamp_fixture.png");
         this.tubeLightMask = createTubeLightMask(440, 120, 36.0, 205.0);
         this.overheadLightMask = createOverheadLightMask(320, 210);
+        this.flashlightMask = createFlashlightMask(FLASHLIGHT_MASK_W, FLASHLIGHT_MASK_H, FLASHLIGHT_ORIGIN_X);
+        this.playerHaloMask = createPlayerHaloMask(160);
     }
 
     public void update(Room room, double deltaSeconds) {
+        update(room, null, deltaSeconds);
+    }
+
+    public void update(Room room, Player player, double deltaSeconds) {
         elapsedTime += deltaSeconds;
         if (room != null) {
             for (LightSource light : room.getLights()) {
                 light.update(elapsedTime);
+            }
+        }
+        if (player != null) {
+            player.syncFlashlightPosition();
+            LightSource flashlight = player.getFlashlight();
+            if (flashlight != null) {
+                double current = flashlight.getAngle();
+                double target = player.getTargetFlashlightAngle();
+                double diff = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+                double blend = 1.0 - Math.exp(-FLASHLIGHT_TURN_SPEED * Math.max(0.0, deltaSeconds));
+                flashlight.setAngle(current + diff * blend);
+                flashlight.update(elapsedTime);
             }
         }
     }
@@ -58,13 +85,20 @@ public class LightSystem {
             }
         }
 
+        // Carve player flashlight beam and close ambient halo
+        if (player != null && !player.isDead()) {
+            player.syncFlashlightPosition();
+            LightSource flashlight = player.getFlashlight();
+            if (flashlight != null) {
+                drawRoomLightCutout(flashlight, camX, camY);
+            }
+        }
+
         // 3. Composite the carved darkness mask onto the main screen
         screenG2.drawImage(lightMap, 0, 0, null);
 
         // 4. Optional subtle additive/translucent color tint for atmosphere
-        if (room != null) {
-            drawColorTints(screenG2, player, room, camX, camY);
-        }
+        drawColorTints(screenG2, player, room, camX, camY);
     }
 
     private void drawRadialCutout(float sx, float sy, float radius, float intensity) {
@@ -109,62 +143,214 @@ public class LightSystem {
             lightG.drawImage(overheadLightMask, drawX, drawY, drawW, drawH, null);
 
             lightG.setComposite(oldComp);
+        } else if (light.getType() == LightSource.Type.FLASHLIGHT) {
+            drawFlashlightCutout(sx, sy, light.getRadius(), light.getAngle(), intensity);
         } else {
             drawRadialCutout(sx, sy, light.getRadius(), intensity);
+        }
+    }
+
+    private void drawFlashlightCutout(float sx, float sy, float beamLength, double angle, float intensity) {
+        if (intensity <= 0) return;
+
+        // Soft personal glow around the player so the flashlight origin isn't in pitch shadow
+        drawRadialCutout(sx, sy, PLAYER_HALO_RADIUS, intensity * 0.78f);
+
+        if (flashlightMask == null || beamLength <= 0) return;
+
+        double maxMaskDist = FLASHLIGHT_MASK_W - FLASHLIGHT_ORIGIN_X;
+        double scale = beamLength / maxMaskDist;
+        int drawW = Math.round((float) (FLASHLIGHT_MASK_W * scale));
+        int drawH = Math.round((float) (FLASHLIGHT_MASK_H * scale));
+        int drawOriginX = Math.round((float) (FLASHLIGHT_ORIGIN_X * scale));
+
+        Composite oldComp = lightG.getComposite();
+        AffineTransform oldTx = lightG.getTransform();
+        try {
+            lightG.setComposite(AlphaComposite.getInstance(AlphaComposite.DST_OUT, Math.min(1f, intensity)));
+            lightG.translate(sx, sy);
+            lightG.rotate(angle);
+            lightG.drawImage(flashlightMask, -drawOriginX, -drawH / 2, drawW, drawH, null);
+        } finally {
+            lightG.setTransform(oldTx);
+            lightG.setComposite(oldComp);
+        }
+    }
+
+    private void drawFlashlightTint(Graphics2D screenG2, LightSource flashlight, int camX, int camY) {
+        float intensity = flashlight.getCurrentIntensity();
+        if (intensity <= 0) return;
+
+        float sx = (float) (flashlight.getWorldX() - camX);
+        float sy = (float) (flashlight.getWorldY() - camY);
+
+        if (playerHaloMask != null) {
+            int haloSize = Math.round(PLAYER_HALO_RADIUS * 1.6f);
+            screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.10f * intensity));
+            screenG2.drawImage(playerHaloMask, Math.round(sx - haloSize / 2f), Math.round(sy - haloSize / 2f),
+                    haloSize, haloSize, null);
+        }
+
+        if (flashlightMask != null && flashlight.getRadius() > 0) {
+            double maxMaskDist = FLASHLIGHT_MASK_W - FLASHLIGHT_ORIGIN_X;
+            double scale = flashlight.getRadius() / maxMaskDist;
+            int drawW = Math.round((float) (FLASHLIGHT_MASK_W * scale));
+            int drawH = Math.round((float) (FLASHLIGHT_MASK_H * scale));
+            int drawOriginX = Math.round((float) (FLASHLIGHT_ORIGIN_X * scale));
+
+            AffineTransform oldTx = screenG2.getTransform();
+            Object oldInterp = screenG2.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
+            try {
+                screenG2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.17f * intensity));
+                screenG2.translate(sx, sy);
+                screenG2.rotate(flashlight.getAngle());
+                screenG2.drawImage(flashlightMask, -drawOriginX, -drawH / 2, drawW, drawH, null);
+            } finally {
+                screenG2.setTransform(oldTx);
+                if (oldInterp != null) {
+                    screenG2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, oldInterp);
+                }
+            }
         }
     }
 
     private void drawColorTints(Graphics2D screenG2, Player player, Room room, int camX, int camY) {
         Composite oldComp = screenG2.getComposite();
 
-        for (LightSource light : room.getLights()) {
-            if (light.getType() == LightSource.Type.FLUORESCENT_TUBE) {
-                int sx = (int) (light.getWorldX() - camX);
-                int sy = (int) (light.getWorldY() - camY);
-                float intensity = light.getCurrentIntensity();
+        if (room != null) {
+            for (LightSource light : room.getLights()) {
+                if (light.getType() == LightSource.Type.FLUORESCENT_TUBE) {
+                    int sx = (int) (light.getWorldX() - camX);
+                    int sy = (int) (light.getWorldY() - camY);
+                    float intensity = light.getCurrentIntensity();
 
-                // 1. Subtle warm tint across the flared cone
-                int maskX = Math.round(sx - tubeLightMask.getWidth() / 2.0f);
-                int maskY = Math.round(sy - 10);
-                screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.14f * intensity));
-                screenG2.drawImage(tubeLightMask, maskX, maskY, null);
+                    // 1. Subtle warm tint across the flared cone
+                    int maskX = Math.round(sx - tubeLightMask.getWidth() / 2.0f);
+                    int maskY = Math.round(sy - 10);
+                    screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.14f * intensity));
+                    screenG2.drawImage(tubeLightMask, maskX, maskY, null);
 
-                // 2. Draw the fixture sprite at full opacity, then dim it if flickering
-                screenG2.setComposite(oldComp);
-                if (lampFixtureImage != null) {
-                    int fx = sx - 36;
-                    int fy = sy - 20;
-                    screenG2.drawImage(lampFixtureImage, fx, fy, 72, 12, null);
+                    // 2. Draw the fixture sprite at full opacity, then dim it if flickering
+                    screenG2.setComposite(oldComp);
+                    if (lampFixtureImage != null) {
+                        int fx = sx - 36;
+                        int fy = sy - 20;
+                        screenG2.drawImage(lampFixtureImage, fx, fy, 72, 12, null);
 
-                    if (intensity < 0.99f) {
-                        int dimAlpha = Math.min(200, Math.round((1f - intensity) * 200));
-                        screenG2.setColor(new Color(5, 5, 10, dimAlpha));
-                        screenG2.fillRect(fx, fy, 72, 12);
+                        if (intensity < 0.99f) {
+                            int dimAlpha = Math.min(200, Math.round((1f - intensity) * 200));
+                            screenG2.setColor(new Color(5, 5, 10, dimAlpha));
+                            screenG2.fillRect(fx, fy, 72, 12);
+                        }
                     }
+                } else if (light.getType() == LightSource.Type.OVERHEAD_PANEL) {
+                    int sx = (int) (light.getWorldX() - camX);
+                    int sy = (int) (light.getWorldY() - camY);
+                    float intensity = light.getCurrentIntensity();
+
+                    int drawW = Math.round(light.getRadius() * 2.0f);
+                    int drawH = Math.round(light.getRadius() * 1.32f);
+                    int drawX = Math.round(sx - drawW / 2.0f);
+                    int drawY = Math.round(sy - drawH / 2.0f);
+
+                    // Warm fluorescent cast on the floor below an unseen ceiling troffer
+                    screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.12f * intensity));
+                    screenG2.drawImage(overheadLightMask, drawX, drawY, drawW, drawH, null);
+
+                    // Subtle brighter hotspot at the center of the light pool
+                    int coreW = Math.round(drawW * 0.55f);
+                    int coreH = Math.round(drawH * 0.55f);
+                    screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.06f * intensity));
+                    screenG2.drawImage(overheadLightMask, sx - coreW / 2, sy - coreH / 2, coreW, coreH, null);
+                } else if (light.getType() == LightSource.Type.FLASHLIGHT) {
+                    drawFlashlightTint(screenG2, light, camX, camY);
                 }
-            } else if (light.getType() == LightSource.Type.OVERHEAD_PANEL) {
-                int sx = (int) (light.getWorldX() - camX);
-                int sy = (int) (light.getWorldY() - camY);
-                float intensity = light.getCurrentIntensity();
-
-                int drawW = Math.round(light.getRadius() * 2.0f);
-                int drawH = Math.round(light.getRadius() * 1.32f);
-                int drawX = Math.round(sx - drawW / 2.0f);
-                int drawY = Math.round(sy - drawH / 2.0f);
-
-                // Warm fluorescent cast on the floor below an unseen ceiling troffer
-                screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.12f * intensity));
-                screenG2.drawImage(overheadLightMask, drawX, drawY, drawW, drawH, null);
-
-                // Subtle brighter hotspot at the center of the light pool
-                int coreW = Math.round(drawW * 0.55f);
-                int coreH = Math.round(drawH * 0.55f);
-                screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.06f * intensity));
-                screenG2.drawImage(overheadLightMask, sx - coreW / 2, sy - coreH / 2, coreW, coreH, null);
             }
         }
 
+        if (player != null && !player.isDead() && player.getFlashlight() != null) {
+            drawFlashlightTint(screenG2, player.getFlashlight(), camX, camY);
+        }
+
         screenG2.setComposite(oldComp);
+    }
+
+    /** Pre-bakes a dual-cone tactical flashlight beam (bright focused hotspot + soft wide spill). */
+    private BufferedImage createFlashlightMask(int w, int h, double originX) {
+        BufferedImage mask = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        double cy = h / 2.0;
+        double maxDist = w - originX;
+        double outerHalfAngle = Math.toRadians(31.0);
+        double innerHalfAngle = Math.toRadians(14.5);
+        double lensGlowRadius = 32.0;
+
+        for (int y = 0; y < h; y++) {
+            double dy = y - cy;
+            for (int x = 0; x < w; x++) {
+                double dx = x - originX;
+                double dist = Math.hypot(dx, dy);
+                if (dist >= maxDist) continue;
+
+                double normDist = dist / maxDist;
+                double theta = Math.abs(Math.atan2(dy, dx));
+
+                double spill = 0.0;
+                if (theta < outerHalfAngle) {
+                    double a = 1.0 - theta / outerHalfAngle;
+                    double angFade = a * a * (3.0 - 2.0 * a);
+                    double radFade = Math.pow(1.0 - normDist, 1.45);
+                    spill = angFade * radFade * 0.70;
+                }
+
+                double hotspot = 0.0;
+                if (theta < innerHalfAngle) {
+                    double b = 1.0 - theta / innerHalfAngle;
+                    double angFade = b * b * (3.0 - 2.0 * b);
+                    double radFade = Math.pow(1.0 - normDist, 1.05);
+                    hotspot = angFade * radFade * 0.65;
+                }
+
+                double lensGlow = 0.0;
+                if (dist < lensGlowRadius) {
+                    double g = 1.0 - dist / lensGlowRadius;
+                    lensGlow = g * g * (3.0 - 2.0 * g) * 0.60;
+                }
+
+                double combined = Math.min(1.0, spill + hotspot + lensGlow);
+                if (combined <= 0.002) continue;
+
+                // Blend warmer spill into crisp warm-white core hotspot
+                double hotMix = Math.min(1.0, (hotspot + lensGlow * 0.5) * 1.4);
+                int r = 255;
+                int g = (int) Math.round(234.0 + (249.0 - 234.0) * hotMix);
+                int b = (int) Math.round(184.0 + (232.0 - 184.0) * hotMix);
+                int alpha = (int) Math.round(255.0 * combined);
+                mask.setRGB(x, y, (alpha << 24) | (r << 16) | (g << 8) | b);
+            }
+        }
+        return mask;
+    }
+
+    /** Pre-bakes a soft circular warm ambient halo around the player. */
+    private BufferedImage createPlayerHaloMask(int size) {
+        BufferedImage mask = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        double radius = size / 2.0;
+
+        for (int y = 0; y < size; y++) {
+            double ny = (y - radius) / radius;
+            for (int x = 0; x < size; x++) {
+                double nx = (x - radius) / radius;
+                double dist = Math.hypot(nx, ny);
+                if (dist >= 1.0) continue;
+
+                double t = 1.0 - dist;
+                double falloff = t * t * (3.0 - 2.0 * t);
+                int alpha = (int) Math.round(255.0 * Math.pow(falloff, 1.35));
+                mask.setRGB(x, y, (alpha << 24) | 0x00FFF0C4);
+            }
+        }
+        return mask;
     }
 
     /** Pre-bakes a soft, oblique elliptical warm light mask for overhead ceiling panels. */
