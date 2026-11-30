@@ -5,6 +5,7 @@ import map.*;
 import model.Combatant;
 import model.Enemy;
 import model.Projectile;
+import model.pickup.ContainerPickup;
 import model.pickup.Pickup;
 import model.prop.RoomProp;
 import model.weapon.Ak47;
@@ -132,7 +133,9 @@ public class GameRenderer {
         renderRoomEffects(g2, roomEffects);
 
         for (Pickup pickup : room.getPickups()) {
-            renderPickupSprite(g2, pickup.prop());
+            if (!(pickup instanceof ContainerPickup)) {
+                renderPickupSprite(g2, pickup.prop());
+            }
         }
 
         renderWallAmbientOcclusion(g2, room);

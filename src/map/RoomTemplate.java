@@ -1,5 +1,11 @@
 package map;
 
+import model.pickup.AmmoPickup;
+import model.pickup.BandagePickup;
+import model.pickup.ContainerPickup;
+import model.pickup.KevlarArmorPickup;
+import model.pickup.NotePickup;
+import model.pickup.Pickup;
 import model.prop.RoomProp;
 
 import java.awt.Point;
@@ -202,6 +208,9 @@ public final class RoomTemplate {
                 RoomProp prop = createFloor1Prop(ch, tx, ty, rand);
                 if (prop != null && canPlaceSolidProp(room, prop)) {
                     room.addProp(prop);
+                    if (ch == 'D' || ch == 'C') {
+                        addFurniturePickup(room, prop, rand);
+                    }
                 }
             }
         }
@@ -293,6 +302,22 @@ public final class RoomTemplate {
             case 'M' -> new RoomProp("/floor1/props_addon/prop_vending_machine_on.png", px - 3, py - 20, 48, 71, true);
             default -> null;
         };
+    }
+
+    private static void addFurniturePickup(Room room, RoomProp prop, Random rand) {
+        Pickup contents = switch (rand.nextInt(4)) {
+            case 0 -> new AmmoPickup(prop.x(), prop.y());
+            case 1 -> new BandagePickup(prop.x(), prop.y());
+            case 2 -> new KevlarArmorPickup(prop.x(), prop.y());
+            default -> rand.nextBoolean()
+                    ? new NotePickup(prop.x(), prop.y(), "shift_log", "Ghi chép ca trực")
+                    : new NotePickup(prop.x(), prop.y(), "lost_memo", "Tờ nhắn để lại");
+        };
+        String openSpritePath = prop.spriteKey().replace(".png", "_open.png");
+        if (prop.spriteKey().endsWith("/desk_wood_front.png")) {
+            openSpritePath = "/floor1/props_addon/desk_wood_front_open.png";
+        }
+        room.getPickups().add(new ContainerPickup(prop, openSpritePath, contents));
     }
 
     private static boolean canPlaceSolidProp(Room room, RoomProp candidate) {
