@@ -5,6 +5,7 @@ import model.boss.Boss1;
 import model.boss.boss2.Boss2;
 import model.boss.Boss3;
 import screens.lighting.*;
+import model.creep.AttackCreep;
 
 import java.awt.Point;
 import java.util.*;
@@ -142,29 +143,49 @@ public class MapGenerator {
     /**
      * Sinh kẻ thù và Boss vào các phòng.
      */
-    private void populateEnemies(WorldMap map, int floorLevel) {
-        int midPxX = (Room.DEFAULT_WIDTH / 2) * Room.TILE_SIZE;
-        int midPxY = (Room.DEFAULT_HEIGHT / 2) * Room.TILE_SIZE;
+   private void populateEnemies(WorldMap map, int floorLevel) {
+    boolean attackCreepSpawned = false;
 
-        for (Room r : map.getRooms()) {
-            if (r.getRoomType() == Room.RoomType.BOSS) {
-                Enemy boss = switch (floorLevel) {
-                    case 1 -> new Boss1();
-                    case 2 -> new Boss2();
-                    case 3 -> new Boss3();
-                    default -> throw new IllegalArgumentException("Unsupported floor: " + floorLevel);
-                };
-                Point bossSpawnPoint = r.getCenterSpawnPosition(boss.getWidth(),boss.getHeight());
-                boss.setX(bossSpawnPoint.x);
-                boss.setY(bossSpawnPoint.y);
-                r.addEnemy(boss);
-                r.setCleared(false);
-            } else {
-                // Spawn room và các phòng còn lại không có quái
-                r.setCleared(true);
-            }
+    for (Room r : map.getRooms()) {
+        if (r.getRoomType() == Room.RoomType.BOSS) {
+            Enemy boss = switch (floorLevel) {
+                case 1 -> new Boss1();
+                case 2 -> new Boss2();
+                case 3 -> new Boss3();
+                default -> throw new IllegalArgumentException(
+                        "Unsupported floor: " + floorLevel
+                );
+            };
+
+            Point bossSpawnPoint = r.getCenterSpawnPosition(
+                    boss.getWidth(), boss.getHeight()
+            );
+            boss.setX(bossSpawnPoint.x);
+            boss.setY(bossSpawnPoint.y);
+            r.addEnemy(boss);
+            r.setCleared(false);
+
+        } else if (
+                r.getRoomType() == Room.RoomType.NORMAL
+                && !attackCreepSpawned
+        ) {
+            AttackCreep creep = new AttackCreep();
+
+            Point spawnPoint = r.getCenterSpawnPosition(
+                    creep.getWidth(), creep.getHeight()
+            );
+            creep.setX(spawnPoint.x);
+            creep.setY(spawnPoint.y);
+
+            r.addEnemy(creep);
+            r.setCleared(false);
+            attackCreepSpawned = true;
+
+        } else {
+            r.setCleared(true);
         }
     }
+}
 
     private void applyRoomLayouts(WorldMap map, int floorLevel) {
         List<Point> candidatePickups = new ArrayList<>();
