@@ -222,7 +222,7 @@ public final class RoomTemplate {
         RoomProp plant = new RoomProp("/floor1/props_addon/prop_potted_dead_plant.png",
                 (floorMinX + 2) * Room.TILE_SIZE,
                 (floorMinY + 2) * Room.TILE_SIZE,
-                28, 38, true);
+                24, 34, true);
         if (canPlaceSolidProp(room, plant)) {
             room.addProp(plant);
         }
@@ -231,7 +231,7 @@ public final class RoomTemplate {
             RoomProp cooler = new RoomProp("/floor1/props_addon/prop_water_cooler_intact.png",
                     (floorMaxX - 2) * Room.TILE_SIZE,
                     (floorMinY + 2) * Room.TILE_SIZE,
-                    24, 48, true);
+                    19, 54, true);
             if (canPlaceSolidProp(room, cooler)) {
                 room.addProp(cooler);
             }
@@ -242,15 +242,15 @@ public final class RoomTemplate {
         int px = tx * Room.TILE_SIZE;
         int py = ty * Room.TILE_SIZE;
         return switch (token) {
-            case 'D' -> new RoomProp("/floor1/props/desk_wood_front.png", px - 10, py - 4, 86, 60, true);
+            case 'D' -> new RoomProp("/floor1/props/desk_wood_front.png", px - 10, py - 4, 66, 44, true);
             case 'C' -> rand.nextBoolean()
-                    ? new RoomProp("/floor1/props/cabinet_tall_4drawer.png", px + 2, py - 18, 36, 62, true)
-                    : new RoomProp("/floor1/props/cabinet_short_2drawer.png", px + 1, py - 4, 28, 36, true);
-            case 'H' -> new RoomProp("/floor1/props_addon/prop_cubicle_partition_h.png", px - 10, py - 4, 96, 60, true);
-            case 'V' -> new RoomProp("/floor1/props_addon/prop_cubicle_partition_v.png", px + 2, py - 18, 48, 80, true);
-            case 'B' -> new RoomProp("/floor1/props_addon/prop_cardboard_boxes_stacked.png", px - 4, py - 4, 48, 44, true);
-            case 'W' -> new RoomProp("/floor1/props_addon/prop_water_cooler_intact.png", px + 4, py - 16, 36, 60, true);
-            case 'M' -> new RoomProp("/floor1/props_addon/prop_vending_machine_on.png", px - 3, py - 20, 60, 80, true);
+                    ? new RoomProp("/floor1/props/cabinet_tall_4drawer.png", px + 2, py - 18, 27, 60, true)
+                    : new RoomProp("/floor1/props/cabinet_short_2drawer.png", px + 1, py - 4, 25, 33, true);
+            case 'H' -> new RoomProp("/floor1/props_addon/prop_cubicle_partition_h.png", px - 10, py - 4, 64, 43, true);
+            case 'V' -> new RoomProp("/floor1/props_addon/prop_cubicle_partition_v.png", px + 2, py - 18, 28, 56, true);
+            case 'B' -> new RoomProp("/floor1/props_addon/prop_cardboard_boxes_stacked.png", px - 4, py - 4, 35, 32, true);
+            case 'W' -> new RoomProp("/floor1/props_addon/prop_water_cooler_intact.png", px + 4, py - 16, 19, 54, true);
+            case 'M' -> new RoomProp("/floor1/props_addon/prop_vending_machine_on.png", px - 3, py - 20, 48, 71, true);
             default -> null;
         };
     }
