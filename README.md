@@ -16,17 +16,12 @@ Game Rules :
   
 # TO DO LIST :
 
-- Làm nốt 3 creep : logic ( mỗi người 1 con , lấy asset sẵn trong repo ) . 
-- Làm sound : player gồm hurt , shoot , swing bat , footstep, die, pick đồ. Creep : hurt - chung cho cả boss và creep . Các sound riêng cho boss : 1 sound đặc trưng.
-- Làm 1 asset như người hướng dẫn ở spawn room : giới thiệu qua bối cảnh nhân vật. ( chỉ cần idle)
-- ( Optional ) : có 1 asset huster , ai muốn làm có thể thêm vào làm intro để dẫn dắt đến backroom hoặc kết chuyện quay lại thế giới thật.
-- Chỉnh thông số spawn prob và kích thước sao cho chuẩn.
+- Làm nốt 3 creep : logic ( mỗi người 1 con , lấy asset sẵn trong repo ): trung , Hoàng Anh . 
+- Làm sound : player gồm hurt , shoot , swing bat , footstep, die, pick đồ. Creep : hurt - chung cho cả boss và creep . Các sound riêng cho boss : 1 sound đặc trưng. ( Trung ) 
+- Làm 1 asset như người hướng dẫn ở spawn room : giới thiệu qua bối cảnh nhân vật. ( chỉ cần idle).
+- ( Optional ) : có 1 asset huster , ai muốn làm có thể thêm vào làm intro để dẫn dắt đến backroom hoặc kết chuyện quay lại thế giới thật. ( An ) 
+- Chỉnh thông số spawn prob và kích thước sao cho chuẩn. Tạo tương tác cho các prob ( Quốc Anh )
+- 
+- 
+All done before 23:59 - 2/12/2026
 
-All done before 23:59 - 26/11
-## Sprint 2: After sprint 1 merges
-
-
- Các bạn làm thì gửi lên nhóm phần ý tưởng , code thì commit còn merge thì không tự merge.
-
-
-_
