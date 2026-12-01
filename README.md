@@ -16,7 +16,7 @@ Game Rules :
   
 # TO DO LIST :
 
-- Làm nốt 3 creep : logic ( mỗi người 1 con , lấy asset sẵn trong repo ): trung , Hoàng Anh . 
+- Làm nốt 3 creep : logic ( mỗi người 1 con , lấy asset sẵn trong repo ): trung , Hoàng Anh , Bảo. 
 - Làm sound : player gồm hurt , shoot , swing bat , footstep, die, pick đồ. Creep : hurt - chung cho cả boss và creep . Các sound riêng cho boss : 1 sound đặc trưng. ( Trung ) 
 - Làm 1 asset như người hướng dẫn ở spawn room : giới thiệu qua bối cảnh nhân vật. ( chỉ cần idle).
 - ( Optional ) : có 1 asset huster , ai muốn làm có thể thêm vào làm intro để dẫn dắt đến backroom hoặc kết chuyện quay lại thế giới thật. ( An ) 
