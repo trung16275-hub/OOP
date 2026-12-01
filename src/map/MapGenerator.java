@@ -210,6 +210,11 @@ public class MapGenerator {
     }
 
     private void applyRoomLayouts(WorldMap map, int floorLevel) {
+        if (floorLevel == FloorTheme.LEVEL_0_OFFICE.getFloorLevel()) {
+            RoomTemplate.applyFloor1SpawnLayout(map.getSpawnRoom());
+            return;
+        }
+
         List<Point> candidatePickups = new ArrayList<>();
         List<Room> pickupRooms = new ArrayList<>();
         AmmoPickup.Kind ammoKind = AmmoPickup.Kind.forFloor(floorLevel);

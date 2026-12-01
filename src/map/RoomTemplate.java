@@ -134,6 +134,17 @@ public final class RoomTemplate {
 
     private RoomTemplate() {}
 
+    /** Keeps the Floor 1 introductory note as a pickup without placing props or clutter. */
+    public static void applyFloor1SpawnLayout(Room room) {
+        if (room == null || room.getRoomType() != Room.RoomType.SPAWN) {
+            return;
+        }
+
+        int x = (room.getWidth() / 2 - 3) * Room.TILE_SIZE;
+        int y = (room.getPadY() + 4) * Room.TILE_SIZE;
+        room.getPickups().add(new NotePickup(x, y, "boss1", "Đọc hồ sơ"));
+    }
+
     /**
      * Applies a premade Floor 1 layout and office clutter to the given room.
      * Returns candidate pickup points inside the room (guaranteed unobstructed).
