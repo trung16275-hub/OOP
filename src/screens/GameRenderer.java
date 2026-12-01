@@ -67,8 +67,6 @@ public class GameRenderer {
     private BufferedImage bulletImage;
     private BufferedImage armorImage;
     private BufferedImage floorWearPatch;
-    private int lastFirearmAmmo = 30;
-    private int lastFirearmMagazineSize = 30;
 
     private final Map<String, BufferedImage> decalCache = new HashMap<>();
 
@@ -364,14 +362,12 @@ public class GameRenderer {
 
             // Số đạn ở hàng dưới, bên phải.
             if (player.getCurrentWeapon() instanceof Firearm firearm) {
-                lastFirearmAmmo = firearm.getAmmo();
-                lastFirearmMagazineSize = firearm.getMagazineSize();
+                if (bulletImage != null) {
+                    hud.drawImage(bulletImage, x + 100, y + 33, 50, 50, null);
+                }
+                hud.drawString(firearm.getAmmo() + " / " + firearm.getMagazineSize(),
+                        x + 140, y + 64);
             }
-            if (bulletImage != null) {
-                hud.drawImage(bulletImage, x + 100, y + 33, 50, 50, null);
-            }
-            hud.drawString(lastFirearmAmmo + " / " + lastFirearmMagazineSize,
-                    x + 140, y + 64);
 
                 // Dash cooldown indicator: empty while recharging, full when Q is ready.
                 int dashBarX = x + 48;

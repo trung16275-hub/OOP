@@ -11,6 +11,7 @@ import map.WorldMap;
 import model.Enemy;
 import model.Projectile;
 import model.RoomEffect;
+import model.weapon.Pistol;
 import model.weapon.Weapon;
 import screens.input.KeyHandler;
 import screens.lighting.*;
@@ -289,9 +290,8 @@ public class GamePanel extends JPanel implements Runnable {
                 if (currentFloor < FloorTheme.LEVEL_52_SCHOOL.getFloorLevel()) {
                     currentFloor++;
                     if (currentFloor == FloorTheme.LEVEL_52_SCHOOL.getFloorLevel()) {
-                        Weapon ak47 = StartingLoadout.createFirearm(currentFloor);
-                        weapons.set(0, ak47);
-                        player.equip(ak47);
+                        weapons.removeIf(Pistol.class::isInstance);
+                        player.equip(weapons.get(0));
                         player.stopAttackAnimation();
                     }
                     createFloor();
@@ -323,6 +323,9 @@ public class GamePanel extends JPanel implements Runnable {
             player.setX(spawnCenter.x);
             player.setY(spawnCenter.y);
             player.syncFlashlightPosition();
+            if (weapons.size() == 1) {
+                room.getPickups().addAll(StartingLoadout.createFirearmPickups(player, currentFloor));
+            }
 
         }
     }

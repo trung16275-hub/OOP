@@ -13,9 +13,10 @@ public abstract class Firearm extends Weapon {
     private final AmmoPickup.Kind ammoKind;
     private final long shotIntervalNanos;
     private final double bulletSpeed;
-    private int ammo = MAGAZINE_SIZE;
+    private int ammo;
 
-    protected Firearm(String name, AmmoPickup.Kind ammoKind, long shotIntervalMs, double bulletSpeed) {
+    protected Firearm(String name, AmmoPickup.Kind ammoKind, long shotIntervalMs, double bulletSpeed,
+                      boolean loaded) {
         super(name, DAMAGE);
         if (shotIntervalMs < 0 || !Double.isFinite(bulletSpeed) || bulletSpeed <= 0) {
             throw new IllegalArgumentException("Shot interval must be non-negative and bullet speed must be finite and positive.");
@@ -23,6 +24,7 @@ public abstract class Firearm extends Weapon {
         this.ammoKind = ammoKind;
         this.shotIntervalNanos = TimeUnit.MILLISECONDS.toNanos(shotIntervalMs);
         this.bulletSpeed = bulletSpeed;
+        this.ammo = loaded ? MAGAZINE_SIZE : 0;
     }
 
     public int getAmmo() {

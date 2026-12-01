@@ -7,6 +7,10 @@ public class Ak47 extends Firearm {
     private static final double BULLET_SPEED_PIXELS_PER_TICK = 12.0;
 
     public Ak47() {
-        super("AK47", AmmoPickup.Kind.AK47, SHOT_INTERVAL_MS, BULLET_SPEED_PIXELS_PER_TICK);
+        this(true);
+    }
+
+    public Ak47(boolean loaded) {
+        super("AK47", AmmoPickup.Kind.AK47, SHOT_INTERVAL_MS, BULLET_SPEED_PIXELS_PER_TICK, loaded);
     }
 }

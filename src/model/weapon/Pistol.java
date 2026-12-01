@@ -7,6 +7,10 @@ public class Pistol extends Firearm {
     private static final double BULLET_SPEED_PIXELS_PER_TICK = 10.0;
 
     public Pistol() {
-        super("Pistol", AmmoPickup.Kind.PISTOL, SHOT_INTERVAL_MS, BULLET_SPEED_PIXELS_PER_TICK);
+        this(true);
+    }
+
+    public Pistol(boolean loaded) {
+        super("Pistol", AmmoPickup.Kind.PISTOL, SHOT_INTERVAL_MS, BULLET_SPEED_PIXELS_PER_TICK, loaded);
     }
 }
