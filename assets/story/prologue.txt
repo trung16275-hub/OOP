@@ -1,0 +1,34 @@
+# Linear Visual Novel Cutscene Script — Prologue
+# Directives persist across slides until changed, or reset with 'none':
+#   @bg <asset-path | none>
+#   @portrait <asset-path | none>
+#   @speaker <name | none>
+# Separate dialogue slides with one or more blank lines (or ---).
+
+@bg none
+@portrait none
+@speaker none
+The fluorescent lights buzz at sixty hertz—never flickering, never turning off.
+Somewhere above the damp yellow ceiling tiles, the last stairwell vanishes behind sealed drywall.
+
+@bg /floor1/tiles/tile_floor_backrooms.png
+@portrait /player/ak47/idle_0.png
+@speaker HAZMAT-07
+Radio's dead. Compass just spins. Whatever floor this is, it isn't on the facility blueprints.
+
+@speaker HAZMAT-07
+Every corridor smells like wet carpet and ozone. My suit Geiger counter won't stop clicking either.
+
+@bg /floor1/tiles/tile_floor_backrooms.png
+@portrait /floor1/props/monitor_crt_phosphor.png
+@speaker CRT TERMINAL
+[SIGNAL ACQUIRED // LEVEL 0 — "THE LOBBY"]
+CONTAINMENT BREACH CONFIRMED. ELEVATOR ACCESS LOCKED PENDING ENTITY CLEARANCE.
+
+@portrait /player/ak47/idle_0.png
+@speaker HAZMAT-07
+Great. Not an exit—a quarantine zone. And something down that hallway just heard the terminal chime.
+
+@portrait none
+@speaker none
+Check your magazine, keep your flashlight trained ahead, and find the noclip portal to escape.

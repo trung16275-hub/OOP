@@ -231,7 +231,7 @@ public class IntroPanel extends JPanel {
 
     private void activateMenuButton(int index) {
         switch (index) {
-            case BTN_PLAY -> mainFrame.startGame();
+            case BTN_PLAY -> mainFrame.showPrologue();
             case BTN_OPTIONS -> openOptions();
             case BTN_QUIT -> System.exit(0);
             default -> {

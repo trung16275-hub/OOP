@@ -5,6 +5,7 @@ import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
+import java.util.List;
 import javax.swing.AbstractAction;
 import javax.swing.ActionMap;
 import javax.swing.InputMap;
@@ -15,9 +16,12 @@ import javax.swing.JRootPane;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import screens.GamePanel;
+import screens.panels.CutscenePanel;
 import screens.panels.GameOverPanel;
 import screens.panels.GameWinPanel;
 import screens.panels.IntroPanel;
+import story.CutsceneLine;
+import story.CutsceneScript;
 
 public class MainGame extends JFrame {
     public static final int WINDOW_WIDTH = 1024;
@@ -118,6 +122,28 @@ public class MainGame extends JFrame {
     // Hàm gọi màn hình Intro (Thành viên 1 & 2 dùng)
     public void showIntro() {
         setScreen(new IntroPanel(this), false);
+    }
+
+    /**
+     * Plays the opening visual-novel prologue before entering gameplay.
+     */
+    public void showPrologue() {
+        showCutscene("PROLOGUE", "/story/prologue.txt", this::startGame);
+    }
+
+    /**
+     * Displays a full-screen visual-novel cutscene loaded from {@code scriptPath},
+     * invoking {@code onComplete} when finished or skipped.
+     */
+    public void showCutscene(String title, String scriptPath, Runnable onComplete) {
+        List<CutsceneLine> lines = CutsceneScript.load(scriptPath);
+        if (lines.isEmpty()) {
+            if (onComplete != null) {
+                onComplete.run();
+            }
+            return;
+        }
+        setScreen(new CutscenePanel(this, title, lines, onComplete), true);
     }
 
     // Hàm chuyển sang màn hình Game (Thành viên 2 gọi khi bấm nút Start)
