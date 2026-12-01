@@ -8,15 +8,14 @@ import model.boss.boss2.Boss2;
 import model.creep.AttackCreep;
 import model.creep.Wretch;
 import screens.lighting.*;
-import model.creep.AttackCreep;
 
 import java.awt.Point;
 import java.util.*;
 import java.awt.Color;
 
 /**
- * Bá»™ táº¡o báº£n Ä‘á»“ ngáº«u nhiÃªn cho háº§m ngá»¥c.
- * Táº¡o ra chuá»—i phÃ²ng liÃªn káº¿t trÃªn lÆ°á»›i 9x9, xÃ¡c Ä‘á»‹nh phÃ²ng Boss, Shop vÃ  Ä‘áº·t cá»­a Ä‘á»‘i xá»©ng.
+ * Bộ tạo bản đồ ngẫu nhiên cho hầm ngục.
+ * Tạo ra chuỗi phòng liên kết trên lưới 9x9, xác định phòng Boss, Shop và đặt cửa đối xứng.
  */
 public class MapGenerator {
     private final Random rand;
@@ -32,25 +31,25 @@ public class MapGenerator {
     }
 
     public WorldMap generateFloor(int floorLevel) {
-        return generateFloor(floorLevel, 7 + rand.nextInt(3)); // 7 - 9 phÃ²ng má»—i táº§ng
+        return generateFloor(floorLevel, 7 + rand.nextInt(3)); // 7 - 9 phòng mỗi tầng
     }
 
     /**
-     * Sinh toÃ n bá»™ táº§ng háº§m ngá»¥c vá»›i sá»‘ lÆ°á»£ng phÃ²ng má»¥c tiÃªu.
+     * Sinh toàn bộ tầng hầm ngục với số lượng phòng mục tiêu.
      */
     public WorldMap generateFloor(int floorLevel, int targetRooms) {
         WorldMap map = new WorldMap(floorLevel);
         int spawnX = 3;
         int spawnY = 3;
 
-        // 1. Khá»Ÿi táº¡o phÃ²ng SPAWN táº¡i trung tÃ¢m (3, 3)
+        // 1. Khởi tạo phòng SPAWN tại trung tâm (3, 3)
         Room spawnRoom = new Room(Room.RoomSize.SCREEN, Room.RoomType.SPAWN);
         map.addRoom(spawnX, spawnY, spawnRoom);
 
         List<Point> roomPositions = new ArrayList<>();
         roomPositions.add(new Point(spawnX, spawnY));
 
-        // 2. Thuáº­t toÃ¡n ráº½ nhÃ¡nh ngáº«u nhiÃªn (Random Walk / Branching)
+        // 2. Thuật toán rẽ nhánh ngẫu nhiên (Random Walk / Branching)
         Direction[] directions = Direction.values();
         while (roomPositions.size() < targetRooms) {
             Point current = roomPositions.get(rand.nextInt(roomPositions.size()));
@@ -59,12 +58,12 @@ public class MapGenerator {
             int nx = current.x + dir.getDx();
             int ny = current.y + dir.getDy();
 
-            // Giá»›i háº¡n trong pháº¡m vi an toÃ n cá»§a lÆ°á»›i
+            // Giới hạn trong phạm vi an toàn của lưới
             if (nx >= 1 && nx <= WorldMap.GRID_SIZE - 2
                     && ny >= 1 && ny <= WorldMap.GRID_SIZE - 2
                     && !map.hasRoom(nx, ny)) {
 
-                // Kiá»ƒm tra sá»‘ lÆ°á»£ng phÃ²ng ká» cáº­n Ä‘á»ƒ trÃ¡nh cÃ¡c cá»¥m phÃ²ng hÃ¬nh vuÃ´ng dÃ y Ä‘áº·c
+                // Kiểm tra số lượng phòng kề cận để tránh các cụm phòng hình vuông dày đặc
                 if (countAdjacentRooms(map, nx, ny) <= 2
                         && !createsSquareCluster(map, nx, ny)) {
 
@@ -86,19 +85,19 @@ public class MapGenerator {
             }
         }
 
-        // Chá»n 1 phÃ²ng bÃ¬nh thÆ°á»ng xa spawn nháº¥t lÃ m boss room
+        // Chọn 1 phòng bình thường xa spawn nhất làm boss room
         setBossRoom(map, spawnRoom);
 
-        // Äá»¥c cá»­a Ä‘á»‘i xá»©ng giá»¯a cÃ¡c phÃ²ng ká» nhau
+        // Đục cửa đối xứng giữa các phòng kề nhau
         carveDoors(map);
 
-        // Ãp dá»¥ng layout phÃ²ng Ä‘á»‹nh sáºµn
+        // Áp dụng layout phòng định sẵn
         applyRoomLayouts(map, floorLevel);
 
-        // Sinh quÃ¡i váº­t vÃ o cÃ¡c phÃ²ng
+        // Sinh quái vật vào các phòng
         populateEnemies(map, floorLevel);
 
-        // ThÃªm Ä‘Ã¨n
+        // Thêm đèn
         populateLights(map);
 
         return map;
@@ -115,7 +114,7 @@ public class MapGenerator {
     }
 
     /**
-     * Äá»¥c cá»­a káº¿t ná»‘i giá»¯a táº¥t cáº£ cÃ¡c phÃ²ng ká» nhau trong lÆ°á»›i.
+     * Đục cửa kết nối giữa tất cả các phòng kề nhau trong lưới.
      */
     private void carveDoors(WorldMap map) {
         for (Room r : map.getRooms()) {
@@ -154,9 +153,8 @@ public class MapGenerator {
         }
     }
 
-
     /**
-     * Sinh káº» thÃ¹ vÃ  Boss vÃ o cÃ¡c phÃ²ng.
+     * Sinh kẻ thù và Boss vào các phòng.
      */
     private void populateEnemies(WorldMap map, int floorLevel) {
         boolean creepSpawned = false;
@@ -164,7 +162,7 @@ public class MapGenerator {
         for (Room r : map.getRooms()) {
             if (r.getRoomType() == Room.RoomType.BOSS) {
                 Enemy boss = switch (floorLevel) {
-                    case 1 -> new Boss1();
+                    case 1 -> new Boss2();
                     case 2 -> new Boss2();
                     case 3 -> new Boss4();
                     default -> throw new IllegalArgumentException(
@@ -185,9 +183,14 @@ public class MapGenerator {
                     r.getRoomType() == Room.RoomType.NORMAL
                             && !creepSpawned
             ) {
-                Enemy creep = (floorLevel == 2)
-                        ? new Wretch()
-                        : new AttackCreep();
+                // Floor 2 dùng Wretch, các tầng còn lại giữ AttackCreep
+                Enemy creep;
+
+                if (floorLevel == 2) {
+                    creep = new Wretch();
+                } else {
+                    creep = new AttackCreep();
+                }
 
                 Point spawnPoint = r.getCenterSpawnPosition(
                         creep.getWidth(), creep.getHeight()

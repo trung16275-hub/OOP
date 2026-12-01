@@ -43,7 +43,7 @@ public class Wretch extends Creep {
         }
     }
 
-    // Giáº£m sÃ¡t thÆ°Æ¡ng nháº­n vÃ o theo lÆ°á»£ng HP hiá»‡n táº¡i.
+    // Giảm sát thương nhận vào theo lượng HP hiện tại.
     @Override
     public void takeDamage(int damage) {
         if (damage <= 0 || isDead()) {
@@ -67,7 +67,7 @@ public class Wretch extends Creep {
         int reducedDamage =
                 damage * (100 - reductionPercent) / 100;
 
-        // Äáº£m báº£o sÃ¡t thÆ°Æ¡ng dÆ°Æ¡ng khÃ´ng bá»‹ triá»‡t tiÃªu hoÃ n toÃ n.
+        // Đảm bảo sát thương dương không bị triệt tiêu hoàn toàn.
         reducedDamage = Math.max(1, reducedDamage);
 
         super.takeDamage(reducedDamage);
@@ -76,7 +76,7 @@ public class Wretch extends Creep {
 
     }
 
-    // TÄƒng tá»‘c Ä‘á»™ di chuyá»ƒn tá»« 2 lÃªn 3 khi cuá»“ng ná»™.
+    // Tăng tốc độ di chuyển từ 2 lên 3 khi cuồng nộ.
     @Override
     public void move(double dx, double dy, Room room) {
         if (enraged) {
@@ -102,13 +102,13 @@ public class Wretch extends Creep {
 
         faceToward(player);
 
-        // Player náº±m trong vÃ¹ng táº¥n cÃ´ng.
+        // Player nằm trong vùng tấn công.
         if (player.intersectsHurtBox(this)) {
             tryWretchAttack(player);
             return;
         }
 
-        // Äuá»•i theo Player.
+        // Đuổi theo Player.
         double oldX = getX();
         double oldY = getY();
 
@@ -188,3 +188,4 @@ public class Wretch extends Creep {
         }
     }
 }
+

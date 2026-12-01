@@ -1,26 +1,27 @@
-﻿_Genre: Objective / Escape Crawler
+_Genre: Objective / Escape Crawler
 Core Loop: Explore each Backrooms floor -> Scavenge props (E) for ammo & heals -> Find 3 Floor Objectives to unlock the Boss Room -> Defeat the bosses on Floors 1 and 2 to unlock their portals. On Floor 3, defeat Duller and step into the exit portal to win.
 
 
-Game Rules :
-- NhÃ¢n váº­t cÃ³ chá»‰ sá»‘ HP, Ammor TÃ­nh theo chá»‰ sá»‘ ( 100 - 30 ) . Speed 4 dang oke
-- NhÃ¢n váº­t chá»‰ cÃ³ thá»ƒ gÃ¢y damage vá»›i vÅ© khÃ­ ( táº¡m thá»i sáº½ lÃ  ak47 vÃ  gáº­y ).
-- Space Ä‘á»ƒ báº¯n / chÃ©m vÃ  T Ä‘á»ƒ Ä‘á»•i vÅ© khÃ­ ( táº¡m thá»i 2 vÅ© khÃ­ ) .
+Game Rules : 
+- Nhân vật có chỉ số HP, Ammor Tính theo chỉ số ( 100 - 30 ) . Speed 4 dang oke
+- Nhân vật chỉ có thể gây damage với vũ khí ( tạm thời sẽ là ak47 và gậy ).
+- Space để bắn / chém và T để đổi vũ khí ( tạm thời 2 vũ khí ) .
 
-# Reccent Contribution
-- VÅ© ÄÃ¬nh An : map dev , engine dev
-- Nguyá»…n Quá»‘c Anh : combat dev , gameplay dev.
-- Nguyá»…n Äá»©c Trung : creep dev
-- HoÃ ng Anh : creep dev
-- Báº£o : creep dev
-
+# Reccent Contribution 
+- Vũ Đình An : map dev , engine dev
+- Nguyễn Quốc Anh : combat dev , gameplay dev.
+- Nguyễn Đức Trung : creep dev
+- Hoàng Anh : creep dev
+- Bảo : creep dev
+  
 # TO DO LIST :
 
-- LÃ m ná»‘t 3 creep : logic ( má»—i ngÆ°á»i 1 con , láº¥y asset sáºµn trong repo ): trung , HoÃ ng Anh , Báº£o.
-- LÃ m sound : player gá»“m hurt , shoot , swing bat , footstep, die, pick Ä‘á»“. Creep : hurt - chung cho cáº£ boss vÃ  creep . CÃ¡c sound riÃªng cho boss : 1 sound Ä‘áº·c trÆ°ng. ( Trung )
-- LÃ m 1 asset nhÆ° ngÆ°á»i hÆ°á»›ng dáº«n á»Ÿ spawn room : giá»›i thiá»‡u qua bá»‘i cáº£nh nhÃ¢n váº­t. ( chá»‰ cáº§n idle).
-- ( Optional ) : cÃ³ 1 asset huster , ai muá»‘n lÃ m cÃ³ thá»ƒ thÃªm vÃ o lÃ m intro Ä‘á»ƒ dáº«n dáº¯t Ä‘áº¿n backroom hoáº·c káº¿t chuyá»‡n quay láº¡i tháº¿ giá»›i tháº­t. ( An )
-- Chá»‰nh thÃ´ng sá»‘ spawn prob vÃ  kÃ­ch thÆ°á»›c sao cho chuáº©n. Táº¡o tÆ°Æ¡ng tÃ¡c cho cÃ¡c prob ( Quá»‘c Anh )
--
--
+- Làm nốt 3 creep : logic ( mỗi người 1 con , lấy asset sẵn trong repo ): trung , Hoàng Anh , Bảo. 
+- Làm sound : player gồm hurt , shoot , swing bat , footstep, die, pick đồ. Creep : hurt - chung cho cả boss và creep . Các sound riêng cho boss : 1 sound đặc trưng. ( Trung ) 
+- Làm 1 asset như người hướng dẫn ở spawn room : giới thiệu qua bối cảnh nhân vật. ( chỉ cần idle).
+- ( Optional ) : có 1 asset huster , ai muốn làm có thể thêm vào làm intro để dẫn dắt đến backroom hoặc kết chuyện quay lại thế giới thật. ( An ) 
+- Chỉnh thông số spawn prob và kích thước sao cho chuẩn. Tạo tương tác cho các prob ( Quốc Anh )
+- 
+- 
 All done before 23:59 - 2/12/2026
+
