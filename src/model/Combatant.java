@@ -212,7 +212,7 @@ protected void onDamaged() {
             if (bounds.x < 0 || bounds.y < 0
                     || bounds.x + bounds.width > room.getWidth() * Room.TILE_SIZE
                     || bounds.y + bounds.height > room.getHeight() * Room.TILE_SIZE
-                    || room.checkCollision(bounds)) {
+                    || room.checkCollision(bounds) || room.checkCombatantCollision(this, bounds)) {
                 break;
             }
             x += stepX;
@@ -232,36 +232,47 @@ protected void onDamaged() {
 
     public abstract void attack(Combatant target) ;
 
+    public Rectangle getMovementBounds() {
+        return getMovementBounds(x, y);
+    }
+
     protected Rectangle getMovementBounds(double candidateX, double candidateY) {
         return new Rectangle((int) Math.round(candidateX), (int) Math.round(candidateY), width, height);
     }
 
     public void move(double dx, double dy, Room room) {
+        int steps = Math.max(1, (int) Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) * speed));
+        for (int i = 0; i < steps; i++) {
+            moveStep(dx / steps, dy / steps, room);
+        }
+    }
+
+    private void moveStep(double dx, double dy, Room room) {
 
         double stepX = dx * speed;
         double stepY = dy * speed;
 
         Rectangle boxX = getMovementBounds(x + stepX, y);
-        if (!room.checkCollision(boxX)) {
+        if (!room.checkCollision(boxX) && !room.checkCombatantCollision(this, boxX)) {
             x += stepX;
         } else {
             double signX = Math.signum(stepX);
             while (Math.abs(stepX) >= 1.0) {
                 Rectangle microX = getMovementBounds(x + signX, y);
-                if (room.checkCollision(microX)) break;
+                if (room.checkCollision(microX) || room.checkCombatantCollision(this, microX)) break;
                 x += signX;
                 stepX -= signX;
             }
         }
 
         Rectangle boxY = getMovementBounds(x, y + stepY);
-        if (!room.checkCollision(boxY)) {
+        if (!room.checkCollision(boxY) && !room.checkCombatantCollision(this, boxY)) {
             y += stepY;
         } else {
             double signY = Math.signum(stepY);
             while (Math.abs(stepY) >= 1.0) {
                 Rectangle microY = getMovementBounds(x, y + signY);
-                if (room.checkCollision(microY)) break;
+                if (room.checkCollision(microY) || room.checkCombatantCollision(this, microY)) break;
                 y += signY;
                 stepY -= signY;
             }

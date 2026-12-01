@@ -149,6 +149,7 @@ public class GamePanel extends JPanel implements Runnable {
     }
 
     private void updateState() {
+        room.resolveCombatantOverlaps();
         // Cập nhật trạng thái quái vật, nhân vật di chuyển
 
         //1. Cập nhật nhân vật
@@ -228,6 +229,7 @@ public class GamePanel extends JPanel implements Runnable {
             Room nextRoom = worldMap.moveTo(doorDir);
             if (nextRoom != room) {
                 this.room = nextRoom;
+                this.room.setPlayer(player);
                 this.room.setVisited(true);
                 Point spawnPos = nextRoom.getDoorSpawnPosition(doorDir);
                 player.setX(spawnPos.x);
@@ -312,6 +314,7 @@ public class GamePanel extends JPanel implements Runnable {
         clearRoomProjectilesAndEffects();
         worldMap = mapGenerator.generateFloor(currentFloor, 8);
         room = worldMap.getSpawnRoom();
+        if (room != null) room.setPlayer(player);
         renderer.loadTheme(worldMap.getTheme());
 
         renderer.getLightSystem().setAmbientDarkness(

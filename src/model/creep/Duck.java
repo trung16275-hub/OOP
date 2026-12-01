@@ -169,20 +169,21 @@ public class Duck extends Creep {
         int canSpawn = Math.min(2, MAX_DUCKS_PER_ROOM - currentTotal);
         if (canSpawn <= 0) return clones;
 
-        ROOM_SPAWN_COUNTS.put(room, currentTotal + canSpawn);
-        double[] offsetsX = {-18.0, 18.0};
 
         for (int i = 0; i < canSpawn; i++) {
-            double spawnX = getX() + offsetsX[i % offsetsX.length];
+            double spawnX = getX() + (i == 0 ? -1 : 1) * (getWidth() / 2.0 + 2);
             double spawnY = getY();
             if (room.checkCollision(getMovementBounds(spawnX, spawnY))) {
                 spawnX = getX();
             }
             Duck clone = new Duck();
-            clone.setX(spawnX);
-            clone.setY(spawnY);
+            java.awt.Point position = room.findFreePosition(clone, spawnX, spawnY, clones);
+            if (position == null) continue;
+            clone.setX(position.x);
+            clone.setY(position.y);
             clones.add(clone);
         }
+        ROOM_SPAWN_COUNTS.put(room, currentTotal + clones.size());
         return clones;
     }
 

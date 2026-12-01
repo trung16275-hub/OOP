@@ -47,6 +47,14 @@ public abstract class Enemy extends Combatant {
         return hitboxRadius >= 0 ? hitboxRadius : Math.min(getWidth(), getHeight()) / 2.0;
     }
 
+    @Override
+    protected Rectangle getMovementBounds(double candidateX, double candidateY) {
+        int footWidth = Math.max(1, Math.min(getWidth(), (int) Math.round(getHitboxRadius() * 0.8)));
+        int footHeight = Math.max(1, getHeight() / 3);
+        return new Rectangle((int) Math.round(candidateX + (getWidth() - footWidth) / 2.0),
+                (int) Math.round(candidateY + getHeight() - footHeight), footWidth, footHeight);
+    }
+
     public void setHitboxRadius(double hitboxRadius) {
         if (!Double.isFinite(hitboxRadius) || hitboxRadius < 0) {
             throw new IllegalArgumentException("Hitbox radius must be a finite, non-negative value.");
