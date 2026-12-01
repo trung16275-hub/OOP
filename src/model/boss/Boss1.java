@@ -1,10 +1,9 @@
 package model.boss;
 
 import map.Room;
-import model.Enemy;
 import model.player.Player;
 
-public class Boss1 extends Enemy {
+public class Boss1 extends Boss {
 
     private static final String DEFAULT_NAME = "Boss 1";
     private static final int DEFAULT_MAX_HP = 300;
@@ -35,7 +34,6 @@ public class Boss1 extends Enemy {
         CHASE,
         DASH_STRIKE,
         LUNGE_BITE,
-        HURT,
         DEATH
     }
 
@@ -55,9 +53,7 @@ public class Boss1 extends Enemy {
     private boolean dashHit;
     private boolean lungeHit;
 
-    private static final long HURT_DURATION = 320_000_000L;
 
-    private long hurtStartTime;
 
 
     public Boss1() {
@@ -82,15 +78,11 @@ public class Boss1 extends Enemy {
 
     @Override
     protected void onDamaged() {
+        super.onDamaged();
         if (isDead()) {
             state = BossState.DEATH;
             stateStartTime = System.nanoTime();
-            return;
         }
-
-        state = BossState.HURT;
-        hurtStartTime = System.nanoTime();
-        stateStartTime = hurtStartTime;
     }
 
 
@@ -108,23 +100,6 @@ public class Boss1 extends Enemy {
             }
             return;
         }
-
-        // Boss đang bị thương
-        if (state == BossState.HURT) {
-            if (now - hurtStartTime < HURT_DURATION) {
-                return;
-            }
-
-            // Hết animation Hurt, quay lại AI
-            if (player == null || player.isDead()) {
-                state = BossState.IDLE;
-            } else if (canDetect(player)) {
-                state = BossState.CHASE;
-            } else {
-                state = BossState.IDLE;
-            }
-        }
-
 
         // 3. Player không hợp lệ
         if (player == null || player.isDead()) {
@@ -276,7 +251,6 @@ public class Boss1 extends Enemy {
     private static final int LOOP_FRAME_DURATION_MS = 130;
     private static final int DASH_FRAME_DURATION_MS = 38;
     private static final int LUNGE_FRAME_DURATION_MS = 44;
-    private static final int HURT_FRAME_DURATION_MS = 80;
     private static final int DEATH_FRAME_DURATION_MS = 220;
 
     @Override
@@ -290,7 +264,6 @@ public class Boss1 extends Enemy {
             case DASH_STRIKE -> "dash";
             case LUNGE_BITE -> "lunge";
             case CHASE -> "run";
-            case HURT -> "hurt";
             case DEATH -> "death";
             case IDLE -> "idle";
         };
@@ -301,7 +274,6 @@ public class Boss1 extends Enemy {
         return switch (animState) {
             case "dash" -> DASH_FRAME_DURATION_MS;
             case "lunge" -> LUNGE_FRAME_DURATION_MS;
-            case "hurt" -> HURT_FRAME_DURATION_MS;
             case "death" -> DEATH_FRAME_DURATION_MS;
             default -> LOOP_FRAME_DURATION_MS;
         };

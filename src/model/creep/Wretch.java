@@ -3,10 +3,9 @@ package model.creep;
 
 import map.Room;
 import model.Combatant;
-import model.Enemy;
 import model.player.Player;
 
-public class Wretch extends Enemy {
+public class Wretch extends Creep {
 
     private static final int MAX_HP = 120;
     private static final int BASE_SPEED = 2;
@@ -19,14 +18,12 @@ public class Wretch extends Enemy {
     private static final long ENRAGED_ATTACK_COOLDOWN = 1_200_000_000L;
 
     private static final long ATTACK_ANIMATION_DURATION = 350L;
-    private static final long HURT_ANIMATION_DURATION = 250L;
 
     private boolean enraged;
     private boolean moving;
 
     private long nextAttackTime;
     private long attackAnimationEndTime;
-    private long hurtAnimationEndTime;
 
     public Wretch() {
         super("Wretch", MAX_HP, BASE_SPEED, DAMAGE,
@@ -77,11 +74,6 @@ public class Wretch extends Enemy {
 
         updateEnrageState();
 
-        if (!isDead()) {
-            hurtAnimationEndTime =
-                    System.currentTimeMillis()
-                            + HURT_ANIMATION_DURATION;
-        }
     }
 
     // Tăng tốc độ di chuyển từ 2 lên 3 khi cuồng nộ.
@@ -96,7 +88,7 @@ public class Wretch extends Enemy {
 
     @Override
     public void updateBehavior(Player player, Room room) {
-        if (player == null || player.isDead() || isDead()) {
+        if (player == null || player.isDead() || isDead() || isStaggered()) {
             moving = false;
             return;
         }
@@ -165,7 +157,7 @@ public class Wretch extends Enemy {
     public String getAnimState() {
         long now = System.currentTimeMillis();
 
-        if (now < hurtAnimationEndTime) {
+        if (isStaggered()) {
             return "hurt";
         }
 

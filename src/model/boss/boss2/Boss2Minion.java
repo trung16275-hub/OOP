@@ -1,14 +1,14 @@
 
 package model.boss.boss2;
 
-import model.Enemy;
+import model.creep.Creep;
 import model.RoomEffect;
 import model.player.Player;
 import map.Room;
 import java.awt.geom.Point2D;
 import java.util.function.Consumer;
 
-public class Boss2Minion extends Enemy {
+public class Boss2Minion extends Creep {
 
     private static final int MAX_HP = 36;
     private static final int SPEED = 3;
@@ -62,7 +62,7 @@ public class Boss2Minion extends Enemy {
     @Override
     public void updateBehavior(Player player, Room room) {
 
-        if (isDead() || player == null || player.isDead()) {
+        if (isDead() || player == null || player.isDead() || isStaggered()) {
             moving = false;
             return;
         }
@@ -91,7 +91,7 @@ public class Boss2Minion extends Enemy {
 
     @Override
     public String getAnimState() {
-        return moving ? "run" : "idle";
+        return isStaggered() ? "hurt" : moving ? "run" : "idle";
     }
 
     @Override

@@ -3,11 +3,10 @@ package model.creep;
 
 import map.Room;
 import model.Combatant;
-import model.Enemy;
 import model.player.Player;
 import model.weapon.Ak47;
 
-public class Stalker extends Enemy {
+public class Stalker extends Creep {
 
     private static final int MAX_HP = 60;
     private static final int SPEED = 3;
@@ -20,11 +19,9 @@ public class Stalker extends Enemy {
     private static final long STUN_DURATION_MS = 300L;
 
     private static final long ATTACK_ANIMATION_NANOS = 350_000_000L;
-    private static final long HURT_ANIMATION_NANOS = 250_000_000L;
 
     private long nextAttackTime;
     private long attackAnimationEndTime;
-    private long hurtAnimationEndTime;
 
     private boolean aggressive;
     private boolean moving;
@@ -55,14 +52,12 @@ public class Stalker extends Enemy {
 
         if (!isDead()) {
             aggressive = true;
-            hurtAnimationEndTime =
-                    System.nanoTime() + HURT_ANIMATION_NANOS;
         }
     }
 
     @Override
     public void updateBehavior(Player player, Room room) {
-        if (player == null || player.isDead() || isDead()) {
+        if (player == null || player.isDead() || isDead() || isStaggered()) {
             moving = false;
             return;
         }
@@ -154,7 +149,7 @@ public class Stalker extends Enemy {
     public String getAnimState() {
         long now = System.nanoTime();
 
-        if (now < hurtAnimationEndTime) {
+        if (isStaggered()) {
             return "hurt";
         }
 

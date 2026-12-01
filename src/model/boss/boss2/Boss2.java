@@ -1,13 +1,13 @@
 
 package model.boss.boss2;
 
-import model.Enemy;
+import model.boss.Boss;
 import model.Projectile;
 import model.player.Player;
 import map.Room;
 import java.util.List;
 
-public class Boss2 extends Enemy {
+public class Boss2 extends Boss {
 
     // =========================
     // CHỈ SỐ CƠ BẢN
@@ -64,8 +64,6 @@ public class Boss2 extends Enemy {
 
     private boolean moving;
 
-    private static final long HURT_ANIMATION_DURATION = 350_000_000L;
-    private long hurtAnimationEnd;
 
     // =========================
     // CONSTRUCTOR
@@ -201,8 +199,6 @@ public class Boss2 extends Enemy {
             return;
         }
 
-        hurtAnimationEnd = System.nanoTime() + HURT_ANIMATION_DURATION;
-
         // Kích hoạt tách đôi khi HP còn 30%
         if (getHp() <= DEFAULT_MAX_HP * SPLIT_HP_THRESHOLD) {
 
@@ -294,7 +290,6 @@ public class Boss2 extends Enemy {
         return switch (state) {
             case "run" -> 110;
             case "attack", "back_burst" -> 90;
-            case "hurt" -> 80;
             default -> 220;
         };
     }
@@ -310,10 +305,6 @@ public class Boss2 extends Enemy {
 
         if (exploding) {
             return "back_burst";
-        }
-
-        if (now < hurtAnimationEnd) {
-            return "hurt";
         }
 
         if (now < attackAnimationEnd) {

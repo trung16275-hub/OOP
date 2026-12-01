@@ -20,6 +20,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import javax.swing.*;
+import model.pickup.NotePickup;
 import model.player.Player;
 public class GamePanel extends JPanel implements Runnable {
     private MainGame mainFrame;
@@ -121,6 +122,7 @@ public class GamePanel extends JPanel implements Runnable {
                 keyH.consumeWeaponSwitchPress();
                 if (closeNote || toggleNote) {
                     openNote = null;
+                    player.startInteractAnimation();
                 }
                 return;
             }
@@ -186,7 +188,12 @@ public class GamePanel extends JPanel implements Runnable {
                     return;
                 }
             }
-            room.collectNearestPickup(player, weapons);
+            if (room.collectNearestPickup(player, weapons) instanceof NotePickup note) {
+                openNote = EnemyNote.find(note.noteId());
+                if (openNote != null) {
+                    return;
+                }
+            }
             if (player.isDead()) {
                 return;
             }

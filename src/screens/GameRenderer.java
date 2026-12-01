@@ -5,9 +5,11 @@ import map.*;
 import model.Combatant;
 import model.Enemy;
 import model.Projectile;
+import model.pickup.ContainerPickup;
 import model.pickup.Pickup;
 import model.prop.RoomProp;
 import model.weapon.Ak47;
+import model.boss.Boss;
 import model.boss.Boss4;
 import model.RoomEffect;
 import model.player.Player;
@@ -27,7 +29,8 @@ public class GameRenderer {
     private static final int PLAYER_IDLE_FRAME_DURATION_MS = 250;
     private static final int PLAYER_WALK_FRAME_DURATION_MS = 190;
     private static final int PLAYER_ATTACK_FRAME_DURATION_MS = 80;
-    private static final int PLAYER_HURT_FRAME_DURATION_MS = 80;
+    private static final int PLAYER_PICKUP_FRAME_DURATION_MS = 140;
+    private static final int PLAYER_INTERACT_FRAME_DURATION_MS = 140;
     private static final int PLAYER_DEATH_FRAME_DURATION_MS = 200;
     private static final int VHS_GRAIN_FRAME_COUNT = 4;
     private static final double ROOM_TRANSITION_DURATION_SEC = 0.40;
@@ -130,7 +133,9 @@ public class GameRenderer {
         renderRoomEffects(g2, roomEffects);
 
         for (Pickup pickup : room.getPickups()) {
-            renderPickupSprite(g2, pickup.prop());
+            if (!(pickup instanceof ContainerPickup)) {
+                renderPickupSprite(g2, pickup.prop());
+            }
         }
 
         renderWallAmbientOcclusion(g2, room);
@@ -461,20 +466,39 @@ public class GameRenderer {
         int h = player.getHeight();
         String spriteKey = getPlayerSpriteKey(player);
         long now = System.currentTimeMillis();
+        BufferedImage[] pickupFrames = animations.getFrames("player.pickup");
+        long pickupStartTime = player.getPickupAnimationStartTime();
+        long pickupEndTime = pickupStartTime
+                + (pickupFrames == null ? 0 : pickupFrames.length * PLAYER_PICKUP_FRAME_DURATION_MS);
+        BufferedImage[] interactFrames = animations.getFrames("player.interact");
+        long interactStartTime = player.getInteractAnimationStartTime();
+        if (interactStartTime >= pickupStartTime && interactStartTime < pickupEndTime) {
+            interactStartTime = pickupEndTime;
+        }
+        long interactEndTime = interactStartTime
+                + (interactFrames == null ? 0 : interactFrames.length * PLAYER_INTERACT_FRAME_DURATION_MS);
+
         long hurtStartTime = player.getHurtAnimationStartTime();
+        if (hurtStartTime >= pickupStartTime && hurtStartTime < pickupEndTime) {
+            hurtStartTime = pickupEndTime;
+        }
+        if (hurtStartTime >= interactStartTime && hurtStartTime < interactEndTime) {
+            hurtStartTime = interactEndTime;
+        }
         long hurtElapsed = now - hurtStartTime;
-        BufferedImage[] hurtFrames = animations.getFrames(spriteKey + ".hurt");
-        boolean isHurt = hurtStartTime != 0 && hurtElapsed >= 0 && hurtFrames != null
-                && hurtElapsed / PLAYER_HURT_FRAME_DURATION_MS < hurtFrames.length;
         String state = player.isDead() ? "death"
-                : player.isHurt() ? "hurt"
+                : pickupStartTime > 0 && now < pickupEndTime ? "pickup"
+                : interactStartTime > 0 && now >= interactStartTime && now < interactEndTime ? "interact"
+                : hurtStartTime > 0 && hurtElapsed  >= 0 && hurtElapsed < Player.HURT_ANIMATION_DURATION_MS ? "hurt"
                 : player.isDashing() ? "dash"
                 : player.isAttacking() ? "attack"
                 : player.isMoving() ? "walk" : "idle";
-        String animationKey = state.equals("dash")
-            ? "player.dash"
-            : spriteKey + "." + state;
-        BufferedImage[] frames = isHurt && !player.isDead() ? hurtFrames : animations.getFrames(animationKey);
+        BufferedImage[] frames = switch (state) {
+            case "pickup" -> pickupFrames;
+            case "interact" -> interactFrames;
+            case "dash" -> animations.getFrames("player.dash");
+            default -> animations.getFrames(spriteKey + "." + state);
+        };
         int frameDuration = switch (state) {
             case "attack" -> PLAYER_ATTACK_FRAME_DURATION_MS;
             case "walk" -> PLAYER_WALK_FRAME_DURATION_MS;
@@ -485,7 +509,9 @@ public class GameRenderer {
             int lastFrame = frames.length - 1;
             int frameIndex = switch (state) {
                 case "death" -> (int) Math.min(deathElapsedMs / PLAYER_DEATH_FRAME_DURATION_MS, lastFrame);
-                case "hurt" -> Math.min((int) ((now - player.getHurtAnimationStartTime())
+                case "pickup" -> (int) ((now - pickupStartTime) / PLAYER_PICKUP_FRAME_DURATION_MS);
+                case "interact" -> (int) ((now - interactStartTime) / PLAYER_INTERACT_FRAME_DURATION_MS);
+                case "hurt" -> Math.min((int) (hurtElapsed
                         * frames.length / Player.HURT_ANIMATION_DURATION_MS), lastFrame);
                 case "dash" -> Math.min((int) ((now - player.getDashStartTime())
                         * frames.length / Player.DASH_DURATION_MS), lastFrame);
@@ -503,7 +529,7 @@ public class GameRenderer {
 
             Rectangle feet = player.getHurtBounds();
             if (spriteKey.equals("player_bat")) {
-                float[] bodyOffsets = switch (isHurt && !player.isDead() ? "hurt" : state) {
+                float[] bodyOffsets = switch (state) {
                     case "idle" -> BAT_IDLE_BODY_OFFSETS;
                     case "walk" -> BAT_WALK_BODY_OFFSETS;
                     case "attack" -> BAT_ATTACK_BODY_OFFSETS;
@@ -608,11 +634,16 @@ public class GameRenderer {
             }
             if (frames != null && frames.length > 0) {
                 int frameIndex = enemy.resolveAnimFrameIndex(state, frames.length);
+                Composite previousComposite = g2.getComposite();
+                if (enemy instanceof Boss boss && boss.isHitFlashing()) {
+                    g2.setComposite(AlphaComposite.SrcOver.derive(0.55f));
+                }
                 if (enemy.getFacingX() >= 0) {
                     g2.drawImage(frames[frameIndex], x, y, w, h, null);
                 } else {
                     g2.drawImage(frames[frameIndex], x + w, y, -w, h, null);
                 }
+                g2.setComposite(previousComposite);
                 return;
             }
         }
