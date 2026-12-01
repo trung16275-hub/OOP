@@ -144,7 +144,7 @@ public class Wretch extends Creep {
             return;
         }
 
-        target.takeDamage(getBaseDamage());
+        target.takeDamage(getBaseDamage(), this);
     }
 
     // Animation

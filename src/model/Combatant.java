@@ -7,6 +7,8 @@ import java.awt.Rectangle;
 import java.util.function.Consumer;
 
 public abstract class Combatant {
+    private static final int KNOCKBACK_PIXELS = 30 ;
+
     private String name;
     private int hp;
     private int maxHp;
@@ -19,6 +21,8 @@ public abstract class Combatant {
     protected int height;
     private double facingX;
     private double facingY;
+    private double knockbackX;
+    private double knockbackY;
     private double hitboxRadius = -1;
     private Action pendingAction;
     private long pendingCooldownNanos;
@@ -196,6 +200,53 @@ protected void onDamaged() {
     // Mặc định không làm gì.
     // Boss có thể override để xử lý animation Hurt/Death.
 }
+
+    public final void takeDamage(int damage, Combatant attacker) {
+        takeDamage(damage, getCenterX() - attacker.getCenterX(), getCenterY() - attacker.getCenterY());
+    }
+
+    public final void takeDamage(int damage, double directionX, double directionY) {
+        int previousHp = getHp();
+        takeDamage(damage);
+        if (getHp() >= previousHp || isDead()) {
+            return;
+        }
+
+        if (directionX == 0 && directionY == 0) {
+            directionX = -getFacingX();
+            directionY = -getFacingY();
+            if (directionX == 0 && directionY == 0) {
+                directionX = -1;
+            }
+        }
+        double length = Math.hypot(directionX, directionY);
+        if (Double.isFinite(length)) {
+            knockbackX = directionX / length;
+            knockbackY = directionY / length;
+        }
+    }
+
+    public final void applyKnockback(Room room) {
+        double stepX = knockbackX;
+        double stepY = knockbackY;
+        knockbackX = 0;
+        knockbackY = 0;
+        if (room == null || isDead() || (stepX == 0 && stepY == 0)) {
+            return;
+        }
+
+        for (int pixel = 0; pixel < KNOCKBACK_PIXELS; pixel++) {
+            Rectangle bounds = getMovementBounds(x + stepX, y + stepY);
+            if (bounds.x < 0 || bounds.y < 0
+                    || bounds.x + bounds.width > room.getWidth() * Room.TILE_SIZE
+                    || bounds.y + bounds.height > room.getHeight() * Room.TILE_SIZE
+                    || room.checkCollision(bounds)) {
+                break;
+            }
+            x += stepX;
+            y += stepY;
+        }
+    }
 
     public boolean isDead() {
         return hp<=0;

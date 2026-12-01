@@ -8,7 +8,7 @@ import java.util.function.Consumer;
 
 public class Ak47 extends Weapon {
     private static final String DEFAULT_NAME = "AK47";
-    private static final int DEFAULT_DAMAGE = 1;
+    private static final int DEFAULT_DAMAGE = 1 ;
     private static final int MAGAZINE_SIZE = 30;
     private int ammo = MAGAZINE_SIZE;
 

@@ -126,7 +126,7 @@ public class Stalker extends Creep {
 
         Player player = (Player) target;
 
-        player.takeDamage(getBaseDamage());
+        player.takeDamage(getBaseDamage(), this);
         player.applyStun(STUN_DURATION_MS);
     }
 

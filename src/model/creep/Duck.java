@@ -106,7 +106,7 @@ public class Duck extends Creep {
             long elapsed = now - attackStartTime;
             if (!hasDealtAttackDamage && elapsed >= ATTACK_DURATION_NANOS / 2) {
                 if (dist <= ATTACK_RANGE + 14.0) {
-                    player.takeDamage(getBaseDamage());
+        player.takeDamage(getBaseDamage(), this);
                 }
                 hasDealtAttackDamage = true;
             }

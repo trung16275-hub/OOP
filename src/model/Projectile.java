@@ -102,8 +102,12 @@ public class Projectile {
     }
 
     public void hitPlayer(Player target) {
-        target.takeDamage(damage);
+        hitCombatant(target);
         kind.applyHitEffect(target);
+    }
+
+    public void hitCombatant(Combatant target) {
+        target.takeDamage(damage, directionX, directionY);
         deactivate();
     }
 

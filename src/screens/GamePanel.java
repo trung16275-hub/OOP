@@ -216,6 +216,9 @@ public class GamePanel extends JPanel implements Runnable {
 
         player.updateAction(room, projectiles::add);
         updateProjectiles();
+        if (room.getEnemies() != null) {
+            room.getEnemies().forEach(enemy -> enemy.applyKnockback(room));
+        }
 
         // 2. Kiểm tra chuyển phòng
         Direction doorDir = room.checkDoorTrigger(player.getMovementBounds());
@@ -262,6 +265,7 @@ public class GamePanel extends JPanel implements Runnable {
 
         updateEnemyProjectiles();
         updateRoomEffects();
+        player.applyKnockback(room);
 
         //4. Cap nhat phong
         if (room != null) {
@@ -360,8 +364,7 @@ public class GamePanel extends JPanel implements Runnable {
             projectile.update(room);
             for (Enemy e : room.getEnemies()) {
                 if (e != null && !e.isDead() && projectile.isActive() && projectile.hits(e)) {
-                    e.takeDamage(projectile.getDamage());
-                    projectile.deactivate();
+                    projectile.hitCombatant(e);
                     break;
                 }
             }

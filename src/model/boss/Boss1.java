@@ -194,7 +194,7 @@ public class Boss1 extends Boss {
 
         // Chỉ gây sát thương một lần
         if (!dashHit && isWithinHitbox(player)) {
-            player.takeDamage(DASH_DAMAGE);
+        player.takeDamage(DASH_DAMAGE, this);
             dashHit = true;
         }
     }
@@ -239,7 +239,7 @@ public class Boss1 extends Boss {
 
         // Chỉ gây sát thương một lần
         if (!lungeHit && isWithinHitbox(player)) {
-            player.takeDamage(LUNGE_DAMAGE);
+        player.takeDamage(LUNGE_DAMAGE, this);
             lungeHit = true;
         }
     }

@@ -109,7 +109,7 @@ public class AttackCreep extends Creep {
                 - (getY() + getHeight() / 2.0);
 
         if (Math.hypot(dx, dy) <= ATTACK_RANGE) {
-            player.takeDamage(DAMAGE);
+        player.takeDamage(DAMAGE, this);
         }
     }
 

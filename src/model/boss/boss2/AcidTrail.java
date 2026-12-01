@@ -45,7 +45,7 @@ public class AcidTrail implements RoomEffect {
         if (lastDamageTime == 0L ||
                 now - lastDamageTime >= DAMAGE_INTERVAL_NANOS) {
 
-            player.takeDamage(DAMAGE_PER_TICK);
+        player.takeDamage(DAMAGE_PER_TICK, player.getCenterX() - x, player.getCenterY() - y);
             lastDamageTime = now;
         }
     }

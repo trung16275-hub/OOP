@@ -326,7 +326,7 @@ public class Player extends Combatant {
     @Override
     public void attack(Combatant target) {
         if (currentWeapon != null && target != null && currentWeapon.consumeAmmo()) {
-            target.takeDamage(currentWeapon.getDamage());
+        target.takeDamage(currentWeapon.getDamage(), this);
         }
     }
 

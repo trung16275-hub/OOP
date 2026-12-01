@@ -53,7 +53,7 @@ public abstract class Enemy extends Combatant {
     @Override
     public void attack(Combatant target){
         if(target!=null && !target.isDead()) {
-            target.takeDamage(baseDamage);
+        target.takeDamage(baseDamage, this);
         }
 
     }
