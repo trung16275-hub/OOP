@@ -7,10 +7,10 @@ import java.awt.Rectangle;
 
 /** A straight-moving projectile that is consumed by a target combatant or a wall. */
 public class Projectile {
-    public enum Kind {
-        AK47_BULLET(1.0, 0),
-        ACID(0.5, 2_000_000_000L);
-
+   public enum Kind {
+    AK47_BULLET(1.0, 0),
+    ACID(0.5, 2_000_000_000L),
+    POISON(0.85, 4_000_000_000L);
         private final double slowMultiplier;
         private final long slowDurationNanos;
 
