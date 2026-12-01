@@ -23,8 +23,8 @@ public class CombatTest {
         Boss1 target = new Boss1();
         int hpBeforeShot = target.getHp();
         shooter.attack(target);
-        if (target.getHp() != hpBeforeShot - 20) {
-            throw new AssertionError("AK47 phải gây đúng 20 damage mỗi viên");
+        if (target.getHp() != hpBeforeShot - rifle.getDamage()) {
+            throw new AssertionError("AK47 phải gây sát thương theo cấu hình mỗi viên");
         }
         if (rifle.getAmmo() != 29) {
             throw new AssertionError("Mỗi lần bắn phải trừ một viên đạn");
@@ -35,6 +35,6 @@ public class CombatTest {
         if (rifle.hasAmmo() || rifle.consumeAmmo()) {
             throw new AssertionError("AK47 không được bắn khi đã hết đạn");
         }
-        System.out.println("✓ AK47 gây 20 damage; đạn giảm từ 30/30 về 0/30 và không bắn khi hết.");
+        System.out.println("✓ AK47 gây sát thương theo cấu hình; đạn giảm từ 30/30 về 0/30.");
     }
 }

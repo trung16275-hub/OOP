@@ -7,7 +7,7 @@ import java.awt.Rectangle;
 import java.util.function.Consumer;
 
 public abstract class Combatant {
-    private static final int KNOCKBACK_PIXELS = 30 ;
+    private static final int KNOCKBACK_PIXELS = 20 ;
 
     private String name;
     private int hp;

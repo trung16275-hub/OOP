@@ -3,6 +3,7 @@ package screens;
 import game.MainGame;
 import game.StartingLoadout;
 import map.Direction;
+import map.FloorTheme;
 import map.MapGenerator;
 import map.Room;
 import map.TileType;
@@ -285,8 +286,14 @@ public class GamePanel extends JPanel implements Runnable {
             Rectangle bound = player.getMovementBounds();
             if (room.getTile((int)player.getCenterX() / Room.TILE_SIZE,
                     (int) player.getCenterY() / Room.TILE_SIZE)  == TileType.PORTAL) {
-                if (currentFloor < 3) {
+                if (currentFloor < FloorTheme.LEVEL_52_SCHOOL.getFloorLevel()) {
                     currentFloor++;
+                    if (currentFloor == FloorTheme.LEVEL_52_SCHOOL.getFloorLevel()) {
+                        Weapon ak47 = StartingLoadout.createFirearm(currentFloor);
+                        weapons.set(0, ak47);
+                        player.equip(ak47);
+                        player.stopAttackAnimation();
+                    }
                     createFloor();
                     renderer.triggerRoomTransitionVfx();
                 } else {

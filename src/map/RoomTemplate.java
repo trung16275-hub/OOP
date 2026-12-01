@@ -138,7 +138,7 @@ public final class RoomTemplate {
      * Applies a premade Floor 1 layout and office clutter to the given room.
      * Returns candidate pickup points inside the room (guaranteed unobstructed).
      */
-    public static List<Point> applyFloor1Layout(Room room, Random rand) {
+    public static List<Point> applyFloor1Layout(Room room, Random rand, AmmoPickup.Kind ammoKind) {
         List<Point> pickupAnchors = new ArrayList<>();
         if (room == null) {
             return pickupAnchors;
@@ -209,7 +209,7 @@ public final class RoomTemplate {
                 if (prop != null && canPlaceSolidProp(room, prop)) {
                     room.addProp(prop);
                     if (ch == 'D' || ch == 'C') {
-                        addFurniturePickup(room, prop, rand);
+                        addFurniturePickup(room, prop, rand, ammoKind);
                     }
                 }
             }
@@ -304,9 +304,9 @@ public final class RoomTemplate {
         };
     }
 
-    private static void addFurniturePickup(Room room, RoomProp prop, Random rand) {
+    private static void addFurniturePickup(Room room, RoomProp prop, Random rand, AmmoPickup.Kind ammoKind) {
         Pickup contents = switch (rand.nextInt(4)) {
-            case 0 -> new AmmoPickup(prop.x(), prop.y());
+            case 0 -> new AmmoPickup(prop.x(), prop.y(), ammoKind);
             case 1 -> new BandagePickup(prop.x(), prop.y());
             case 2 -> new KevlarArmorPickup(prop.x(), prop.y());
             default -> rand.nextBoolean()

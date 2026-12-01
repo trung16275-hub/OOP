@@ -7,6 +7,7 @@ import model.boss.Boss4;
 import model.boss.boss2.Boss2;
 import model.creep.AttackCreep;
 import model.creep.Wretch;
+import model.pickup.AmmoPickup;
 import screens.lighting.*;
 
 import java.awt.Point;
@@ -211,9 +212,10 @@ public class MapGenerator {
     private void applyRoomLayouts(WorldMap map, int floorLevel) {
         List<Point> candidatePickups = new ArrayList<>();
         List<Room> pickupRooms = new ArrayList<>();
+        AmmoPickup.Kind ammoKind = AmmoPickup.Kind.forFloor(floorLevel);
 
         for (Room r : map.getRooms()) {
-            List<Point> anchors = RoomTemplate.applyFloor1Layout(r, rand);
+            List<Point> anchors = RoomTemplate.applyFloor1Layout(r, rand, ammoKind);
 
             if (r.getRoomType() == Room.RoomType.NORMAL && !anchors.isEmpty()) {
                 for (Point p : anchors) {

@@ -1,0 +1,12 @@
+package model.weapon;
+
+import model.pickup.AmmoPickup;
+
+public class Pistol extends Firearm {
+    private static final long SHOT_INTERVAL_MS = 300;
+    private static final double BULLET_SPEED_PIXELS_PER_TICK = 10.0;
+
+    public Pistol() {
+        super("Pistol", AmmoPickup.Kind.PISTOL, SHOT_INTERVAL_MS, BULLET_SPEED_PIXELS_PER_TICK);
+    }
+}
