@@ -316,18 +316,18 @@ public class GameRenderer {
         try {
             hud.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
 
-            int x = 10;
-            int y = 10;
+            hud.translate(10, 10);
+            hud.scale(0.75, 0.75);
+            int x = 0;
+            int y = 0;
             int width = 200;
             int height = 104;
 
             // Khung HUD ngoài.
-            hud.setColor(new Color(70, 58, 43));
+            hud.setColor(new Color(35, 28, 22, 105));
             hud.fillRoundRect(x, y, width, height, 8, 8);
-            hud.setColor(new Color(180, 145, 95));
-            hud.fillRoundRect(x + 4, y + 4, width - 8, height - 8, 5, 5);
-            hud.setColor(new Color(215, 196, 150));
-            hud.drawRoundRect(x + 4, y + 4, width - 9, height - 9, 5, 5);
+            hud.setColor(new Color(215, 196, 150, 100));
+            hud.drawRoundRect(x, y, width - 1, height - 1, 8, 8);
 
             hud.setFont(new Font("Minecraftia", Font.BOLD, 18));
 
@@ -335,7 +335,7 @@ public class GameRenderer {
             if (heartImage != null) {
                 hud.drawImage(heartImage, x + 10, y + 10, 28, 28, null);
             }
-            hud.setColor(Color.BLACK);
+            hud.setColor(Color.WHITE);
             hud.drawString(player.getHp() + " / " + player.getMaxHp(), x + 43, y + 29);
 
             int hpBarX = x + 128;
@@ -353,7 +353,7 @@ public class GameRenderer {
                     (int) ((hpBarWidth - 4) * hpRatio), hpBarHeight - 4);
 
             // Thanh Armor ở hàng dưới, bên trái.
-            hud.setColor(Color.BLACK);
+            hud.setColor(Color.WHITE);
             if (armorImage != null) {
                 hud.drawImage(armorImage, x + 10, y + 43, 28, 28, null);
             }
@@ -393,8 +393,8 @@ public class GameRenderer {
     }
 
     private void renderMiniMap(Graphics2D g2, WorldMap worldMap) {
-        int cellSize = 15;
-        int gap = 3;
+        int cellSize = 11;
+        int gap = 2;
         int gridSize = WorldMap.GRID_SIZE;
         int mapWidth = gridSize * cellSize + (gridSize - 1) * gap;
         int mapHeight = gridSize * cellSize + (gridSize - 1) * gap;
@@ -403,8 +403,8 @@ public class GameRenderer {
 
         Graphics2D mini = (Graphics2D) g2.create();
         try {
-            mini.setColor(new Color(20, 20, 25, 220));
-            mini.fillRoundRect(startX - 8, startY - 8, mapWidth + 16, mapHeight + 16, 12, 12);
+            mini.setColor(new Color(20, 20, 25, 90));
+            mini.fillRoundRect(startX - 5, startY - 5, mapWidth + 10, mapHeight + 10, 8, 8);
 
             for (int gx = 0; gx < gridSize; gx++) {
                 for (int gy = 0; gy < gridSize; gy++) {
@@ -423,9 +423,9 @@ public class GameRenderer {
                     if (room == worldMap.getCurrentRoom()) {
                         mini.setColor(new Color(78, 180, 220, 210));
                     } else if (room.isVisited()) {
-                        mini.setColor(new Color(145, 145, 145, 170));
+                        mini.setColor(new Color(145, 145, 145, 125));
                     } else {
-                        mini.setColor(new Color(45, 45, 55, 170));
+                        mini.setColor(new Color(45, 45, 55, 125));
                     }
                     mini.fillRoundRect(x, y, cellSize, cellSize, 2, 2);
 
