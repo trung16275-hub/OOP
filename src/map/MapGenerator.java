@@ -1,9 +1,12 @@
+
 package map;
 
 import model.Enemy;
 import model.boss.Boss1;
+import model.boss.Boss4;
 import model.boss.boss2.Boss2;
-import model.boss.Boss3;
+import model.creep.AttackCreep;
+import model.creep.Wretch;
 import screens.lighting.*;
 import model.creep.AttackCreep;
 
@@ -12,8 +15,8 @@ import java.util.*;
 import java.awt.Color;
 
 /**
- * Bộ tạo bản đồ ngẫu nhiên cho hầm ngục.
- * Tạo ra chuỗi phòng liên kết trên lưới 9x9, xác định phòng Boss, Shop và đặt cửa đối xứng.
+ * Bá»™ táº¡o báº£n Ä‘á»“ ngáº«u nhiÃªn cho háº§m ngá»¥c.
+ * Táº¡o ra chuá»—i phÃ²ng liÃªn káº¿t trÃªn lÆ°á»›i 9x9, xÃ¡c Ä‘á»‹nh phÃ²ng Boss, Shop vÃ  Ä‘áº·t cá»­a Ä‘á»‘i xá»©ng.
  */
 public class MapGenerator {
     private final Random rand;
@@ -29,25 +32,25 @@ public class MapGenerator {
     }
 
     public WorldMap generateFloor(int floorLevel) {
-        return generateFloor(floorLevel, 7 + rand.nextInt(3)); // 7 - 9 phòng mỗi tầng
+        return generateFloor(floorLevel, 7 + rand.nextInt(3)); // 7 - 9 phÃ²ng má»—i táº§ng
     }
 
     /**
-     * Sinh toàn bộ tầng hầm ngục với số lượng phòng mục tiêu.
+     * Sinh toÃ n bá»™ táº§ng háº§m ngá»¥c vá»›i sá»‘ lÆ°á»£ng phÃ²ng má»¥c tiÃªu.
      */
     public WorldMap generateFloor(int floorLevel, int targetRooms) {
         WorldMap map = new WorldMap(floorLevel);
         int spawnX = 3;
         int spawnY = 3;
 
-        // 1. Khởi tạo phòng SPAWN tại trung tâm (3, 3)
+        // 1. Khá»Ÿi táº¡o phÃ²ng SPAWN táº¡i trung tÃ¢m (3, 3)
         Room spawnRoom = new Room(Room.RoomSize.SCREEN, Room.RoomType.SPAWN);
         map.addRoom(spawnX, spawnY, spawnRoom);
 
         List<Point> roomPositions = new ArrayList<>();
         roomPositions.add(new Point(spawnX, spawnY));
 
-        // 2. Thuật toán rẽ nhánh ngẫu nhiên (Random Walk / Branching)
+        // 2. Thuáº­t toÃ¡n ráº½ nhÃ¡nh ngáº«u nhiÃªn (Random Walk / Branching)
         Direction[] directions = Direction.values();
         while (roomPositions.size() < targetRooms) {
             Point current = roomPositions.get(rand.nextInt(roomPositions.size()));
@@ -56,17 +59,25 @@ public class MapGenerator {
             int nx = current.x + dir.getDx();
             int ny = current.y + dir.getDy();
 
-            // Giới hạn trong phạm vi an toàn của lưới
-            if (nx >= 1 && nx <= WorldMap.GRID_SIZE - 2 && ny >= 1 && ny <= WorldMap.GRID_SIZE - 2 && !map.hasRoom(nx, ny)) {
-                // Kiểm tra số lượng phòng kề cận để tránh các cụm phòng hình vuông dày đặc
-                if (countAdjacentRooms(map, nx, ny) <= 2 && !createsSquareCluster(map, nx, ny)) {
+            // Giá»›i háº¡n trong pháº¡m vi an toÃ n cá»§a lÆ°á»›i
+            if (nx >= 1 && nx <= WorldMap.GRID_SIZE - 2
+                    && ny >= 1 && ny <= WorldMap.GRID_SIZE - 2
+                    && !map.hasRoom(nx, ny)) {
+
+                // Kiá»ƒm tra sá»‘ lÆ°á»£ng phÃ²ng ká» cáº­n Ä‘á»ƒ trÃ¡nh cÃ¡c cá»¥m phÃ²ng hÃ¬nh vuÃ´ng dÃ y Ä‘áº·c
+                if (countAdjacentRooms(map, nx, ny) <= 2
+                        && !createsSquareCluster(map, nx, ny)) {
+
                     int roll = rand.nextInt(10);
                     Room.RoomSize chosenSize;
+
                     if (roll < 2) {
                         chosenSize = Room.RoomSize.SMALL;
                     } else if (roll < 8) {
                         chosenSize = Room.RoomSize.SCREEN;
-                    } else chosenSize = Room.RoomSize.BIG;
+                    } else {
+                        chosenSize = Room.RoomSize.BIG;
+                    }
 
                     Room newRoom = new Room(chosenSize, Room.RoomType.NORMAL);
                     map.addRoom(nx, ny, newRoom);
@@ -75,19 +86,19 @@ public class MapGenerator {
             }
         }
 
-        // Chọn 1 phòng bình thường xa spawn nhất làm boss room
+        // Chá»n 1 phÃ²ng bÃ¬nh thÆ°á»ng xa spawn nháº¥t lÃ m boss room
         setBossRoom(map, spawnRoom);
 
-        // Đục cửa đối xứng giữa các phòng kề nhau
+        // Äá»¥c cá»­a Ä‘á»‘i xá»©ng giá»¯a cÃ¡c phÃ²ng ká» nhau
         carveDoors(map);
 
-        // Áp dụng layout phòng định sẵn
+        // Ãp dá»¥ng layout phÃ²ng Ä‘á»‹nh sáºµn
         applyRoomLayouts(map, floorLevel);
 
-        // Sinh quái vật vào các phòng
+        // Sinh quÃ¡i váº­t vÃ o cÃ¡c phÃ²ng
         populateEnemies(map, floorLevel);
 
-        // them den
+        // ThÃªm Ä‘Ã¨n
         populateLights(map);
 
         return map;
@@ -104,7 +115,7 @@ public class MapGenerator {
     }
 
     /**
-     * Đục cửa kết nối giữa tất cả các phòng kề nhau trong lưới.
+     * Äá»¥c cá»­a káº¿t ná»‘i giá»¯a táº¥t cáº£ cÃ¡c phÃ²ng ká» nhau trong lÆ°á»›i.
      */
     private void carveDoors(WorldMap map) {
         for (Room r : map.getRooms()) {
@@ -116,6 +127,7 @@ public class MapGenerator {
                     // Determine door position using the seed if not already set
                     if (!r.getDoors().containsKey(dir)) {
                         int offset;
+
                         if (dir == Direction.NORTH || dir == Direction.SOUTH) {
                             int minX = r.getPadX() + 3;
                             int maxX = r.getWidth() - r.getPadX() - 4;
@@ -125,10 +137,12 @@ public class MapGenerator {
                             int maxY = r.getHeight() - r.getPadY() - 4;
                             offset = minY + rand.nextInt(Math.max(1, maxY - minY + 1));
                         }
+
                         r.setDoorOffset(dir, offset);
                     }
 
                     boolean leadsToBoss = !map.isBossRoomUnlocked() && map.leadsToBoss(r, dir);
+
                     if (leadsToBoss) {
                         r.lockDoor(dir);
                         r.carveDoor(dir, false);
@@ -140,52 +154,56 @@ public class MapGenerator {
         }
     }
 
+
     /**
-     * Sinh kẻ thù và Boss vào các phòng.
+     * Sinh káº» thÃ¹ vÃ  Boss vÃ o cÃ¡c phÃ²ng.
      */
-   private void populateEnemies(WorldMap map, int floorLevel) {
-    boolean attackCreepSpawned = false;
+    private void populateEnemies(WorldMap map, int floorLevel) {
+        boolean creepSpawned = false;
 
-    for (Room r : map.getRooms()) {
-        if (r.getRoomType() == Room.RoomType.BOSS) {
-            Enemy boss = switch (floorLevel) {
-                case 1 -> new Boss1();
-                case 2 -> new Boss2();
-                case 3 -> new Boss3();
-                default -> throw new IllegalArgumentException(
-                        "Unsupported floor: " + floorLevel
+        for (Room r : map.getRooms()) {
+            if (r.getRoomType() == Room.RoomType.BOSS) {
+                Enemy boss = switch (floorLevel) {
+                    case 1 -> new Boss1();
+                    case 2 -> new Boss2();
+                    case 3 -> new Boss4();
+                    default -> throw new IllegalArgumentException(
+                            "Unsupported floor: " + floorLevel
+                    );
+                };
+
+                Point bossSpawnPoint = r.getCenterSpawnPosition(
+                        boss.getWidth(), boss.getHeight()
                 );
-            };
+                boss.setX(bossSpawnPoint.x);
+                boss.setY(bossSpawnPoint.y);
 
-            Point bossSpawnPoint = r.getCenterSpawnPosition(
-                    boss.getWidth(), boss.getHeight()
-            );
-            boss.setX(bossSpawnPoint.x);
-            boss.setY(bossSpawnPoint.y);
-            r.addEnemy(boss);
-            r.setCleared(false);
+                r.addEnemy(boss);
+                r.setCleared(false);
 
-        } else if (
-                r.getRoomType() == Room.RoomType.NORMAL
-                && !attackCreepSpawned
-        ) {
-            AttackCreep creep = new AttackCreep();
+            } else if (
+                    r.getRoomType() == Room.RoomType.NORMAL
+                            && !creepSpawned
+            ) {
+                Enemy creep = (floorLevel == 2)
+                        ? new Wretch()
+                        : new AttackCreep();
 
-            Point spawnPoint = r.getCenterSpawnPosition(
-                    creep.getWidth(), creep.getHeight()
-            );
-            creep.setX(spawnPoint.x);
-            creep.setY(spawnPoint.y);
+                Point spawnPoint = r.getCenterSpawnPosition(
+                        creep.getWidth(), creep.getHeight()
+                );
+                creep.setX(spawnPoint.x);
+                creep.setY(spawnPoint.y);
 
-            r.addEnemy(creep);
-            r.setCleared(false);
-            attackCreepSpawned = true;
+                r.addEnemy(creep);
+                r.setCleared(false);
+                creepSpawned = true;
 
-        } else {
-            r.setCleared(true);
+            } else {
+                r.setCleared(true);
+            }
         }
     }
-}
 
     private void applyRoomLayouts(WorldMap map, int floorLevel) {
         List<Point> candidatePickups = new ArrayList<>();
@@ -193,6 +211,7 @@ public class MapGenerator {
 
         for (Room r : map.getRooms()) {
             List<Point> anchors = RoomTemplate.applyFloor1Layout(r, rand);
+
             if (r.getRoomType() == Room.RoomType.NORMAL && !anchors.isEmpty()) {
                 for (Point p : anchors) {
                     candidatePickups.add(p);
@@ -212,12 +231,15 @@ public class MapGenerator {
 
             for (int i = 0; i < tubeCount; i++) {
                 double tubeX = innerLeftPx + innerWidthPx * ((i + 1.0) / (tubeCount + 1.0));
-                boolean flickers = (r.getRoomType() == Room.RoomType.BOSS) || (rand.nextInt(10) < 3);
+                boolean flickers = (r.getRoomType() == Room.RoomType.BOSS)
+                        || (rand.nextInt(10) < 3);
 
-                if (r.getTile((int) tubeX / Room.TILE_SIZE, (int) wallY / Room.TILE_SIZE ) == TileType.FLOOR ||
-                        r.getTile((int) tubeX / Room.TILE_SIZE - 1, (int) wallY / Room.TILE_SIZE ) == TileType.FLOOR||
-                        r.getTile((int) tubeX / Room.TILE_SIZE + 1, (int) wallY / Room.TILE_SIZE) == TileType.FLOOR
-                ) continue;
+                if (r.getTile((int) tubeX / Room.TILE_SIZE, (int) wallY / Room.TILE_SIZE) == TileType.FLOOR
+                        || r.getTile((int) tubeX / Room.TILE_SIZE - 1, (int) wallY / Room.TILE_SIZE) == TileType.FLOOR
+                        || r.getTile((int) tubeX / Room.TILE_SIZE + 1, (int) wallY / Room.TILE_SIZE) == TileType.FLOOR) {
+                    continue;
+                }
+
                 r.addLight(new LightSource(
                         LightSource.Type.FLUORESCENT_TUBE,
                         tubeX,
@@ -248,7 +270,10 @@ public class MapGenerator {
                 for (int col = 0; col < cols; col++) {
                     if (curLightCount > maxLightCount) continue;
                     if (rand.nextInt(6) < 2) continue;
-                    double poolX = innerLeftPx + innerWidthPx * ((col + 1.0) / (cols + 1.0)) + rand.nextInt(-50, 51);
+
+                    double poolX = innerLeftPx + innerWidthPx * ((col + 1.0) / (cols + 1.0))
+                            + rand.nextInt(-50, 51);
+
                     boolean flickers = (r.getRoomType() == Room.RoomType.BOSS && rand.nextInt(10) < 4)
                             || (rand.nextInt(10) < 2);
 
@@ -266,7 +291,7 @@ public class MapGenerator {
         }
     }
 
-    public void setBossRoom(WorldMap map, Room spawnRoom) { //Now use BFS
+    public void setBossRoom(WorldMap map, Room spawnRoom) { // Now use BFS
         if (spawnRoom == null) return;
 
         Point start = new Point(spawnRoom.getGridX(), spawnRoom.getGridY());
@@ -297,6 +322,7 @@ public class MapGenerator {
 
         if (!furthestPoint.equals(start)) {
             Room foundRoom = map.getRoom(furthestPoint.x, furthestPoint.y);
+
             if (foundRoom != null && foundRoom.getRoomType() != Room.RoomType.SPAWN) {
                 Room bossRoom = new Room(Room.RoomSize.BIG, Room.RoomType.BOSS);
                 map.addRoom(furthestPoint.x, furthestPoint.y, bossRoom);
@@ -306,14 +332,24 @@ public class MapGenerator {
 
     private boolean createsSquareCluster(WorldMap map, int x, int y) {
         // Check all 4 quadrants where (x, y) would be a corner of a 2x2 square
-        int[][] offsets = { {-1, -1}, {1, -1}, {-1, 1}, {1, 1} };
+        int[][] offsets = {
+                {-1, -1},
+                {1, -1},
+                {-1, 1},
+                {1, 1}
+        };
+
         for (int[] off : offsets) {
             int dx = off[0];
             int dy = off[1];
-            if (map.hasRoom(x + dx, y) && map.hasRoom(x, y + dy) && map.hasRoom(x + dx, y + dy)) {
+
+            if (map.hasRoom(x + dx, y)
+                    && map.hasRoom(x, y + dy)
+                    && map.hasRoom(x + dx, y + dy)) {
                 return true;
             }
         }
+
         return false;
     }
 

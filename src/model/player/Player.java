@@ -5,7 +5,9 @@ import map.Room;
 import model.Combatant;
 import model.Enemy;
 import model.weapon.Weapon;
+import screens.lighting.LightSource;
 
+import java.awt.Color;
 import java.awt.Rectangle;
 
 public class Player extends Combatant {
@@ -22,7 +24,7 @@ public class Player extends Combatant {
     private static final long DASH_COOLDOWN_MS = 800;
 
     private final HurtBox hurtBox = new HurtBox(0, 0, 35, 60);
-    private final MovementHitbox movementHitbox = new MovementHitbox(14, 20, 30, 42);
+    private final MovementHitbox movementHitbox = new MovementHitbox(14, 20, 30, 26);
     private int armor = DEFAULT_ARMOR;
     private Weapon currentWeapon;
     private boolean moving;
@@ -32,6 +34,8 @@ public class Player extends Combatant {
     private boolean facingLeft;
     private long attackAnimationStartTime;
     private long hurtAnimationStartTime;
+    private long pickupAnimationStartTime;
+    private long interactAnimationStartTime;
     private long attackAnimationEndTime;
     private long dashStartTime;
     private long dashEndTime;
@@ -40,6 +44,8 @@ public class Player extends Combatant {
     private double dashDirectionY;
     private double aimX = 1;
     private double aimY;
+    private final LightSource flashlight;
+    private double targetFlashlightAngle = 10.0;
 
     public Player() {
         this(DEFAULT_NAME, DEFAULT_MAX_HP, DEFAULT_SPEED, DEFAULT_HITBOX_RADIUS);
@@ -53,6 +59,16 @@ public class Player extends Combatant {
         super(name, maxHp, speed, hitboxRadius);
         setWidth(DEFAULT_WIDTH);
         setHeight(DEFAULT_HEIGHT);
+        this.flashlight = new LightSource(
+                LightSource.Type.FLASHLIGHT,
+                getCenterX(),
+                getCenterY(),
+                360f,
+                new Color(255, 246, 205),
+                0.95f,
+                false,
+                targetFlashlightAngle
+        );
     }
 
     public Rectangle getHurtBounds() {
@@ -106,6 +122,26 @@ public class Player extends Combatant {
 
     public double getAimY() {
         return aimY;
+    }
+
+    public LightSource getFlashlight() {
+        return flashlight;
+    }
+
+    public double getTargetFlashlightAngle() {
+        return targetFlashlightAngle;
+    }
+
+    public void setFlashlightDirection(double directionX, double directionY) {
+        double length = Math.hypot(directionX, directionY);
+        if (length == 0 || !Double.isFinite(length)) {
+            return;
+        }
+        targetFlashlightAngle = Math.atan2(directionY, directionX);
+    }
+
+    public void syncFlashlightPosition() {
+        flashlight.setPosition(getCenterX(), getCenterY());
     }
 
     public void setAimDirection(double directionX, double directionY) {
@@ -234,6 +270,22 @@ public class Player extends Combatant {
         if (amount > 0) {
             armor += Math.min(amount, Integer.MAX_VALUE - armor);
         }
+    }
+
+    public void startPickupAnimation() {
+        pickupAnimationStartTime = System.currentTimeMillis();
+    }
+
+    public long getPickupAnimationStartTime() {
+        return pickupAnimationStartTime;
+    }
+
+    public void startInteractAnimation() {
+        interactAnimationStartTime = System.currentTimeMillis();
+    }
+
+    public long getInteractAnimationStartTime() {
+        return interactAnimationStartTime;
     }
 
     public boolean isHurt() {

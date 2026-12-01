@@ -2,6 +2,7 @@ package map;
 
 import model.Enemy;
 import model.prop.RoomProp;
+import model.pickup.ContainerPickup;
 import model.pickup.Pickup;
 import model.player.Player;
 import model.weapon.Weapon;
@@ -292,7 +293,7 @@ public class Room {
         }
 
         for (RoomProp prop : props) {
-            if(prop.solid() && bounds.intersects(prop.getBounds())) {
+            if (prop.solid() && bounds.intersects(prop.getCollisionBounds())) {
                 return true;
             }
         }
@@ -400,17 +401,31 @@ public class Room {
         return index < 0 ? null : pickups.get(index);
     }
 
-    public void collectNearestPickup(Player player, List<Weapon> weapons) {
+    /** Returns the collected item when fully taken, including the contents of furniture. */
+    public Pickup collectNearestPickup(Player player, List<Weapon> weapons) {
         int index = findNearestPickupIndex(player.getMovementBounds());
         if (index < 0) {
-            return;
+            return null;
         }
-        Pickup remaining = pickups.get(index).collect(player, weapons);
+        Pickup pickup = pickups.get(index);
+        Pickup remaining = pickup.collect(player, weapons);
+        if (remaining == pickup) {
+            return null;
+        }
+        player.startPickupAnimation();
         if (remaining == null) {
             pickups.remove(index);
-        } else {
-            pickups.set(index, remaining);
+            if (pickup instanceof ContainerPickup container) {
+                int propIndex = props.indexOf(container.prop());
+                if (propIndex >= 0) {
+                    props.set(propIndex, container.openedProp());
+                }
+                return container.contents();
+            }
+            return pickup;
         }
+        pickups.set(index, remaining);
+        return null;
     }
 
     private int findNearestPickupIndex(Rectangle playerBounds) {

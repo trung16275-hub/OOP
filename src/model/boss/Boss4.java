@@ -1,12 +1,20 @@
 package model.boss;
 
 import model.Combatant;
-import model.Enemy;
 import model.player.Player;
 import map.Room;
 import java.awt.Rectangle;
 import map.TileType;
-public class Boss4 extends Enemy {
+public class Boss4 extends Boss {
+
+    private static final String DEFAULT_NAME = "Duller";
+    private static final int DEFAULT_MAX_HP = 300;
+    private static final int DEFAULT_SPEED = 3;
+    private static final int DEFAULT_BASE_DAMAGE = 25;
+    private static final double DEFAULT_DETECTION_RANGE = 450.0;
+    private static final double DEFAULT_HITBOX_RADIUS = 28.0;
+    private static final int DEFAULT_WIDTH = 60;
+    private static final int DEFAULT_HEIGHT = 90;
 
     public enum State {
         SHADOW_AMBUSH,
@@ -62,16 +70,24 @@ private double wallPerimeterPos = 0.0;
     // --- Chiêu 4: Almond Water Repulsion ---
     private double safeZoneX, safeZoneY, safeZoneRadius;
     private long safeZoneEndTime = 0L;
-    public Boss4(double x, double y) {
-    // 1. Gọi đúng constructor của Enemy: (name, maxHp, speed, baseDamage, detectionRange)
-    super("Duller", 300, 3, 25, 450.0,28.0);
 
-    // 2. Gán vị trí & kích thước (đổi sang setPosition(x, y) nếu Combatant dùng hàm đó)
-    setX(x);
-    setY(y);
-    setWidth(60);
-    setHeight(90);
-}
+    public Boss4() {
+        this(DEFAULT_HITBOX_RADIUS);
+    }
+
+    public Boss4(double hitboxRadius) {
+        super(
+                DEFAULT_NAME,
+                DEFAULT_MAX_HP,
+                DEFAULT_SPEED,
+                DEFAULT_BASE_DAMAGE,
+                DEFAULT_DETECTION_RANGE,
+                hitboxRadius
+        );
+
+        setWidth(DEFAULT_WIDTH);
+        setHeight(DEFAULT_HEIGHT);
+    }
 
     public void updateBoss4(Player player, Room room, long now) {
     if (player == null) return;
@@ -382,18 +398,16 @@ private void handleInWall(Player player, Room room, long now) {
     // =========================================================
     @Override
 public void takeDamage(int amount) {
-    if (state == State.DEATH || submergedInWall) return;
+    if (amount <= 0 || isDead() || submergedInWall) return;
 
     super.takeDamage(amount);
-    isArmActive = false;
-    isGrabbingPlayer = false;
 
     if (getHp() <= 0) {
         enterDeathState();
         return;
     }
 
-    if (state != State.PANIC_SPRINT) {
+    if (state == State.SHADOW_AMBUSH) {
         long now = System.nanoTime();
         state = State.PANIC_SPRINT;
         sprintStartTime = now;

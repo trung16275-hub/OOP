@@ -1,10 +1,9 @@
 package model.boss;
 
 import map.Room;
-import model.Enemy;
 import model.player.Player;
 
-public class Boss1 extends Enemy {
+public class Boss1 extends Boss {
 
     private static final String DEFAULT_NAME = "Boss 1";
     private static final int DEFAULT_MAX_HP = 300;
@@ -43,6 +42,8 @@ public class Boss1 extends Enemy {
 
     private long stateStartTime;
     private static final long DEATH_ANIMATION_DURATION_MS = 1100;
+    private static final long HURT_DURATION = 300_000_000L;
+    private long hurtStartTime;
     private long lastDashTime;
     private long lastLungeTime;
 
@@ -55,9 +56,7 @@ public class Boss1 extends Enemy {
     private boolean dashHit;
     private boolean lungeHit;
 
-    private static final long HURT_DURATION = 320_000_000L;
 
-    private long hurtStartTime;
 
 
     public Boss1() {
@@ -80,19 +79,21 @@ public class Boss1 extends Enemy {
 
 
 
-    @Override
-    protected void onDamaged() {
-        if (isDead()) {
-            state = BossState.DEATH;
-            stateStartTime = System.nanoTime();
-            return;
-        }
+   @Override
+protected void onDamaged() {
+    super.onDamaged();
 
+    long now = System.nanoTime();
+
+    if (isDead()) {
+        state = BossState.DEATH;
+        stateStartTime = now;
+    } else {
         state = BossState.HURT;
-        hurtStartTime = System.nanoTime();
-        stateStartTime = hurtStartTime;
+        hurtStartTime = now;
+        stateStartTime = now;
     }
-
+}
 
 
 
@@ -108,24 +109,20 @@ public class Boss1 extends Enemy {
             }
             return;
         }
+        // Ưu tiên phát animation hurt trước khi tiếp tục AI.
+if (state == BossState.HURT) {
+    if (now - hurtStartTime < HURT_DURATION) {
+        return;
+    }
 
-        // Boss đang bị thương
-        if (state == BossState.HURT) {
-            if (now - hurtStartTime < HURT_DURATION) {
-                return;
-            }
+    if (player != null && !player.isDead() && canDetect(player)) {
+        state = BossState.CHASE;
+    } else {
+        state = BossState.IDLE;
+    }
 
-            // Hết animation Hurt, quay lại AI
-            if (player == null || player.isDead()) {
-                state = BossState.IDLE;
-            } else if (canDetect(player)) {
-                state = BossState.CHASE;
-            } else {
-                state = BossState.IDLE;
-            }
-        }
-
-
+    stateStartTime = now;
+}
         // 3. Player không hợp lệ
         if (player == null || player.isDead()) {
             state = BossState.IDLE;
@@ -276,36 +273,36 @@ public class Boss1 extends Enemy {
     private static final int LOOP_FRAME_DURATION_MS = 130;
     private static final int DASH_FRAME_DURATION_MS = 38;
     private static final int LUNGE_FRAME_DURATION_MS = 44;
-    private static final int HURT_FRAME_DURATION_MS = 80;
     private static final int DEATH_FRAME_DURATION_MS = 220;
+    private static final int HURT_FRAME_DURATION_MS = 80;
 
     @Override
     public String getSpriteKey() {
         return "boss1";
     }
 
-    @Override
-    public String getAnimState() {
-        return switch (state) {
-            case DASH_STRIKE -> "dash";
-            case LUNGE_BITE -> "lunge";
-            case CHASE -> "run";
-            case HURT -> "hurt";
-            case DEATH -> "death";
-            case IDLE -> "idle";
-        };
-    }
+   @Override
+public String getAnimState() {
+    return switch (state) {
+        case DASH_STRIKE -> "dash";
+        case LUNGE_BITE -> "lunge";
+        case CHASE -> "run";
+        case HURT -> "hurt";
+        case DEATH -> "death";
+        case IDLE -> "idle";
+    };
+}
 
-    @Override
-    public int getAnimFrameDurationMs(String animState) {
-        return switch (animState) {
-            case "dash" -> DASH_FRAME_DURATION_MS;
-            case "lunge" -> LUNGE_FRAME_DURATION_MS;
-            case "hurt" -> HURT_FRAME_DURATION_MS;
-            case "death" -> DEATH_FRAME_DURATION_MS;
-            default -> LOOP_FRAME_DURATION_MS;
-        };
-    }
+  @Override
+public int getAnimFrameDurationMs(String animState) {
+    return switch (animState) {
+        case "dash" -> DASH_FRAME_DURATION_MS;
+        case "lunge" -> LUNGE_FRAME_DURATION_MS;
+        case "hurt" -> HURT_FRAME_DURATION_MS;
+        case "death" -> DEATH_FRAME_DURATION_MS;
+        default -> LOOP_FRAME_DURATION_MS;
+    };
+}
 
     @Override
     public int resolveAnimFrameIndex(String animState, int frameCount) {

@@ -3,10 +3,9 @@ package model.creep;
 
 import map.Room;
 import model.Combatant;
-import model.Enemy;
 import model.player.Player;
 
-public class AttackCreep extends Enemy {
+public class AttackCreep extends Creep {
 
     private static final int MAX_HP = 30;
     private static final int SPEED = 3;
@@ -17,12 +16,12 @@ public class AttackCreep extends Enemy {
 
     private static final long ATTACK_COOLDOWN_NANOS = 1_000_000_000L;
     private static final long ATTACK_ANIMATION_NANOS = 350_000_000L;
-    private static final long HURT_ANIMATION_NANOS = 250_000_000L;
     private static final long DEATH_ANIMATION_NANOS = 600_000_000L;
+    private static final long HURT_ANIMATION_NANOS = 350_000_000L;
+    private long hurtAnimationEndTime = 0L;
 
     private long nextAttackTime = 0L;
     private long attackAnimationEndTime = 0L;
-    private long hurtAnimationEndTime = 0L;
     private long deathAnimationEndTime = 0L;
 
     private boolean moving = false;
@@ -42,7 +41,7 @@ public class AttackCreep extends Enemy {
 
         long now = System.nanoTime();
 
-        if (now < hurtAnimationEndTime) {
+        if (isStaggered()) {
             moving = false;
             return;
         }
@@ -89,7 +88,6 @@ public class AttackCreep extends Enemy {
         }
 
         attack(player);
-
         nextAttackTime = now + ATTACK_COOLDOWN_NANOS;
         attackAnimationEndTime = now + ATTACK_ANIMATION_NANOS;
     }
@@ -116,7 +114,7 @@ public class AttackCreep extends Enemy {
         }
     }
 
-   @Override
+  @Override
 public void takeDamage(int damage) {
     if (damage <= 0 || isDead()) {
         return;
@@ -128,47 +126,58 @@ public void takeDamage(int damage) {
 
     if (isDead()) {
         deathAnimationEndTime = now + DEATH_ANIMATION_NANOS;
-
         moving = false;
         attackAnimationEndTime = 0L;
         hurtAnimationEndTime = 0L;
     } else {
         hurtAnimationEndTime = now + HURT_ANIMATION_NANOS;
+        moving = false;
+        attackAnimationEndTime = 0L;
     }
 }
+    @Override
+    public String getSpriteKey() {
+        return "attack_creep";
+    }
 
    @Override
-public String getSpriteKey() {
-    return "attack_creep";
+public String getAnimState() {
+    if (isDead()) {
+        return "death";
+    }
+
+    if (System.nanoTime() < hurtAnimationEndTime) {
+        return "hurt";
+    }
+
+    if (isStaggered()) {
+        return "hurt";
+    }
+
+    if (System.nanoTime() < attackAnimationEndTime) {
+        return "attack";
+    }
+
+    return moving ? "run" : "idle";
 }
-
-    @Override
-    public String getAnimState() {
-        if (isDead()) {
-            return "death";
-        }
-
-        long now = System.nanoTime();
-
-        if (now < hurtAnimationEndTime) {
-            return "hurt";
-        }
-
-        if (now < attackAnimationEndTime) {
-            return "attack";
-        }
-
-        return moving ? "run" : "idle";
-    }
-
-       // Kiß╗âm tra hoß║ít ß║únh chß║┐t c├▓n ─æang ph├ít hay kh├┤ng
     public boolean isPlayingDeathAnimation() {
-    return isDead()
-            && deathAnimationEndTime > 0L
-            && System.nanoTime() < deathAnimationEndTime;
+        return isDead() && System.nanoTime() < deathAnimationEndTime;
     }
-@Override
+    @Override
 public boolean isRemovable() {
     return isDead() && !isPlayingDeathAnimation();
+}
+@Override
+public int getAnimFrameDurationMs(String state) {
+    switch (state) {
+        case "hurt":
+            return 75;
+        case "attack":
+            return 85;
+        case "death":
+            return 150;
+        default:
+            return 100;
+    }
 }
 }

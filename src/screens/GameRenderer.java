@@ -5,10 +5,11 @@ import map.*;
 import model.Combatant;
 import model.Enemy;
 import model.Projectile;
+import model.pickup.ContainerPickup;
 import model.pickup.Pickup;
 import model.prop.RoomProp;
 import model.weapon.Ak47;
-import model.boss.Boss3;
+import model.boss.Boss;
 import model.boss.Boss4;
 import model.RoomEffect;
 import model.player.Player;
@@ -28,8 +29,12 @@ public class GameRenderer {
     private static final int PLAYER_IDLE_FRAME_DURATION_MS = 250;
     private static final int PLAYER_WALK_FRAME_DURATION_MS = 190;
     private static final int PLAYER_ATTACK_FRAME_DURATION_MS = 80;
-    private static final int PLAYER_HURT_FRAME_DURATION_MS = 80;
+    private static final int PLAYER_PICKUP_FRAME_DURATION_MS = 140;
+    private static final int PLAYER_INTERACT_FRAME_DURATION_MS = 140;
     private static final int PLAYER_DEATH_FRAME_DURATION_MS = 200;
+    private static final int VHS_GRAIN_FRAME_COUNT = 4;
+    private static final double ROOM_TRANSITION_DURATION_SEC = 0.40;
+    private static final double VHS_FRAME_DURATION_SEC = 0.055;
     // Horizontal body offsets from each Bat frame's center, as fractions of frame height.
     private static final float[] BAT_IDLE_BODY_OFFSETS = {0.08f, 0.08f, 0.08f, 0.06f};
     private static final float[] BAT_WALK_BODY_OFFSETS = {-0.10f, -0.13f, -0.03f, -0.10f};
@@ -70,11 +75,17 @@ public class GameRenderer {
     //Light System
     private final LightSystem lightSystem = new LightSystem();
 
+    // Room-change VHS grain transition VFX
+    private final BufferedImage[] vhsGrainFrames;
+    private double roomTransitionElapsedSec;
+    private double roomTransitionRemainingSec;
+
     public GameRenderer() {
 
         armorImage = AssetLoader.loadImage("/player/informationBar/armor.png");
         heartImage = AssetLoader.loadImage("/player/informationBar/heart.png");
         bulletImage = AssetLoader.loadImage("/player/informationBar/bullet.png");
+        vhsGrainFrames = loadVhsGrainFrames();
 
         initShadowSprites();
         floorWearPatch = createFloorWearPatch(48);
@@ -122,7 +133,9 @@ public class GameRenderer {
         renderRoomEffects(g2, roomEffects);
 
         for (Pickup pickup : room.getPickups()) {
-            renderPickupSprite(g2, pickup.prop());
+            if (!(pickup instanceof ContainerPickup)) {
+                renderPickupSprite(g2, pickup.prop());
+            }
         }
 
         renderWallAmbientOcclusion(g2, room);
@@ -130,9 +143,10 @@ public class GameRenderer {
         renderEntitiesAndPropsYSorted(g2, room, player, playerDeathElapsedMs);
         renderProjectiles(g2, projectiles);
         renderEnemyProjectiles(g2, enemyProjectiles);
+        renderForegroundLowerWalls(g2, room);
 
         if (player != null && !player.isDead()) {
-            renderPlayerHitboxes(g2, player);
+            //renderPlayerHitboxes(g2, player);
         }
 
         g2.translate(camX, camY); // reset before rendering HUD/minimap
@@ -142,9 +156,9 @@ public class GameRenderer {
         for (Enemy enemy : room.getEnemies()) {
             if (enemy != null && !enemy.isDead()
                     && !(enemy instanceof Boss4 boss4 && boss4.isSubmergedInWall())) {
-                renderDetectionRange(g2, enemy, enemy.getDetectionRange(),
-                        new Color(0, 255, 0, 22), new Color(0, 255, 0, 190), camX, camY);
-                renderHitbox(g2, enemy);
+                //renderDetectionRange(g2, enemy, enemy.getDetectionRange(),
+                //        new Color(0, 255, 0, 22), new Color(0, 255, 0, 190), camX, camY);
+                //renderHitbox(g2, enemy);
             }
         }
         g2.translate(camX, camY);
@@ -167,6 +181,8 @@ public class GameRenderer {
         if (player != null) {
             renderPlayerStats(g2, player);
         }
+
+        renderRoomTransitionVfx(g2);
 
     }
 
@@ -300,18 +316,18 @@ public class GameRenderer {
         try {
             hud.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
 
-            int x = 10;
-            int y = 10;
+            hud.translate(10, 10);
+            hud.scale(0.75, 0.75);
+            int x = 0;
+            int y = 0;
             int width = 200;
             int height = 104;
 
             // Khung HUD ngoài.
-            hud.setColor(new Color(70, 58, 43));
+            hud.setColor(new Color(35, 28, 22, 105));
             hud.fillRoundRect(x, y, width, height, 8, 8);
-            hud.setColor(new Color(180, 145, 95));
-            hud.fillRoundRect(x + 4, y + 4, width - 8, height - 8, 5, 5);
-            hud.setColor(new Color(215, 196, 150));
-            hud.drawRoundRect(x + 4, y + 4, width - 9, height - 9, 5, 5);
+            hud.setColor(new Color(215, 196, 150, 100));
+            hud.drawRoundRect(x, y, width - 1, height - 1, 8, 8);
 
             hud.setFont(new Font("Minecraftia", Font.BOLD, 18));
 
@@ -319,7 +335,7 @@ public class GameRenderer {
             if (heartImage != null) {
                 hud.drawImage(heartImage, x + 10, y + 10, 28, 28, null);
             }
-            hud.setColor(Color.BLACK);
+            hud.setColor(Color.WHITE);
             hud.drawString(player.getHp() + " / " + player.getMaxHp(), x + 43, y + 29);
 
             int hpBarX = x + 128;
@@ -337,7 +353,7 @@ public class GameRenderer {
                     (int) ((hpBarWidth - 4) * hpRatio), hpBarHeight - 4);
 
             // Thanh Armor ở hàng dưới, bên trái.
-            hud.setColor(Color.BLACK);
+            hud.setColor(Color.WHITE);
             if (armorImage != null) {
                 hud.drawImage(armorImage, x + 10, y + 43, 28, 28, null);
             }
@@ -377,8 +393,8 @@ public class GameRenderer {
     }
 
     private void renderMiniMap(Graphics2D g2, WorldMap worldMap) {
-        int cellSize = 15;
-        int gap = 3;
+        int cellSize = 11;
+        int gap = 2;
         int gridSize = WorldMap.GRID_SIZE;
         int mapWidth = gridSize * cellSize + (gridSize - 1) * gap;
         int mapHeight = gridSize * cellSize + (gridSize - 1) * gap;
@@ -387,8 +403,8 @@ public class GameRenderer {
 
         Graphics2D mini = (Graphics2D) g2.create();
         try {
-            mini.setColor(new Color(20, 20, 25, 220));
-            mini.fillRoundRect(startX - 8, startY - 8, mapWidth + 16, mapHeight + 16, 12, 12);
+            mini.setColor(new Color(20, 20, 25, 90));
+            mini.fillRoundRect(startX - 5, startY - 5, mapWidth + 10, mapHeight + 10, 8, 8);
 
             for (int gx = 0; gx < gridSize; gx++) {
                 for (int gy = 0; gy < gridSize; gy++) {
@@ -407,9 +423,9 @@ public class GameRenderer {
                     if (room == worldMap.getCurrentRoom()) {
                         mini.setColor(new Color(78, 180, 220, 210));
                     } else if (room.isVisited()) {
-                        mini.setColor(new Color(145, 145, 145, 170));
+                        mini.setColor(new Color(145, 145, 145, 125));
                     } else {
-                        mini.setColor(new Color(45, 45, 55, 170));
+                        mini.setColor(new Color(45, 45, 55, 125));
                     }
                     mini.fillRoundRect(x, y, cellSize, cellSize, 2, 2);
 
@@ -450,20 +466,39 @@ public class GameRenderer {
         int h = player.getHeight();
         String spriteKey = getPlayerSpriteKey(player);
         long now = System.currentTimeMillis();
+        BufferedImage[] pickupFrames = animations.getFrames("player.pickup");
+        long pickupStartTime = player.getPickupAnimationStartTime();
+        long pickupEndTime = pickupStartTime
+                + (pickupFrames == null ? 0 : pickupFrames.length * PLAYER_PICKUP_FRAME_DURATION_MS);
+        BufferedImage[] interactFrames = animations.getFrames("player.interact");
+        long interactStartTime = player.getInteractAnimationStartTime();
+        if (interactStartTime >= pickupStartTime && interactStartTime < pickupEndTime) {
+            interactStartTime = pickupEndTime;
+        }
+        long interactEndTime = interactStartTime
+                + (interactFrames == null ? 0 : interactFrames.length * PLAYER_INTERACT_FRAME_DURATION_MS);
+
         long hurtStartTime = player.getHurtAnimationStartTime();
+        if (hurtStartTime >= pickupStartTime && hurtStartTime < pickupEndTime) {
+            hurtStartTime = pickupEndTime;
+        }
+        if (hurtStartTime >= interactStartTime && hurtStartTime < interactEndTime) {
+            hurtStartTime = interactEndTime;
+        }
         long hurtElapsed = now - hurtStartTime;
-        BufferedImage[] hurtFrames = animations.getFrames(spriteKey + ".hurt");
-        boolean isHurt = hurtStartTime != 0 && hurtElapsed >= 0 && hurtFrames != null
-                && hurtElapsed / PLAYER_HURT_FRAME_DURATION_MS < hurtFrames.length;
         String state = player.isDead() ? "death"
-                : player.isHurt() ? "hurt"
+                : pickupStartTime > 0 && now < pickupEndTime ? "pickup"
+                : interactStartTime > 0 && now >= interactStartTime && now < interactEndTime ? "interact"
+                : hurtStartTime > 0 && hurtElapsed  >= 0 && hurtElapsed < Player.HURT_ANIMATION_DURATION_MS ? "hurt"
                 : player.isDashing() ? "dash"
                 : player.isAttacking() ? "attack"
                 : player.isMoving() ? "walk" : "idle";
-        String animationKey = state.equals("dash")
-            ? "player.dash"
-            : spriteKey + "." + state;
-        BufferedImage[] frames = isHurt && !player.isDead() ? hurtFrames : animations.getFrames(animationKey);
+        BufferedImage[] frames = switch (state) {
+            case "pickup" -> pickupFrames;
+            case "interact" -> interactFrames;
+            case "dash" -> animations.getFrames("player.dash");
+            default -> animations.getFrames(spriteKey + "." + state);
+        };
         int frameDuration = switch (state) {
             case "attack" -> PLAYER_ATTACK_FRAME_DURATION_MS;
             case "walk" -> PLAYER_WALK_FRAME_DURATION_MS;
@@ -474,7 +509,9 @@ public class GameRenderer {
             int lastFrame = frames.length - 1;
             int frameIndex = switch (state) {
                 case "death" -> (int) Math.min(deathElapsedMs / PLAYER_DEATH_FRAME_DURATION_MS, lastFrame);
-                case "hurt" -> Math.min((int) ((now - player.getHurtAnimationStartTime())
+                case "pickup" -> (int) ((now - pickupStartTime) / PLAYER_PICKUP_FRAME_DURATION_MS);
+                case "interact" -> (int) ((now - interactStartTime) / PLAYER_INTERACT_FRAME_DURATION_MS);
+                case "hurt" -> Math.min((int) (hurtElapsed
                         * frames.length / Player.HURT_ANIMATION_DURATION_MS), lastFrame);
                 case "dash" -> Math.min((int) ((now - player.getDashStartTime())
                         * frames.length / Player.DASH_DURATION_MS), lastFrame);
@@ -492,7 +529,7 @@ public class GameRenderer {
 
             Rectangle feet = player.getHurtBounds();
             if (spriteKey.equals("player_bat")) {
-                float[] bodyOffsets = switch (isHurt && !player.isDead() ? "hurt" : state) {
+                float[] bodyOffsets = switch (state) {
                     case "idle" -> BAT_IDLE_BODY_OFFSETS;
                     case "walk" -> BAT_WALK_BODY_OFFSETS;
                     case "attack" -> BAT_ATTACK_BODY_OFFSETS;
@@ -597,11 +634,16 @@ public class GameRenderer {
             }
             if (frames != null && frames.length > 0) {
                 int frameIndex = enemy.resolveAnimFrameIndex(state, frames.length);
+                Composite previousComposite = g2.getComposite();
+                if (enemy instanceof Boss boss && boss.isHitFlashing()) {
+                    g2.setComposite(AlphaComposite.SrcOver.derive(0.55f));
+                }
                 if (enemy.getFacingX() >= 0) {
                     g2.drawImage(frames[frameIndex], x, y, w, h, null);
                 } else {
                     g2.drawImage(frames[frameIndex], x + w, y, -w, h, null);
                 }
+                g2.setComposite(previousComposite);
                 return;
             }
         }
@@ -752,68 +794,60 @@ public class GameRenderer {
                     2 * tileSize, 2 * tileSize, null);
         }
     }
-        private void renderBoss3Lasers(Graphics2D g2, Boss3 boss) {
-        Stroke oldStroke = g2.getStroke();
-        Color oldColor = g2.getColor();
-
-
-        double centerX = boss.getX() + boss.getWidth() / 2.0;
-        double centerY = boss.getY() + boss.getHeight() / 2.0;
-        double baseAngle = boss.getLaserBaseAngle();
-        double length = boss.getLaserLength();
-        int count = boss.getLaserCount();
-
-        for (int i = 0; i < count; i++) {
-            double angle = baseAngle + i * (Math.PI / 2.0);
-            int endX = (int) (centerX + Math.cos(angle) * length);
-            int endY = (int) (centerY + Math.sin(angle) * length);
-
-            // Viền ngoài phát sáng (đỏ mờ)
-            g2.setColor(new Color(255, 50, 50, 120));
-            g2.setStroke(new BasicStroke(12f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g2.drawLine((int) centerX, (int) centerY, endX, endY);
-
-            // Lõi tia laze (trắng sáng)
-            g2.setColor(Color.WHITE);
-            g2.setStroke(new BasicStroke(4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g2.drawLine((int) centerX, (int) centerY, endX, endY);
-        }
-
-        g2.setStroke(oldStroke);
-        g2.setColor(oldColor);
-    }
-
-    private void renderBoss3Healing(Graphics2D g2, Boss3 boss) {
-        Stroke oldStroke = g2.getStroke();
-        Color oldColor = g2.getColor();
-
-        int padding = 10;
-        int x = (int) boss.getX() - padding;
-        int y = (int) boss.getY() - padding;
-        int w = boss.getWidth() + padding * 2;
-        int h = boss.getHeight() + padding * 2;
-
-        // Vòng hào quang xanh lá khi đang hồi máu
-        g2.setColor(new Color(46, 204, 113, 70));
-        g2.fillOval(x, y, w, h);
-        g2.setColor(new Color(46, 204, 113, 220));
-        g2.setStroke(new BasicStroke(3f));
-        g2.drawOval(x, y, w, h);
-
-        g2.setStroke(oldStroke);
-        g2.setColor(oldColor);
-    }
-
-
-
-
-
     private boolean isWalkable(Room room, int x, int y) {
         if (room == null || x < 0 || x >= room.getWidth() || y < 0 || y >= room.getHeight()) {
             return false;
         }
         TileType type = room.getTile(x, y);
         return type == TileType.FLOOR || type == TileType.DOOR_OPEN || type == TileType.DOOR_CLOSED || type == TileType.PORTAL;
+    }
+
+    private boolean isLowerWallBorder(Room room, int x, int y) {
+        if (room == null || x < 0 || x >= room.getWidth() || y < 0 || y >= room.getHeight()) {
+            return false;
+        }
+        return room.getTile(x, y) == TileType.WALL
+                && isWalkable(room, x, y - 1)
+                && !isWalkable(room, x, y + 1);
+    }
+
+    private boolean isForegroundLowerWallTile(Room room, int x, int y) {
+        if (room == null || x < 0 || x >= room.getWidth() || y < 0 || y >= room.getHeight()) {
+            return false;
+        }
+        if (room.getTile(x, y) != TileType.WALL || isWalkable(room, x, y + 1)) {
+            return false;
+        }
+        if (isLowerWallBorder(room, x, y)) {
+            return true;
+        }
+        boolean surroundedByWalls = !isWalkable(room, x, y - 1)
+                && !isWalkable(room, x - 1, y)
+                && !isWalkable(room, x + 1, y);
+        return surroundedByWalls
+                && (isLowerWallBorder(room, x, y - 1)
+                || isLowerWallBorder(room, x - 1, y)
+                || isLowerWallBorder(room, x + 1, y));
+    }
+
+    private void renderForegroundLowerWalls(Graphics2D g2, Room room) {
+        int tileSize = Room.TILE_SIZE;
+        for (int x = 0; x < room.getWidth(); x++) {
+            for (int y = 0; y < room.getHeight(); y++) {
+                if (isForegroundLowerWallTile(room, x, y)) {
+                    renderWallTile(g2, room, x, y, x * tileSize, y * tileSize, tileSize);
+                } else if (y == room.getHeight() - 1 && room.getTile(x, y) == TileType.DOOR_CLOSED) {
+                    int px = x * tileSize;
+                    int py = y * tileSize;
+                    if (doorClosedImage != null) {
+                        g2.drawImage(doorClosedImage, px, py, tileSize, tileSize, null);
+                    } else {
+                        g2.setColor(DOOR_CLOSED_COLOR);
+                        g2.fillRect(px, py, tileSize, tileSize);
+                    }
+                }
+            }
+        }
     }
 
     private void renderWallTile(Graphics2D g2, Room room, int x, int y, int px, int py, int tileSize) {
@@ -980,9 +1014,6 @@ public class GameRenderer {
             }
             int sortY = (int) Math.round(enemy.getY() + enemy.getHeight());
             entries.add(new RenderEntry(sortY, () -> {
-                if (enemy instanceof Boss3 boss3 && boss3.isFiringLaser()) {
-                    renderBoss3Lasers(g2, boss3);
-                }
                 if (enemy instanceof Boss4 boss4) {
                     renderBoss4SafeZone(g2, boss4);
                     if (boss4.isSubmergedInWall()) {
@@ -993,9 +1024,6 @@ public class GameRenderer {
                     renderBoss4Arm(g2, boss4);
                 } else {
                     renderEnemy(g2, enemy);
-                }
-                if (enemy instanceof Boss3 boss3 && boss3.isHealing()) {
-                    renderBoss3Healing(g2, boss3);
                 }
             }));
         }
@@ -1129,6 +1157,74 @@ public class GameRenderer {
     }
 
     public LightSystem getLightSystem() { return lightSystem; }
+
+    public void triggerRoomTransitionVfx() {
+        roomTransitionElapsedSec = 0.0;
+        roomTransitionRemainingSec = ROOM_TRANSITION_DURATION_SEC;
+    }
+
+    public void clearRoomTransitionVfx() {
+        roomTransitionElapsedSec = 0.0;
+        roomTransitionRemainingSec = 0.0;
+    }
+
+    public boolean isRoomTransitionVfxActive() {
+        return roomTransitionRemainingSec > 0.0;
+    }
+
+    public void updateVfx(double deltaSeconds) {
+        if (roomTransitionRemainingSec <= 0.0 || deltaSeconds <= 0.0) {
+            return;
+        }
+        roomTransitionElapsedSec += deltaSeconds;
+        roomTransitionRemainingSec = Math.max(0.0, roomTransitionRemainingSec - deltaSeconds);
+    }
+
+    private BufferedImage[] loadVhsGrainFrames() {
+        List<BufferedImage> loaded = new ArrayList<>(VHS_GRAIN_FRAME_COUNT);
+        for (int i = 0; i < VHS_GRAIN_FRAME_COUNT; i++) {
+            BufferedImage frame = AssetLoader.loadImage("/vfx/overlays/vfx_vhs_grain_" + i + ".png");
+            if (frame != null) {
+                loaded.add(frame);
+            }
+        }
+        return loaded.toArray(new BufferedImage[0]);
+    }
+
+    private void renderRoomTransitionVfx(Graphics2D g2) {
+        if (roomTransitionRemainingSec <= 0.0 || vhsGrainFrames.length == 0) {
+            return;
+        }
+
+        double progress = Math.min(1.0, roomTransitionElapsedSec / ROOM_TRANSITION_DURATION_SEC);
+        float fade = (float) Math.pow(1.0 - progress, 1.25);
+        int frameIndex = (int) (roomTransitionElapsedSec / VHS_FRAME_DURATION_SEC) % vhsGrainFrames.length;
+        BufferedImage frame = vhsGrainFrames[frameIndex];
+
+        Graphics2D vfxG = (Graphics2D) g2.create();
+        try {
+            // Brief VHS tape-cut dip at the start of the room change
+            int dipAlpha = (int) Math.round(110.0 * Math.pow(1.0 - progress, 2.2));
+            if (dipAlpha > 0) {
+                vfxG.setColor(new Color(8, 10, 8, Math.min(255, dipAlpha)));
+                vfxG.fillRect(0, 0, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
+            }
+
+            // Primary VHS grain + tracking bar pass
+            vfxG.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0f, Math.min(1f, fade))));
+            vfxG.drawImage(frame, 0, 0, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT, null);
+
+            // Secondary boosted grain pass so static and tracking bar read clearly across bright/dark rooms
+            float boostAlpha = Math.max(0f, Math.min(1f, fade * 0.85f));
+            if (boostAlpha > 0.05f) {
+                int jitterX = progress < 0.4 ? (frameIndex % 2 == 0 ? -3 : 3) : 0;
+                vfxG.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, boostAlpha));
+                vfxG.drawImage(frame, jitterX, 0, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT, null);
+            }
+        } finally {
+            vfxG.dispose();
+        }
+    }
 
 }
 

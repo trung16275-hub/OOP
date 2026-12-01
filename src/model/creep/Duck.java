@@ -8,7 +8,7 @@ import map.Room;
 import model.Enemy;
 import model.player.Player;
 
-public class Duck extends Enemy {
+public class Duck extends Creep {
 
     public enum State {
         IDLE,
@@ -86,6 +86,10 @@ public class Duck extends Enemy {
 
         if (player == null || player.isDead()) {
             state = State.IDLE;
+            return;
+        }
+
+        if (isStaggered()) {
             return;
         }
 

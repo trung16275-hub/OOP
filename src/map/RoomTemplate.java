@@ -1,5 +1,11 @@
 package map;
 
+import model.pickup.AmmoPickup;
+import model.pickup.BandagePickup;
+import model.pickup.ContainerPickup;
+import model.pickup.KevlarArmorPickup;
+import model.pickup.NotePickup;
+import model.pickup.Pickup;
 import model.prop.RoomProp;
 
 import java.awt.Point;
@@ -141,11 +147,8 @@ public final class RoomTemplate {
         Room.RoomType type = room.getRoomType();
         if (type == Room.RoomType.SPAWN) {
             addSpawnRoomProps(room, rand);
+            addSpawnNote(room);
             addOfficeClutter(room, rand);
-            int boardX = (room.getWidth() / 2 - 3) * Room.TILE_SIZE;
-            int boardY = (room.getPadY() + 2) * Room.TILE_SIZE;
-            room.addWallDecal(new RoomDecal("/floor1/props_addon/prop_whiteboard_notes.png",
-                    boardX, boardY, 64, 44, 0, false, 1.0f, "boss1"));
             return pickupAnchors;
         }
 
@@ -205,12 +208,58 @@ public final class RoomTemplate {
                 RoomProp prop = createFloor1Prop(ch, tx, ty, rand);
                 if (prop != null && canPlaceSolidProp(room, prop)) {
                     room.addProp(prop);
+                    if (ch == 'D' || ch == 'C') {
+                        addFurniturePickup(room, prop, rand);
+                    }
                 }
             }
         }
 
         addOfficeClutter(room, rand);
         return pickupAnchors;
+    }
+
+    private static void addSpawnNote(Room room) {
+        int preferredTileX = room.getWidth() / 2 - 3;
+        int boardY = (room.getPadY() + 2) * Room.TILE_SIZE;
+        int minTileX = room.getPadX() + 2;
+        int maxTileX = room.getWidth() - room.getPadX() - 4;
+        int bestDistance = Integer.MAX_VALUE;
+        RoomDecal bestPosition = null;
+
+        for (int tx = minTileX; tx <= maxTileX; tx++) {
+            int distance = Math.abs(tx - preferredTileX);
+            RoomDecal note = new RoomDecal("/floor1/props_addon/prop_whiteboard_notes.png",
+                    tx * Room.TILE_SIZE, boardY, 64, 44, 0, false, 1.0f, "boss1");
+            if (distance < bestDistance && canPlaceWallDecal(room, note)) {
+                bestPosition = note;
+                bestDistance = distance;
+            }
+        }
+
+        room.addWallDecal(bestPosition);
+    }
+
+    private static boolean canPlaceWallDecal(Room room, RoomDecal decal) {
+        int ts = Room.TILE_SIZE;
+        Rectangle bounds = new Rectangle(decal.x(), decal.y(), decal.width(), decal.height());
+        int maxTileX = (bounds.x + bounds.width - 1) / ts;
+        int maxTileY = (bounds.y + bounds.height - 1) / ts;
+        for (int tx = bounds.x / ts; tx <= maxTileX; tx++) {
+            for (int ty = bounds.y / ts; ty <= maxTileY; ty++) {
+                if (room.getTile(tx, ty) != TileType.WALL) {
+                    return false;
+                }
+            }
+        }
+
+        bounds.grow(4, 4);
+        for (RoomDecal existing : room.getWallDecals()) {
+            if (bounds.intersects(existing.x(), existing.y(), existing.width(), existing.height())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static void addSpawnRoomProps(Room room, Random rand) {
@@ -222,7 +271,7 @@ public final class RoomTemplate {
         RoomProp plant = new RoomProp("/floor1/props_addon/prop_potted_dead_plant.png",
                 (floorMinX + 2) * Room.TILE_SIZE,
                 (floorMinY + 2) * Room.TILE_SIZE,
-                28, 38, true);
+                24, 34, true);
         if (canPlaceSolidProp(room, plant)) {
             room.addProp(plant);
         }
@@ -231,7 +280,7 @@ public final class RoomTemplate {
             RoomProp cooler = new RoomProp("/floor1/props_addon/prop_water_cooler_intact.png",
                     (floorMaxX - 2) * Room.TILE_SIZE,
                     (floorMinY + 2) * Room.TILE_SIZE,
-                    24, 48, true);
+                    19, 54, true);
             if (canPlaceSolidProp(room, cooler)) {
                 room.addProp(cooler);
             }
@@ -242,23 +291,44 @@ public final class RoomTemplate {
         int px = tx * Room.TILE_SIZE;
         int py = ty * Room.TILE_SIZE;
         return switch (token) {
-            case 'D' -> new RoomProp("/floor1/props/desk_wood_front.png", px - 10, py - 4, 86, 60, true);
+            case 'D' -> new RoomProp("/floor1/props/desk_wood_front.png", px - 10, py - 4, 66, 44, true);
             case 'C' -> rand.nextBoolean()
-                    ? new RoomProp("/floor1/props/cabinet_tall_4drawer.png", px + 2, py - 18, 36, 62, true)
-                    : new RoomProp("/floor1/props/cabinet_short_2drawer.png", px + 1, py - 4, 28, 36, true);
-            case 'H' -> new RoomProp("/floor1/props_addon/prop_cubicle_partition_h.png", px - 10, py - 4, 96, 60, true);
-            case 'V' -> new RoomProp("/floor1/props_addon/prop_cubicle_partition_v.png", px + 2, py - 18, 48, 80, true);
-            case 'B' -> new RoomProp("/floor1/props_addon/prop_cardboard_boxes_stacked.png", px - 4, py - 4, 48, 44, true);
-            case 'W' -> new RoomProp("/floor1/props_addon/prop_water_cooler_intact.png", px + 4, py - 16, 36, 60, true);
-            case 'M' -> new RoomProp("/floor1/props_addon/prop_vending_machine_on.png", px - 3, py - 20, 60, 80, true);
+                    ? new RoomProp("/floor1/props/cabinet_tall_4drawer.png", px + 2, py - 18, 27, 60, true)
+                    : new RoomProp("/floor1/props/cabinet_short_2drawer.png", px + 1, py - 4, 25, 33, true);
+            case 'H' -> new RoomProp("/floor1/props_addon/prop_cubicle_partition_h.png", px - 10, py - 4, 64, 43, true);
+            case 'V' -> new RoomProp("/floor1/props_addon/prop_cubicle_partition_v.png", px + 2, py - 18, 28, 56, true);
+            case 'B' -> new RoomProp("/floor1/props_addon/prop_cardboard_boxes_stacked.png", px - 4, py - 4, 35, 32, true);
+            case 'W' -> new RoomProp("/floor1/props_addon/prop_water_cooler_intact.png", px + 4, py - 16, 19, 54, true);
+            case 'M' -> new RoomProp("/floor1/props_addon/prop_vending_machine_on.png", px - 3, py - 20, 48, 71, true);
             default -> null;
         };
+    }
+
+    private static void addFurniturePickup(Room room, RoomProp prop, Random rand) {
+        Pickup contents = switch (rand.nextInt(4)) {
+            case 0 -> new AmmoPickup(prop.x(), prop.y());
+            case 1 -> new BandagePickup(prop.x(), prop.y());
+            case 2 -> new KevlarArmorPickup(prop.x(), prop.y());
+            default -> rand.nextBoolean()
+                    ? new NotePickup(prop.x(), prop.y(), "shift_log", "Ghi chép ca trực")
+                    : new NotePickup(prop.x(), prop.y(), "lost_memo", "Tờ nhắn để lại");
+        };
+        String openSpritePath = prop.spriteKey().replace(".png", "_open.png");
+        if (prop.spriteKey().endsWith("/desk_wood_front.png")) {
+            openSpritePath = "/floor1/props_addon/desk_wood_front_open.png";
+        }
+        room.getPickups().add(new ContainerPickup(prop, openSpritePath, contents));
     }
 
     private static boolean canPlaceSolidProp(Room room, RoomProp candidate) {
         Rectangle bounds = candidate.getBounds();
         if (room.checkCollision(bounds)) {
             return false;
+        }
+        for (RoomProp existing : room.getProps()) {
+            if (existing.solid() && bounds.intersects(existing.getBounds())) {
+                return false;
+            }
         }
         // Keep a safety margin around every carved door opening
         int minTx = Math.max(0, bounds.x / Room.TILE_SIZE);
@@ -326,18 +396,19 @@ public final class RoomTemplate {
         int accentCount = room.getRoomSize() == Room.RoomSize.BIG ? 4 : 2;
         for (int i = 0; i < accentCount; i++) {
             int tx = floorMinX + 1 + rand.nextInt(Math.max(1, floorMaxX - floorMinX - 1));
-            if (room.getTile(tx, room.getPadY() + 2) != TileType.WALL) {
-                continue; // skip north door cutout
-            }
             String sprite = wallAccents[rand.nextInt(wallAccents.length)];
+            RoomDecal decal;
             if (sprite.contains("whiteboard")) {
-                room.addWallDecal(new RoomDecal(sprite, tx * ts, northWallMidY + 2, 42, 30));
+                decal = new RoomDecal(sprite, tx * ts, northWallMidY + 2, 42, 30);
             } else if (sprite.contains("clock")) {
-                room.addWallDecal(new RoomDecal(sprite, tx * ts + 4, northWallMidY - 4, 24, 24));
+                decal = new RoomDecal(sprite, tx * ts + 4, northWallMidY - 4, 24, 24);
             } else if (sprite.contains("exit_sign")) {
-                room.addWallDecal(new RoomDecal(sprite, tx * ts + 2, (room.getPadY() + 1) * ts + 6, 28, 16));
+                decal = new RoomDecal(sprite, tx * ts + 2, (room.getPadY() + 1) * ts + 6, 28, 16);
             } else {
-                room.addWallDecal(new RoomDecal(sprite, tx * ts, northWallBotY, ts, ts, 0, false, 0.75f));
+                decal = new RoomDecal(sprite, tx * ts, northWallBotY, ts, ts, 0, false, 0.75f);
+            }
+            if (canPlaceWallDecal(room, decal)) {
+                room.addWallDecal(decal);
             }
         }
     }
