@@ -7,7 +7,7 @@ import java.awt.Rectangle;
 import java.util.function.Consumer;
 
 public abstract class Combatant {
-    private static final int KNOCKBACK_PIXELS = 20 ;
+    private static final int KNOCKBACK_PIXELS = 10 ; 
 
     private String name;
     private int hp;
@@ -23,7 +23,6 @@ public abstract class Combatant {
     private double facingY;
     private double knockbackX;
     private double knockbackY;
-    private double hitboxRadius = -1;
     private Action pendingAction;
     private long pendingCooldownNanos;
     private long actionCooldownNanos;
@@ -59,10 +58,6 @@ public abstract class Combatant {
         this.maxHp = maxHp;
         this.hp = maxHp;
         this.speed = speed;
-    }
-    public Combatant(String name, int maxHp, int speed, double hitboxRadius) {
-        this(name, maxHp, speed);
-        setHitboxRadius(hitboxRadius);
     }
 
     public String getName() {
@@ -138,29 +133,6 @@ public abstract class Combatant {
             return Double.POSITIVE_INFINITY;
         }
         return Math.hypot(other.getCenterX() - getCenterX(), other.getCenterY() - getCenterY());
-    }
-
-    public double getHitboxRadius() {
-        return hitboxRadius >= 0 ? hitboxRadius : Math.min(width, height) / 2.0;
-    }
-
-    public void setHitboxRadius(double hitboxRadius) {
-        if (!Double.isFinite(hitboxRadius) || hitboxRadius < 0) {
-            throw new IllegalArgumentException("Hitbox radius must be a finite, non-negative value.");
-        }
-        this.hitboxRadius = hitboxRadius;
-    }
-
-    public boolean isWithinHitbox(Combatant other) {
-        if (other == null || other == this) {
-            return false;
-        }
-
-        double dx = (other.getX() + other.getWidth() / 2.0)- (getX() + getWidth() / 2.0);
-        double dy = (other.getY() + other.getHeight() / 2.0)- (getY() + getHeight() / 2.0);
-        double radius = getHitboxRadius() + other.getHitboxRadius();
-
-        return dx * dx + dy * dy <= radius * radius;
     }
 
     public void faceToward(Combatant other) {

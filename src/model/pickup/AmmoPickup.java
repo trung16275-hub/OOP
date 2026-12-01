@@ -24,7 +24,7 @@ public record AmmoPickup(RoomProp prop, int rounds, Kind kind) implements Pickup
         }
     }
 
-    public static final int MAX_ROUNDS = 5;
+    public static final int MAX_ROUNDS = 100;
     public static final String SPRITE_PATH = "/pickups/ammor.png";
 
     public AmmoPickup {

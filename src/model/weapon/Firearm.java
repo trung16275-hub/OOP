@@ -8,18 +8,17 @@ import model.pickup.AmmoPickup;
 import model.player.Player;
 
 public abstract class Firearm extends Weapon {
-    private static final int DAMAGE = 1;
     private static final int MAGAZINE_SIZE = 30;
     private final AmmoPickup.Kind ammoKind;
     private final long shotIntervalNanos;
     private final double bulletSpeed;
     private int ammo;
 
-    protected Firearm(String name, AmmoPickup.Kind ammoKind, long shotIntervalMs, double bulletSpeed,
+    protected Firearm(String name, int damage, AmmoPickup.Kind ammoKind, long shotIntervalMs, double bulletSpeed,
                       boolean loaded) {
-        super(name, DAMAGE);
-        if (shotIntervalMs < 0 || !Double.isFinite(bulletSpeed) || bulletSpeed <= 0) {
-            throw new IllegalArgumentException("Shot interval must be non-negative and bullet speed must be finite and positive.");
+        super(name, damage);
+        if (damage < 0 || shotIntervalMs < 0 || !Double.isFinite(bulletSpeed) || bulletSpeed <= 0) {
+            throw new IllegalArgumentException("Damage and shot interval must be non-negative; bullet speed must be finite and positive.");
         }
         this.ammoKind = ammoKind;
         this.shotIntervalNanos = TimeUnit.MILLISECONDS.toNanos(shotIntervalMs);

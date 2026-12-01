@@ -2,6 +2,7 @@ package model;
 
 import map.Room;
 import model.player.Player;
+import java.awt.Rectangle;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -9,6 +10,7 @@ import java.util.function.Consumer;
 public abstract class Enemy extends Combatant {
     private int baseDamage;
     private double detectionRange ;
+    private double hitboxRadius = -1;
     private static final long CONTACT_COOLDOWN_NANOS = 10_000_000_000L; /// Thời gian 2 skill liên tiếp là 1s
     private long lastContactAttackTime;
     private boolean hasContactAttacked = false;
@@ -18,7 +20,7 @@ public abstract class Enemy extends Combatant {
             return;
         }
 
-        if (!player.intersectsHurtBox(this)) {
+        if (!isWithinHitbox(player)) {
             return;
         }
 
@@ -37,9 +39,33 @@ public abstract class Enemy extends Combatant {
         this.detectionRange = detectionRange;
     }
     public Enemy(String name, int maxHp, int speed, int baseDamage,double detectionRange, double hitboxRadius) {
-        super(name, maxHp, speed, hitboxRadius);
-        this.baseDamage = baseDamage;
-        this.detectionRange = detectionRange;
+        this(name, maxHp, speed, baseDamage, detectionRange);
+        setHitboxRadius(hitboxRadius);
+    }
+
+    public double getHitboxRadius() {
+        return hitboxRadius >= 0 ? hitboxRadius : Math.min(getWidth(), getHeight()) / 2.0;
+    }
+
+    public void setHitboxRadius(double hitboxRadius) {
+        if (!Double.isFinite(hitboxRadius) || hitboxRadius < 0) {
+            throw new IllegalArgumentException("Hitbox radius must be a finite, non-negative value.");
+        }
+        this.hitboxRadius = hitboxRadius;
+    }
+
+    /** Tests this enemy's attack circle against the player's damage-receiving area. */
+    public boolean isWithinHitbox(Player player) {
+        if (player == null) {
+            return false;
+        }
+        Rectangle hurtBounds = player.getHurtBounds();
+        double closestX = Math.max(hurtBounds.getMinX(), Math.min(getCenterX(), hurtBounds.getMaxX()));
+        double closestY = Math.max(hurtBounds.getMinY(), Math.min(getCenterY(), hurtBounds.getMaxY()));
+        double dx = getCenterX() - closestX;
+        double dy = getCenterY() - closestY;
+        double radius = getHitboxRadius();
+        return dx * dx + dy * dy <= radius * radius;
     }
 
     public int getBaseDamage() {
@@ -51,11 +77,19 @@ public abstract class Enemy extends Combatant {
     }
 
     @Override
-    public void attack(Combatant target){
-        if(target!=null && !target.isDead()) {
-        target.takeDamage(baseDamage, this);
+    public void attack(Combatant target) {
+        if (target instanceof Player player) {
+            dealNormalAttackDamage(player);
         }
+    }
 
+    /** Ordinary attacks can damage the player only where the debug hitbox touches its HurtBox. */
+    protected final boolean dealNormalAttackDamage(Player player) {
+        if (isDead() || player == null || player.isDead() || !isWithinHitbox(player)) {
+            return false;
+        }
+        player.takeDamage(getBaseDamage(), this);
+        return true;
     }
 
     // Hành vi chung cho mọi Enemy.

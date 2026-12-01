@@ -18,13 +18,12 @@ public class Player extends Combatant {
     private static final int DEFAULT_ARMOR = 30;
     private static final int DEFAULT_WIDTH = 60;
     private static final int DEFAULT_HEIGHT = 60;
-    private static final double DEFAULT_HITBOX_RADIUS = 60;
     public static final double DASH_SPEED_MULTIPLIER = 1.7;
     public static final long DASH_DURATION_MS = 600;
     private static final long DASH_COOLDOWN_MS = 800;
 
     private final HurtBox hurtBox = new HurtBox(0, 0, 35, 60);
-    private final MovementHitbox movementHitbox = new MovementHitbox(14, 20, 30, 26);
+    private final MovementHitbox movementHitbox = new MovementHitbox(14, 20, 30, 40);
     private int armor = DEFAULT_ARMOR;
     private Weapon currentWeapon;
     private boolean moving;
@@ -48,15 +47,11 @@ public class Player extends Combatant {
     private double targetFlashlightAngle = 10.0;
 
     public Player() {
-        this(DEFAULT_NAME, DEFAULT_MAX_HP, DEFAULT_SPEED, DEFAULT_HITBOX_RADIUS);
+        this(DEFAULT_NAME, DEFAULT_MAX_HP, DEFAULT_SPEED);
     }
 
     public Player(String name, int maxHp, int speed) {
-        this(name, maxHp, speed, DEFAULT_HITBOX_RADIUS);
-    }
-
-    public Player(String name, int maxHp, int speed, double hitboxRadius) {
-        super(name, maxHp, speed, hitboxRadius);
+        super(name, maxHp, speed);
         setWidth(DEFAULT_WIDTH);
         setHeight(DEFAULT_HEIGHT);
         this.flashlight = new LightSource(
@@ -82,6 +77,9 @@ public class Player extends Combatant {
     public boolean intersectsHurtBox(Combatant attacker) {
         if (attacker == null || attacker == this) {
             return false;
+        }
+        if (attacker instanceof Enemy enemy) {
+            return enemy.isWithinHitbox(this);
         }
         return getHurtBounds().intersects(
             new Rectangle(

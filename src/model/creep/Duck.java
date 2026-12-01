@@ -10,6 +10,12 @@ import model.player.Player;
 
 public class Duck extends Creep {
 
+    private static final int MAX_HP = 10;
+    private static final int SPEED = 2;
+    private static final int DAMAGE = 12;
+    private static final double DETECTION_RANGE = 320.0;
+    private static final double HITBOX_RADIUS = 20.0;
+
     public enum State {
         IDLE,
         WALK,
@@ -21,7 +27,6 @@ public class Duck extends Creep {
     private static final Map<Room, Integer> ROOM_SPAWN_COUNTS = new WeakHashMap<>();
 
     // Đánh thường (cận chiến)
-    private static final double ATTACK_RANGE = 52.0;
     private static final long ATTACK_DURATION_NANOS = 400_000_000L; // 4 frame * 100ms
     private static final long ATTACK_COOLDOWN_NANOS = 850_000_000L;
 
@@ -38,11 +43,8 @@ public class Duck extends Creep {
     private boolean splitAnimationFinished = false;
     private boolean hasSplit = false;
 
-    public Duck(double x, double y) {
-        // maxHp = 10 -> bắn 1 viên đạn hoặc đập 1 gậy là chết ngay
-        super("Duck", 10, 2, 12, 320.0, 20.0);
-        setX(x);
-        setY(y);
+    public Duck() {
+        super("Duck", MAX_HP, SPEED, DAMAGE, DETECTION_RANGE, HITBOX_RADIUS);
         setWidth(46);
         setHeight(46);
     }
@@ -105,9 +107,7 @@ public class Duck extends Creep {
         if (state == State.ATTACK) {
             long elapsed = now - attackStartTime;
             if (!hasDealtAttackDamage && elapsed >= ATTACK_DURATION_NANOS / 2) {
-                if (dist <= ATTACK_RANGE + 14.0) {
-        player.takeDamage(getBaseDamage(), this);
-                }
+                attack(player);
                 hasDealtAttackDamage = true;
             }
             if (elapsed >= ATTACK_DURATION_NANOS) {
@@ -126,7 +126,7 @@ public class Duck extends Creep {
         if (dx != 0) setFacingX(dx);
 
         // 4. Đủ gần -> đánh thường
-        if (dist <= ATTACK_RANGE) {
+        if (isWithinHitbox(player)) {
             if (now - lastAttackEndTime >= ATTACK_COOLDOWN_NANOS) {
                 state = State.ATTACK;
                 attackStartTime = now;
@@ -138,6 +138,10 @@ public class Duck extends Creep {
         }
 
         // 5. Đuổi theo Player
+        if (dist == 0) {
+            state = State.IDLE;
+            return;
+        }
         state = State.WALK;
         move(dx / dist, dy / dist, room);
     }
@@ -174,7 +178,10 @@ public class Duck extends Creep {
             if (room.checkCollision(getMovementBounds(spawnX, spawnY))) {
                 spawnX = getX();
             }
-            clones.add(new Duck(spawnX, spawnY));
+            Duck clone = new Duck();
+            clone.setX(spawnX);
+            clone.setY(spawnY);
+            clones.add(clone);
         }
         return clones;
     }

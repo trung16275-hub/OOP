@@ -6,6 +6,7 @@ import model.boss.Boss1;
 import model.boss.Boss4;
 import model.boss.boss2.Boss2;
 import model.creep.AttackCreep;
+import model.creep.Duck;
 import model.creep.Wretch;
 import model.pickup.AmmoPickup;
 import screens.lighting.*;
@@ -184,10 +185,12 @@ public class MapGenerator {
                     r.getRoomType() == Room.RoomType.NORMAL
                             && !creepSpawned
             ) {
-                // Floor 2 dùng Wretch, các tầng còn lại giữ AttackCreep
+                // Floor 1 dùng Duck, Floor 2 dùng Wretch, Floor 3 dùng AttackCreep.
                 Enemy creep;
 
-                if (floorLevel == 2) {
+                if (floorLevel == 1) {
+                    creep = new Duck();
+                } else if (floorLevel == 2) {
                     creep = new Wretch();
                 } else {
                     creep = new AttackCreep();

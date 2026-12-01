@@ -8,6 +8,7 @@ import model.Projectile;
 import model.pickup.ContainerPickup;
 import model.pickup.Pickup;
 import model.prop.RoomProp;
+import model.weapon.Bat;
 import model.weapon.Firearm;
 import model.weapon.Pistol;
 import model.boss.Boss;
@@ -26,6 +27,8 @@ import java.util.List;
 
 
 public class GameRenderer {
+    private static final boolean SHOW_COMBAT_DEBUG = true;
+
     // Thời gian hiển thị mỗi frame; tăng giá trị để animation chậm hơn.
     private static final int PLAYER_IDLE_FRAME_DURATION_MS = 250;
     private static final int PLAYER_WALK_FRAME_DURATION_MS = 190;
@@ -144,20 +147,27 @@ public class GameRenderer {
         renderEnemyProjectiles(g2, enemyProjectiles);
         renderForegroundLowerWalls(g2, room);
 
-        if (player != null && !player.isDead()) {
-            //renderPlayerHitboxes(g2, player);
-        }
-
         g2.translate(camX, camY); // reset before rendering HUD/minimap
 
         lightSystem.render(g2, player, room, camX, camY);
         g2.translate(-camX, -camY);
-        for (Enemy enemy : room.getEnemies()) {
-            if (enemy != null && !enemy.isDead()
-                    && !(enemy instanceof Boss4 boss4 && boss4.isSubmergedInWall())) {
-                //renderDetectionRange(g2, enemy, enemy.getDetectionRange(),
-                //        new Color(0, 255, 0, 22), new Color(0, 255, 0, 190), camX, camY);
-                //renderHitbox(g2, enemy);
+        if (SHOW_COMBAT_DEBUG) {
+            for (Enemy enemy : room.getEnemies()) {
+                if (enemy != null && !enemy.isDead()
+                        && !(enemy instanceof Boss4 boss4 && boss4.isSubmergedInWall())) {
+                    renderDetectionRange(g2, enemy, enemy.getDetectionRange(),
+                            new Color(0, 255, 0, 12), new Color(0, 255, 0, 190), camX, camY);
+                }
+            }
+            for (Enemy enemy : room.getEnemies()) {
+                if (enemy != null && !enemy.isDead()
+                        && !(enemy instanceof Boss4 boss4 && boss4.isSubmergedInWall())) {
+                    renderHitbox(g2, enemy);
+                }
+            }
+            if (player != null && !player.isDead()) {
+                renderPlayerHitboxes(g2, player);
+                renderBatHitbox(g2, player);
             }
         }
         g2.translate(camX, camY);
@@ -655,11 +665,11 @@ public class GameRenderer {
         renderFacingMarker(g2, enemy);
     }
 
-    private void renderHitbox(Graphics2D g2, Combatant combatant) {
-        double radius = combatant.getHitboxRadius();
+    private void renderHitbox(Graphics2D g2, Enemy enemy) {
+        double radius = enemy.getHitboxRadius();
         double diameter = radius * 2;
-        double centerX = combatant.getX() + combatant.getWidth() / 2.0;
-        double centerY = combatant.getY() + combatant.getHeight() / 2.0;
+        double centerX = enemy.getCenterX();
+        double centerY = enemy.getCenterY();
         Ellipse2D hitbox = new Ellipse2D.Double(
                 centerX - radius, centerY - radius, diameter, diameter);
 
@@ -691,6 +701,25 @@ public class GameRenderer {
         }
     }
 
+    private void renderBatHitbox(Graphics2D g2, Player player) {
+        if (!(player.getCurrentWeapon() instanceof Bat bat)) {
+            return;
+        }
+        Rectangle hitbox = bat.getHitbox(player);
+        Graphics2D debug = (Graphics2D) g2.create();
+        try {
+            if (player.isAttacking()) {
+                debug.setColor(new Color(255, 150, 40, 50));
+                debug.fill(hitbox);
+            }
+            debug.setColor(new Color(255, 150, 40, 230));
+            debug.setStroke(new BasicStroke(2f));
+            debug.draw(hitbox);
+        } finally {
+            debug.dispose();
+        }
+    }
+
     private void renderDetectionRange(Graphics2D g2, Combatant combatant, double range,
                                       Color fillColor, Color outlineColor, int camX, int camY) {
         if (Double.isNaN(range) || range < 0) {
@@ -702,7 +731,7 @@ public class GameRenderer {
             debug.setStroke(new BasicStroke(2f));
             if (Double.isInfinite(range)) {
                 Rectangle viewport = new Rectangle(
-                        0, 0, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
+                        camX, camY, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
                 debug.setColor(fillColor);
                 debug.fillRect(viewport.x, viewport.y, viewport.width, viewport.height);
                 debug.setColor(outlineColor);
@@ -711,14 +740,14 @@ public class GameRenderer {
                 return;
             }
 
-                double centerX = combatant.getX() + combatant.getWidth() / 2.0;
-                double centerY = combatant.getY() + combatant.getHeight() / 2.0;
+            double centerX = combatant.getCenterX();
+            double centerY = combatant.getCenterY();
             double diameter = range * 2;
             Ellipse2D detectionArea = new Ellipse2D.Double(
                     centerX - range, centerY - range, diameter, diameter);
-                debug.setColor(fillColor);
+            debug.setColor(fillColor);
             debug.fill(detectionArea);
-                debug.setColor(outlineColor);
+            debug.setColor(outlineColor);
             debug.draw(detectionArea);
         } finally {
             debug.dispose();
