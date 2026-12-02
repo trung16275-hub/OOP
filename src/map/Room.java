@@ -1,6 +1,7 @@
 package map;
 
 import model.Enemy;
+import model.Combatant;
 import model.prop.RoomProp;
 import model.pickup.ContainerPickup;
 import model.pickup.Pickup;
@@ -61,6 +62,7 @@ public class Room {
     private boolean bossLocked;
 
     private final List<Enemy> enemies = new ArrayList<>();
+    private Player player;
     private final List<Pickup> pickups = new ArrayList<>();
     private final Map<Direction, Boolean> doors = new EnumMap<>(Direction.class);
     private final Set<Direction> lockedDoors = EnumSet.noneOf(Direction.class);
@@ -276,6 +278,70 @@ public class Room {
         }
     }
 
+
+    public void setPlayer(Player player) {
+        this.player = player;
+    }
+
+    public boolean checkCombatantCollision(Combatant mover, Rectangle bounds) {
+        if (player != null && player != mover && !player.isDead()
+                && bounds.intersects(player.getMovementBounds())) {
+            return true;
+        }
+        for (Enemy enemy : enemies) {
+            if (enemy != null && enemy != mover && !enemy.isDead()
+                    && bounds.intersects(enemy.getMovementBounds())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Finds nearby free space, also reserving positions of newly created enemies. */
+    public Point findFreePosition(Combatant entity, double preferredX, double preferredY,
+                                  List<? extends Combatant> reserved) {
+        double oldX = entity.getX();
+        double oldY = entity.getY();
+        try {
+            for (int radius = 0; radius <= Math.max(width, height) * TILE_SIZE; radius += 4) {
+                for (int dy = -radius; dy <= radius; dy += 4) {
+                    for (int dx = -radius; dx <= radius;
+                            dx += Math.abs(dy) == radius ? 4 : Math.max(4, 2 * radius)) {
+                        if (radius != 0 && Math.abs(dx) != radius && Math.abs(dy) != radius) continue;
+                        entity.setX(preferredX + dx);
+                        entity.setY(preferredY + dy);
+                        Rectangle bounds = entity.getMovementBounds();
+                        if (bounds.x < 0 || bounds.y < 0 || bounds.getMaxX() > width * TILE_SIZE
+                                || bounds.getMaxY() > height * TILE_SIZE || checkCollision(bounds)
+                                || checkCombatantCollision(entity, bounds)) continue;
+                        boolean occupied = false;
+                        for (Combatant other : reserved) {
+                            if (bounds.intersects(other.getMovementBounds())) {
+                                occupied = true;
+                                break;
+                            }
+                        }
+                        if (!occupied) return new Point((int) Math.round(entity.getX()), (int) Math.round(entity.getY()));
+                    }
+                }
+            }
+            return null;
+        } finally {
+            entity.setX(oldX);
+            entity.setY(oldY);
+        }
+    }
+
+    public void resolveCombatantOverlaps() {
+        for (Enemy enemy : enemies) {
+            if (enemy == null || enemy.isDead() || !checkCombatantCollision(enemy, enemy.getMovementBounds())) continue;
+            Point position = findFreePosition(enemy, enemy.getX(), enemy.getY(), List.of());
+            if (position != null) {
+                enemy.setX(position.x);
+                enemy.setY(position.y);
+            }
+        }
+    }
 
     public boolean checkCollision(Rectangle bounds) {
         int minTileX = Math.max(0, bounds.x / TILE_SIZE);

@@ -2,7 +2,6 @@
 package model.creep;
 
 import map.Room;
-import model.Combatant;
 import model.player.Player;
 
 public class AttackCreep extends Creep {
@@ -12,7 +11,6 @@ public class AttackCreep extends Creep {
     private static final int DAMAGE = 5;
 
     private static final double DETECTION_RANGE = 250.0;
-    private static final double ATTACK_RANGE = 40.0;
 
     private static final long ATTACK_COOLDOWN_NANOS = 1_000_000_000L;
     private static final long ATTACK_ANIMATION_NANOS = 350_000_000L;
@@ -58,7 +56,7 @@ public class AttackCreep extends Creep {
 
         faceToward(player);
 
-        if (distance <= ATTACK_RANGE) {
+        if (isWithinHitbox(player)) {
             moving = false;
             tryBite(player, now);
             return;
@@ -89,28 +87,6 @@ public class AttackCreep extends Creep {
 
         nextAttackTime = now + ATTACK_COOLDOWN_NANOS;
         attackAnimationEndTime = now + ATTACK_ANIMATION_NANOS;
-    }
-
-    @Override
-    public void attack(Combatant target) {
-        if (!(target instanceof Player)) {
-            return;
-        }
-
-        Player player = (Player) target;
-
-        if (player.isDead() || isDead()) {
-            return;
-        }
-
-        double dx = (player.getX() + player.getWidth() / 2.0)
-                - (getX() + getWidth() / 2.0);
-        double dy = (player.getY() + player.getHeight() / 2.0)
-                - (getY() + getHeight() / 2.0);
-
-        if (Math.hypot(dx, dy) <= ATTACK_RANGE) {
-            player.takeDamage(DAMAGE);
-        }
     }
 
    @Override

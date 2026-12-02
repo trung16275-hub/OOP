@@ -2,7 +2,6 @@
 package model.creep;
 
 import map.Room;
-import model.Combatant;
 import model.player.Player;
 
 public class Wretch extends Creep {
@@ -103,7 +102,7 @@ public class Wretch extends Creep {
         faceToward(player);
 
         // Player nằm trong vùng tấn công.
-        if (player.intersectsHurtBox(this)) {
+        if (isWithinHitbox(player)) {
             tryWretchAttack(player);
             return;
         }
@@ -136,15 +135,6 @@ public class Wretch extends Creep {
         attackAnimationEndTime =
                 System.currentTimeMillis()
                         + ATTACK_ANIMATION_DURATION;
-    }
-
-    @Override
-    public void attack(Combatant target) {
-        if (target == null || target.isDead()) {
-            return;
-        }
-
-        target.takeDamage(getBaseDamage());
     }
 
     // Animation

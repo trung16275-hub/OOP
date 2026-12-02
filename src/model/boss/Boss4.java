@@ -174,7 +174,7 @@ private double wallPerimeterPos = 0.0;
                     armEndY = player.getY() + player.getHeight() / 2.0;
                 } else {
                     // Kéo hết quãng đường -> gây sát thương lớn và thả ra
-                    player.takeDamage(SNATCH_HEAVY_DAMAGE);
+        player.takeDamage(SNATCH_HEAVY_DAMAGE, this);
                     releasePlayer(player);
                     snatchPhase = SnatchPhase.RETRACTING;
                 }

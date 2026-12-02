@@ -139,7 +139,7 @@ public class Boss2 extends Boss {
             moving = false;
 
             if (distance <= EXPLOSION_RADIUS) {
-                player.takeDamage(EXPLOSION_DAMAGE);
+        player.takeDamage(EXPLOSION_DAMAGE, this);
             }
 
             return;

@@ -8,7 +8,9 @@ import model.Projectile;
 import model.pickup.ContainerPickup;
 import model.pickup.Pickup;
 import model.prop.RoomProp;
-import model.weapon.Ak47;
+import model.weapon.Bat;
+import model.weapon.Firearm;
+import model.weapon.Pistol;
 import model.boss.Boss;
 import model.boss.Boss4;
 import model.RoomEffect;
@@ -25,6 +27,8 @@ import java.util.List;
 
 
 public class GameRenderer {
+    private static final boolean SHOW_COMBAT_DEBUG = true;
+
     // Thời gian hiển thị mỗi frame; tăng giá trị để animation chậm hơn.
     private static final int PLAYER_IDLE_FRAME_DURATION_MS = 250;
     private static final int PLAYER_WALK_FRAME_DURATION_MS = 190;
@@ -66,8 +70,6 @@ public class GameRenderer {
     private BufferedImage bulletImage;
     private BufferedImage armorImage;
     private BufferedImage floorWearPatch;
-    private int lastAk47Ammo = 30;
-    private int lastAk47MagazineSize = 30;
 
     private final Map<String, BufferedImage> decalCache = new HashMap<>();
 
@@ -145,20 +147,27 @@ public class GameRenderer {
         renderEnemyProjectiles(g2, enemyProjectiles);
         renderForegroundLowerWalls(g2, room);
 
-        if (player != null && !player.isDead()) {
-            //renderPlayerHitboxes(g2, player);
-        }
-
         g2.translate(camX, camY); // reset before rendering HUD/minimap
 
         lightSystem.render(g2, player, room, camX, camY);
         g2.translate(-camX, -camY);
-        for (Enemy enemy : room.getEnemies()) {
-            if (enemy != null && !enemy.isDead()
-                    && !(enemy instanceof Boss4 boss4 && boss4.isSubmergedInWall())) {
-                //renderDetectionRange(g2, enemy, enemy.getDetectionRange(),
-                //        new Color(0, 255, 0, 22), new Color(0, 255, 0, 190), camX, camY);
-                //renderHitbox(g2, enemy);
+        if (SHOW_COMBAT_DEBUG) {
+            for (Enemy enemy : room.getEnemies()) {
+                if (enemy != null && !enemy.isDead()
+                        && !(enemy instanceof Boss4 boss4 && boss4.isSubmergedInWall())) {
+                    renderDetectionRange(g2, enemy, enemy.getDetectionRange(),
+                            new Color(0, 255, 0, 12), new Color(0, 255, 0, 190), camX, camY);
+                }
+            }
+            for (Enemy enemy : room.getEnemies()) {
+                if (enemy != null && !enemy.isDead()
+                        && !(enemy instanceof Boss4 boss4 && boss4.isSubmergedInWall())) {
+                    renderHitbox(g2, enemy);
+                }
+            }
+            if (player != null && !player.isDead()) {
+                renderPlayerHitboxes(g2, player);
+                renderBatHitbox(g2, player);
             }
         }
         g2.translate(camX, camY);
@@ -189,17 +198,19 @@ public class GameRenderer {
     //Load theme refer to floor
     public void loadTheme(FloorTheme theme) {
         String path = theme.getAssetsPath();
-        basefloorImage = AssetLoader.loadImage(path + "tile_floor_backrooms.png");
-        basewallImage = AssetLoader.loadImage(path + "wall_baseboard.png");
-        wallTopRimImage = AssetLoader.loadImage(path + "wall_top_rim.png");
-        wallBotRimImage = AssetLoader.loadImage(path + "wall_bottom_rim.png");
+        boolean school = theme == FloorTheme.LEVEL_52_SCHOOL;
+        String trimPath = school ? FloorTheme.LEVEL_2_PIPEDREAM.getAssetsPath() : path;
+        basefloorImage = AssetLoader.loadImage(path + (school ? "tile_raised_server_floor.png" : "tile_floor_backrooms.png"));
+        basewallImage = AssetLoader.loadImage(path + (school ? "wall_riveted_steel_a.png" : "wall_baseboard.png"));
+        wallTopRimImage = AssetLoader.loadImage(trimPath + "wall_top_rim.png");
+        wallBotRimImage = AssetLoader.loadImage(trimPath + "wall_bottom_rim.png");
 
-        wallBorderBottomImage = AssetLoader.loadImage(path + "wall_border.png");
+        wallBorderBottomImage = AssetLoader.loadImage(trimPath + "wall_border.png");
         wallBorderLeftImage = rotate90Clockwise(wallBorderBottomImage);
         wallBorderTopImage = rotate90Clockwise(wallBorderLeftImage);
         wallBorderRightImage = rotate90Clockwise(wallBorderTopImage);
 
-        wallCornerBottomLeftImage = AssetLoader.loadImage(path + "wall_corner.png");
+        wallCornerBottomLeftImage = AssetLoader.loadImage(trimPath + "wall_corner.png");
         wallCornerTopLeftImage = rotate90Clockwise(wallCornerBottomLeftImage);
         wallCornerTopRightImage = rotate90Clockwise(wallCornerTopLeftImage);
         wallCornerBottomRightImage = rotate90Clockwise(wallCornerTopRightImage);
@@ -209,7 +220,7 @@ public class GameRenderer {
             case LEVEL_2_PIPEDREAM -> path + "wall_doorway_opened.png";
             case LEVEL_52_SCHOOL -> path + "wall_blast_door_open.png";
         });
-        doorClosedImage = AssetLoader.loadImage(path + "wall_doorway_closed.png");
+        doorClosedImage = AssetLoader.loadImage(path + (school ? "wall_blast_door_closed.png" : "wall_doorway_closed.png"));
 
     }
 
@@ -360,15 +371,13 @@ public class GameRenderer {
             hud.drawString(String.valueOf(player.getArmor()), x + 43, y + 64);
 
             // Số đạn ở hàng dưới, bên phải.
-            if (player.getCurrentWeapon() instanceof Ak47 ak47) {
-                lastAk47Ammo = ak47.getAmmo();
-                lastAk47MagazineSize = ak47.getMagazineSize();
+            if (player.getCurrentWeapon() instanceof Firearm firearm) {
+                if (bulletImage != null) {
+                    hud.drawImage(bulletImage, x + 100, y + 33, 50, 50, null);
+                }
+                hud.drawString(firearm.getAmmo() + " / " + firearm.getMagazineSize(),
+                        x + 140, y + 64);
             }
-            if (bulletImage != null) {
-                hud.drawImage(bulletImage, x + 100, y + 33, 50, 50, null);
-            }
-            hud.drawString(lastAk47Ammo + " / " + lastAk47MagazineSize,
-                    x + 140, y + 64);
 
                 // Dash cooldown indicator: empty while recharging, full when Q is ready.
                 int dashBarX = x + 48;
@@ -450,6 +459,9 @@ public class GameRenderer {
         g2.fillRect(0, 0, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
     }
     private String getPlayerSpriteKey(Player player) {
+        if (player.getCurrentWeapon() instanceof Pistol) {
+            return "player_pistol";
+        }
         if (player.getCurrentWeapon() == null) {
             return "player_unarmed";
         }
@@ -586,7 +598,7 @@ public class GameRenderer {
         for (Projectile projectile : enemyProjectiles) {
             if (projectile == null || !projectile.isActive()) continue;
             Rectangle b = projectile.getBounds();
-            if (projectile.getKind() == Projectile.Kind.AK47_BULLET) {
+            if (projectile.getKind() == Projectile.Kind.BULLET) {
                 g2.setColor(new Color(255, 220, 90));
                 g2.fillOval(b.x, b.y, b.width, b.height);
                 continue;
@@ -656,11 +668,11 @@ public class GameRenderer {
         renderFacingMarker(g2, enemy);
     }
 
-    private void renderHitbox(Graphics2D g2, Combatant combatant) {
-        double radius = combatant.getHitboxRadius();
+    private void renderHitbox(Graphics2D g2, Enemy enemy) {
+        double radius = enemy.getHitboxRadius();
         double diameter = radius * 2;
-        double centerX = combatant.getX() + combatant.getWidth() / 2.0;
-        double centerY = combatant.getY() + combatant.getHeight() / 2.0;
+        double centerX = enemy.getCenterX();
+        double centerY = enemy.getCenterY();
         Ellipse2D hitbox = new Ellipse2D.Double(
                 centerX - radius, centerY - radius, diameter, diameter);
 
@@ -692,6 +704,25 @@ public class GameRenderer {
         }
     }
 
+    private void renderBatHitbox(Graphics2D g2, Player player) {
+        if (!(player.getCurrentWeapon() instanceof Bat bat)) {
+            return;
+        }
+        Rectangle hitbox = bat.getHitbox(player);
+        Graphics2D debug = (Graphics2D) g2.create();
+        try {
+            if (player.isAttacking()) {
+                debug.setColor(new Color(255, 150, 40, 50));
+                debug.fill(hitbox);
+            }
+            debug.setColor(new Color(255, 150, 40, 230));
+            debug.setStroke(new BasicStroke(2f));
+            debug.draw(hitbox);
+        } finally {
+            debug.dispose();
+        }
+    }
+
     private void renderDetectionRange(Graphics2D g2, Combatant combatant, double range,
                                       Color fillColor, Color outlineColor, int camX, int camY) {
         if (Double.isNaN(range) || range < 0) {
@@ -703,7 +734,7 @@ public class GameRenderer {
             debug.setStroke(new BasicStroke(2f));
             if (Double.isInfinite(range)) {
                 Rectangle viewport = new Rectangle(
-                        0, 0, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
+                        camX, camY, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
                 debug.setColor(fillColor);
                 debug.fillRect(viewport.x, viewport.y, viewport.width, viewport.height);
                 debug.setColor(outlineColor);
@@ -712,14 +743,14 @@ public class GameRenderer {
                 return;
             }
 
-                double centerX = combatant.getX() + combatant.getWidth() / 2.0;
-                double centerY = combatant.getY() + combatant.getHeight() / 2.0;
+            double centerX = combatant.getCenterX();
+            double centerY = combatant.getCenterY();
             double diameter = range * 2;
             Ellipse2D detectionArea = new Ellipse2D.Double(
                     centerX - range, centerY - range, diameter, diameter);
-                debug.setColor(fillColor);
+            debug.setColor(fillColor);
             debug.fill(detectionArea);
-                debug.setColor(outlineColor);
+            debug.setColor(outlineColor);
             debug.draw(detectionArea);
         } finally {
             debug.dispose();

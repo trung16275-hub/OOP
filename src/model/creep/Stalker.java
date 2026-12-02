@@ -13,7 +13,6 @@ public class Stalker extends Creep {
     private static final int DAMAGE = 8;
 
     private static final double DETECTION_RANGE = 280.0;
-    private static final double ATTACK_RANGE = 45.0;
 
     private static final long ATTACK_COOLDOWN_NANOS = 1_500_000_000L;
     private static final long STUN_DURATION_MS = 300L;
@@ -87,12 +86,15 @@ public class Stalker extends Creep {
         faceToward(player);
 
         // Đến đủ gần thì tấn công, không tiếp tục lao vào Player.
-        if (distance <= ATTACK_RANGE) {
+        if (isWithinHitbox(player)) {
             tryStalkerAttack(player);
             return;
         }
 
         // Đuổi theo Player.
+        if (distance == 0) {
+            return;
+        }
         double dirX = dx / distance;
         double dirY = dy / distance;
 
@@ -120,14 +122,9 @@ public class Stalker extends Creep {
 
     @Override
     public void attack(Combatant target) {
-        if (!(target instanceof Player) || target.isDead()) {
-            return;
+        if (target instanceof Player player && dealNormalAttackDamage(player)) {
+            player.applyStun(STUN_DURATION_MS);
         }
-
-        Player player = (Player) target;
-
-        player.takeDamage(getBaseDamage());
-        player.applyStun(STUN_DURATION_MS);
     }
 
     @Override

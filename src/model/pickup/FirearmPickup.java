@@ -1,0 +1,22 @@
+package model.pickup;
+
+import java.util.List;
+import model.player.Player;
+import model.prop.RoomProp;
+import model.weapon.Firearm;
+import model.weapon.Weapon;
+
+public record FirearmPickup(RoomProp prop, Firearm firearm) implements Pickup {
+    @Override
+    public String prompt() {
+        return "Nhặt " + firearm.getName();
+    }
+
+    @Override
+    public Pickup collect(Player player, List<Weapon> weapons) {
+        weapons.add(firearm);
+        player.equip(firearm);
+        player.stopAttackAnimation();
+        return null;
+    }
+}

@@ -8,7 +8,7 @@ import java.awt.Rectangle;
 /** A straight-moving projectile that is consumed by a target combatant or a wall. */
 public class Projectile {
     public enum Kind {
-        AK47_BULLET(1.0, 0),
+        BULLET(1.0, 0),
         ACID(0.5, 2_000_000_000L);
 
         private final double slowMultiplier;
@@ -44,7 +44,7 @@ public class Projectile {
     }
 
     public Projectile(double x, double y, double directionX, double directionY, double speed, int damage, int size) {
-        this(x, y, directionX, directionY, speed, damage, size, Kind.AK47_BULLET);
+        this(x, y, directionX, directionY, speed, damage, size, Kind.BULLET);
     }
 
     public Projectile(double x, double y, double directionX, double directionY, double speed,
@@ -102,8 +102,12 @@ public class Projectile {
     }
 
     public void hitPlayer(Player target) {
-        target.takeDamage(damage);
+        hitCombatant(target);
         kind.applyHitEffect(target);
+    }
+
+    public void hitCombatant(Combatant target) {
+        target.takeDamage(damage, directionX, directionY);
         deactivate();
     }
 

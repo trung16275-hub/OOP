@@ -7,6 +7,8 @@ import java.awt.Rectangle;
 import java.util.function.Consumer;
 
 public abstract class Combatant {
+    private static final int KNOCKBACK_PIXELS = 10 ; 
+
     private String name;
     private int hp;
     private int maxHp;
@@ -19,7 +21,8 @@ public abstract class Combatant {
     protected int height;
     private double facingX;
     private double facingY;
-    private double hitboxRadius = -1;
+    private double knockbackX;
+    private double knockbackY;
     private Action pendingAction;
     private long pendingCooldownNanos;
     private long actionCooldownNanos;
@@ -55,10 +58,6 @@ public abstract class Combatant {
         this.maxHp = maxHp;
         this.hp = maxHp;
         this.speed = speed;
-    }
-    public Combatant(String name, int maxHp, int speed, double hitboxRadius) {
-        this(name, maxHp, speed);
-        setHitboxRadius(hitboxRadius);
     }
 
     public String getName() {
@@ -136,29 +135,6 @@ public abstract class Combatant {
         return Math.hypot(other.getCenterX() - getCenterX(), other.getCenterY() - getCenterY());
     }
 
-    public double getHitboxRadius() {
-        return hitboxRadius >= 0 ? hitboxRadius : Math.min(width, height) / 2.0;
-    }
-
-    public void setHitboxRadius(double hitboxRadius) {
-        if (!Double.isFinite(hitboxRadius) || hitboxRadius < 0) {
-            throw new IllegalArgumentException("Hitbox radius must be a finite, non-negative value.");
-        }
-        this.hitboxRadius = hitboxRadius;
-    }
-
-    public boolean isWithinHitbox(Combatant other) {
-        if (other == null || other == this) {
-            return false;
-        }
-
-        double dx = (other.getX() + other.getWidth() / 2.0)- (getX() + getWidth() / 2.0);
-        double dy = (other.getY() + other.getHeight() / 2.0)- (getY() + getHeight() / 2.0);
-        double radius = getHitboxRadius() + other.getHitboxRadius();
-
-        return dx * dx + dy * dy <= radius * radius;
-    }
-
     public void faceToward(Combatant other) {
         if (other == null || other == this) {
             return;
@@ -197,6 +173,53 @@ protected void onDamaged() {
     // Boss có thể override để xử lý animation Hurt/Death.
 }
 
+    public final void takeDamage(int damage, Combatant attacker) {
+        takeDamage(damage, getCenterX() - attacker.getCenterX(), getCenterY() - attacker.getCenterY());
+    }
+
+    public final void takeDamage(int damage, double directionX, double directionY) {
+        int previousHp = getHp();
+        takeDamage(damage);
+        if (getHp() >= previousHp || isDead()) {
+            return;
+        }
+
+        if (directionX == 0 && directionY == 0) {
+            directionX = -getFacingX();
+            directionY = -getFacingY();
+            if (directionX == 0 && directionY == 0) {
+                directionX = -1;
+            }
+        }
+        double length = Math.hypot(directionX, directionY);
+        if (Double.isFinite(length)) {
+            knockbackX = directionX / length;
+            knockbackY = directionY / length;
+        }
+    }
+
+    public final void applyKnockback(Room room) {
+        double stepX = knockbackX;
+        double stepY = knockbackY;
+        knockbackX = 0;
+        knockbackY = 0;
+        if (room == null || isDead() || (stepX == 0 && stepY == 0)) {
+            return;
+        }
+
+        for (int pixel = 0; pixel < KNOCKBACK_PIXELS; pixel++) {
+            Rectangle bounds = getMovementBounds(x + stepX, y + stepY);
+            if (bounds.x < 0 || bounds.y < 0
+                    || bounds.x + bounds.width > room.getWidth() * Room.TILE_SIZE
+                    || bounds.y + bounds.height > room.getHeight() * Room.TILE_SIZE
+                    || room.checkCollision(bounds) || room.checkCombatantCollision(this, bounds)) {
+                break;
+            }
+            x += stepX;
+            y += stepY;
+        }
+    }
+
     public boolean isDead() {
         return hp<=0;
     }
@@ -209,36 +232,47 @@ protected void onDamaged() {
 
     public abstract void attack(Combatant target) ;
 
+    public Rectangle getMovementBounds() {
+        return getMovementBounds(x, y);
+    }
+
     protected Rectangle getMovementBounds(double candidateX, double candidateY) {
         return new Rectangle((int) Math.round(candidateX), (int) Math.round(candidateY), width, height);
     }
 
     public void move(double dx, double dy, Room room) {
+        int steps = Math.max(1, (int) Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) * speed));
+        for (int i = 0; i < steps; i++) {
+            moveStep(dx / steps, dy / steps, room);
+        }
+    }
+
+    private void moveStep(double dx, double dy, Room room) {
 
         double stepX = dx * speed;
         double stepY = dy * speed;
 
         Rectangle boxX = getMovementBounds(x + stepX, y);
-        if (!room.checkCollision(boxX)) {
+        if (!room.checkCollision(boxX) && !room.checkCombatantCollision(this, boxX)) {
             x += stepX;
         } else {
             double signX = Math.signum(stepX);
             while (Math.abs(stepX) >= 1.0) {
                 Rectangle microX = getMovementBounds(x + signX, y);
-                if (room.checkCollision(microX)) break;
+                if (room.checkCollision(microX) || room.checkCombatantCollision(this, microX)) break;
                 x += signX;
                 stepX -= signX;
             }
         }
 
         Rectangle boxY = getMovementBounds(x, y + stepY);
-        if (!room.checkCollision(boxY)) {
+        if (!room.checkCollision(boxY) && !room.checkCombatantCollision(this, boxY)) {
             y += stepY;
         } else {
             double signY = Math.signum(stepY);
             while (Math.abs(stepY) >= 1.0) {
                 Rectangle microY = getMovementBounds(x, y + signY);
-                if (room.checkCollision(microY)) break;
+                if (room.checkCollision(microY) || room.checkCombatantCollision(this, microY)) break;
                 y += signY;
                 stepY -= signY;
             }

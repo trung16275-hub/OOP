@@ -3,6 +3,7 @@ package screens;
 import game.MainGame;
 import game.StartingLoadout;
 import map.Direction;
+import map.FloorTheme;
 import map.MapGenerator;
 import map.Room;
 import map.TileType;
@@ -10,6 +11,7 @@ import map.WorldMap;
 import model.Enemy;
 import model.Projectile;
 import model.RoomEffect;
+import model.weapon.Pistol;
 import model.weapon.Weapon;
 import screens.input.KeyHandler;
 import screens.lighting.*;
@@ -144,6 +146,7 @@ public class GamePanel extends JPanel implements Runnable {
     }
 
     private void updateState() {
+        room.resolveCombatantOverlaps();
         // Cập nhật trạng thái quái vật, nhân vật di chuyển
 
         //1. Cập nhật nhân vật
@@ -213,6 +216,9 @@ public class GamePanel extends JPanel implements Runnable {
 
         player.updateAction(room, projectiles::add);
         updateProjectiles();
+        if (room.getEnemies() != null) {
+            room.getEnemies().forEach(enemy -> enemy.applyKnockback(room));
+        }
 
         // 2. Kiểm tra chuyển phòng
         Direction doorDir = room.checkDoorTrigger(player.getMovementBounds());
@@ -220,6 +226,7 @@ public class GamePanel extends JPanel implements Runnable {
             Room nextRoom = worldMap.moveTo(doorDir);
             if (nextRoom != room) {
                 this.room = nextRoom;
+                this.room.setPlayer(player);
                 this.room.setVisited(true);
                 Point spawnPos = nextRoom.getDoorSpawnPosition(doorDir);
                 player.setX(spawnPos.x);
@@ -259,6 +266,7 @@ public class GamePanel extends JPanel implements Runnable {
 
         updateEnemyProjectiles();
         updateRoomEffects();
+        player.applyKnockback(room);
 
         //4. Cap nhat phong
         if (room != null) {
@@ -278,8 +286,13 @@ public class GamePanel extends JPanel implements Runnable {
             Rectangle bound = player.getMovementBounds();
             if (room.getTile((int)player.getCenterX() / Room.TILE_SIZE,
                     (int) player.getCenterY() / Room.TILE_SIZE)  == TileType.PORTAL) {
-                if (currentFloor < 3) {
+                if (currentFloor < FloorTheme.LEVEL_52_SCHOOL.getFloorLevel()) {
                     currentFloor++;
+                    if (currentFloor == FloorTheme.LEVEL_52_SCHOOL.getFloorLevel()) {
+                        weapons.removeIf(Pistol.class::isInstance);
+                        player.equip(weapons.get(0));
+                        player.stopAttackAnimation();
+                    }
                     createFloor();
                     renderer.triggerRoomTransitionVfx();
                 } else {
@@ -298,6 +311,7 @@ public class GamePanel extends JPanel implements Runnable {
         clearRoomProjectilesAndEffects();
         worldMap = mapGenerator.generateFloor(currentFloor, 8);
         room = worldMap.getSpawnRoom();
+        if (room != null) room.setPlayer(player);
         renderer.loadTheme(worldMap.getTheme());
 
         renderer.getLightSystem().setAmbientDarkness(
@@ -309,6 +323,9 @@ public class GamePanel extends JPanel implements Runnable {
             player.setX(spawnCenter.x);
             player.setY(spawnCenter.y);
             player.syncFlashlightPosition();
+            if (weapons.size() == 1) {
+                room.getPickups().addAll(StartingLoadout.createFirearmPickups(player, currentFloor));
+            }
 
         }
     }
@@ -357,8 +374,7 @@ public class GamePanel extends JPanel implements Runnable {
             projectile.update(room);
             for (Enemy e : room.getEnemies()) {
                 if (e != null && !e.isDead() && projectile.isActive() && projectile.hits(e)) {
-                    e.takeDamage(projectile.getDamage());
-                    projectile.deactivate();
+                    projectile.hitCombatant(e);
                     break;
                 }
             }

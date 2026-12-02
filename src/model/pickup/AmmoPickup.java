@@ -1,20 +1,31 @@
 package model.pickup;
 
+import map.FloorTheme;
 import model.prop.RoomProp;
 
 import java.util.List;
 import model.player.Player;
 import model.weapon.Weapon;
 
-/** A rifle ammo box placed in a room. */
+/** An ammo box placed in a room. */
 public record AmmoPickup(RoomProp prop, int rounds, Kind kind) implements Pickup {
     public enum Kind {
-        AK47
+        PISTOL("Pistol"),
+        AK47("AK47");
+
+        private final String weaponName;
+
+        Kind(String weaponName) {
+            this.weaponName = weaponName;
+        }
+
+        public static Kind forFloor(int floorLevel) {
+            return floorLevel == FloorTheme.LEVEL_52_SCHOOL.getFloorLevel() ? AK47 : PISTOL;
+        }
     }
 
-    public static final int MAX_ROUNDS = 5;
-    public static final String DISPLAY_NAME = "Hộp đạn súng Ak47";
-    public static final String SPRITE_PATH = "/pickups/pickup_ammo_rifle.png";
+    public static final int MAX_ROUNDS = 100;
+    public static final String SPRITE_PATH = "/pickups/ammor.png";
 
     public AmmoPickup {
         if (rounds < 1 || rounds > MAX_ROUNDS) {
@@ -22,17 +33,13 @@ public record AmmoPickup(RoomProp prop, int rounds, Kind kind) implements Pickup
         }
     }
 
-    public AmmoPickup(int x, int y) {
-        this(new RoomProp(SPRITE_PATH, x, y, 32, 30, false), MAX_ROUNDS);
-    }
-
-    public AmmoPickup(RoomProp prop, int rounds) {
-        this(prop, rounds, Kind.AK47);
+    public AmmoPickup(int x, int y, Kind kind) {
+        this(new RoomProp(SPRITE_PATH, x, y, 32, 30, false), MAX_ROUNDS, kind);
     }
 
     @Override
     public String prompt() {
-        return DISPLAY_NAME + " · " + rounds + " viên";
+        return "Hộp đạn " + kind.weaponName + " · " + rounds + " viên";
     }
 
     @Override

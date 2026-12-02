@@ -6,7 +6,9 @@ import model.boss.Boss1;
 import model.boss.Boss4;
 import model.boss.boss2.Boss2;
 import model.creep.AttackCreep;
+import model.creep.Duck;
 import model.creep.Wretch;
+import model.pickup.AmmoPickup;
 import screens.lighting.*;
 
 import java.awt.Point;
@@ -183,10 +185,12 @@ public class MapGenerator {
                     r.getRoomType() == Room.RoomType.NORMAL
                             && !creepSpawned
             ) {
-                // Floor 2 dùng Wretch, các tầng còn lại giữ AttackCreep
+                // Floor 1 dùng Duck, Floor 2 dùng Wretch, Floor 3 dùng AttackCreep.
                 Enemy creep;
 
-                if (floorLevel == 2) {
+                if (floorLevel == 1) {
+                    creep = new Duck();
+                } else if (floorLevel == 2) {
                     creep = new Wretch();
                 } else {
                     creep = new AttackCreep();
@@ -209,11 +213,17 @@ public class MapGenerator {
     }
 
     private void applyRoomLayouts(WorldMap map, int floorLevel) {
+        if (floorLevel == FloorTheme.LEVEL_0_OFFICE.getFloorLevel()) {
+            RoomTemplate.applyFloor1SpawnLayout(map.getSpawnRoom());
+            return;
+        }
+
         List<Point> candidatePickups = new ArrayList<>();
         List<Room> pickupRooms = new ArrayList<>();
+        AmmoPickup.Kind ammoKind = AmmoPickup.Kind.forFloor(floorLevel);
 
         for (Room r : map.getRooms()) {
-            List<Point> anchors = RoomTemplate.applyFloor1Layout(r, rand);
+            List<Point> anchors = RoomTemplate.applyFloor1Layout(r, rand, ammoKind);
 
             if (r.getRoomType() == Room.RoomType.NORMAL && !anchors.isEmpty()) {
                 for (Point p : anchors) {
