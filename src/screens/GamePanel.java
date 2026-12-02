@@ -72,9 +72,6 @@ public class GamePanel extends JPanel implements Runnable {
         this.player = new Player();
         this.playerDeathStartNanos = 0;
         this.weapons = StartingLoadout.createWeapons();
-        if (!weapons.isEmpty()) {
-            this.player.equip(weapons.get(0));
-        }
         createFloor();
 
         if (room != null) {

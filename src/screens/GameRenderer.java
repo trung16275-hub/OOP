@@ -450,7 +450,10 @@ public class GameRenderer {
         g2.fillRect(0, 0, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
     }
     private String getPlayerSpriteKey(Player player) {
-        String weaponName = player.getCurrentWeapon() == null ? "AK47" : player.getCurrentWeapon().getName();
+        if (player.getCurrentWeapon() == null) {
+            return "player_unarmed";
+        }
+        String weaponName = player.getCurrentWeapon().getName();
         return "Bat".equalsIgnoreCase(weaponName) ? "player_bat" : "player_ak47";
     }
 

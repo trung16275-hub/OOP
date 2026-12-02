@@ -1,0 +1,26 @@
+package model.pickup;
+
+import java.util.List;
+import model.player.Player;
+import model.prop.RoomProp;
+import model.weapon.Weapon;
+
+public record WeaponPickup(RoomProp prop, Weapon weapon) implements Pickup {
+    public WeaponPickup(int x, int y, String spritePath, Weapon weapon) {
+        this(new RoomProp(spritePath, x, y, 32, 32, false), weapon);
+    }
+
+    @Override
+    public String prompt() {
+        return weapon.getName();
+    }
+
+    @Override
+    public Pickup collect(Player player, List<Weapon> weapons) {
+        weapons.add(weapon);
+        if (player.getCurrentWeapon() == null) {
+            player.equip(weapon);
+        }
+        return null;
+    }
+}
