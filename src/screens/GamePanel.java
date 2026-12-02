@@ -410,7 +410,7 @@ if (e instanceof Deathmoth deathmoth) {
         // Swing screen changes must run on the event dispatch thread.
         SwingUtilities.invokeLater(() -> {
             if (mainFrame.getContentPane() == this) {
-                mainFrame.showGameWin();
+                mainFrame.showEpilogue();
             }
         });
     }

@@ -12,12 +12,28 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Loads and parses linear visual-novel cutscene scripts from classpath or {@code assets/}.
+ * Loads and parses visual-novel cutscene scripts from classpath or {@code assets/}.
+ *
+ * <p>Supported directives:
+ * <ul>
+ *   <li>{@code @bg <path | none>} — persistent background CG</li>
+ *   <li>{@code @portrait <path | none>} — persistent speaker portrait</li>
+ *   <li>{@code @speaker <name | none>} — persistent speaker nameplate</li>
+ *   <li>{@code @label <id>} — assigns a jump target to the next slide</li>
+ *   <li>{@code @choice <Label Text> -> <targetLabel | @end:<outcome>>} — attaches a choice to the slide</li>
+ *   <li>{@code @goto <targetLabel>} — jumps to {@code targetLabel} after advancing from this slide</li>
+ *   <li>{@code @end <outcome>} — finishes the cutscene with {@code outcome} after advancing from this slide</li>
+ * </ul>
  */
 public final class CutsceneScript {
     private static final String DIRECTIVE_BG = "@bg";
     private static final String DIRECTIVE_PORTRAIT = "@portrait";
     private static final String DIRECTIVE_SPEAKER = "@speaker";
+    private static final String DIRECTIVE_LABEL = "@label";
+    private static final String DIRECTIVE_CHOICE = "@choice";
+    private static final String DIRECTIVE_GOTO = "@goto";
+    private static final String DIRECTIVE_END = "@end";
+    private static final String END_TARGET_PREFIX = "@end:";
     private static final String SLIDE_SEPARATOR = "---";
 
     private CutsceneScript() {
@@ -58,6 +74,11 @@ public final class CutsceneScript {
         String currentBg = null;
         String currentPortrait = null;
         String currentSpeaker = null;
+
+        String pendingLabel = null;
+        String pendingGoto = null;
+        String pendingEnd = null;
+        List<CutsceneChoice> pendingChoices = new ArrayList<>();
         StringBuilder body = new StringBuilder();
 
         try (BufferedReader buffered = new BufferedReader(reader)) {
@@ -73,12 +94,48 @@ public final class CutsceneScript {
                     continue;
                 }
                 if (trimmed.isEmpty() || SLIDE_SEPARATOR.equals(trimmed)) {
-                    flushSlide(lines, currentSpeaker, currentPortrait, currentBg, body);
+                    if (body.length() > 0) {
+                        lines.add(new CutsceneLine(
+                                pendingLabel, currentSpeaker, currentPortrait, currentBg,
+                                body.toString(), pendingGoto, pendingEnd, pendingChoices
+                        ));
+                        body.setLength(0);
+                        pendingLabel = null;
+                        pendingGoto = null;
+                        pendingEnd = null;
+                        pendingChoices.clear();
+                    }
                     continue;
                 }
                 if (trimmed.startsWith("@")) {
+                    if (matchesDirective(trimmed, DIRECTIVE_CHOICE)) {
+                        CutsceneChoice choice = parseChoice(trimmed);
+                        if (choice != null) {
+                            pendingChoices.add(choice);
+                        }
+                        continue;
+                    }
+                    if (matchesDirective(trimmed, DIRECTIVE_GOTO)) {
+                        pendingGoto = parseDirectiveValue(trimmed, DIRECTIVE_GOTO);
+                        continue;
+                    }
+                    if (matchesDirective(trimmed, DIRECTIVE_END)) {
+                        String outcome = parseDirectiveValue(trimmed, DIRECTIVE_END);
+                        pendingEnd = outcome == null ? CutscenePlayer.DEFAULT_OUTCOME : outcome;
+                        continue;
+                    }
+
+                    // Persistent / slide-header directives flush any accumulated slide first.
                     if (body.length() > 0) {
-                        flushSlide(lines, currentSpeaker, currentPortrait, currentBg, body);
+                        lines.add(new CutsceneLine(
+                                pendingLabel, currentSpeaker, currentPortrait, currentBg,
+                                body.toString(), pendingGoto, pendingEnd, pendingChoices
+                        ));
+                        body.setLength(0);
+                        pendingLabel = null;
+                        pendingGoto = null;
+                        pendingEnd = null;
+                        pendingChoices.clear();
                     }
                     if (matchesDirective(trimmed, DIRECTIVE_BG)) {
                         currentBg = parseDirectiveValue(trimmed, DIRECTIVE_BG);
@@ -86,6 +143,8 @@ public final class CutsceneScript {
                         currentPortrait = parseDirectiveValue(trimmed, DIRECTIVE_PORTRAIT);
                     } else if (matchesDirective(trimmed, DIRECTIVE_SPEAKER)) {
                         currentSpeaker = parseDirectiveValue(trimmed, DIRECTIVE_SPEAKER);
+                    } else if (matchesDirective(trimmed, DIRECTIVE_LABEL)) {
+                        pendingLabel = parseDirectiveValue(trimmed, DIRECTIVE_LABEL);
                     }
                     continue;
                 }
@@ -95,17 +154,34 @@ public final class CutsceneScript {
                 body.append(rawLine);
             }
         }
-        flushSlide(lines, currentSpeaker, currentPortrait, currentBg, body);
+        if (body.length() > 0) {
+            lines.add(new CutsceneLine(
+                    pendingLabel, currentSpeaker, currentPortrait, currentBg,
+                    body.toString(), pendingGoto, pendingEnd, pendingChoices
+            ));
+        }
         return List.copyOf(lines);
     }
 
-    private static void flushSlide(List<CutsceneLine> lines, String speaker, String portrait,
-                                   String background, StringBuilder body) {
-        if (body.length() == 0) {
-            return;
+    private static CutsceneChoice parseChoice(String trimmed) {
+        String payload = trimmed.substring(DIRECTIVE_CHOICE.length()).trim();
+        int arrow = payload.lastIndexOf("->");
+        if (arrow <= 0) {
+            return null;
         }
-        lines.add(new CutsceneLine(speaker, portrait, background, body.toString()));
-        body.setLength(0);
+        String label = payload.substring(0, arrow).trim();
+        String target = payload.substring(arrow + 2).trim();
+        if (label.isEmpty() || target.isEmpty()) {
+            return null;
+        }
+        if (target.startsWith(END_TARGET_PREFIX)) {
+            String outcome = target.substring(END_TARGET_PREFIX.length()).trim();
+            return new CutsceneChoice(label, null, outcome.isEmpty() ? CutscenePlayer.DEFAULT_OUTCOME : outcome);
+        }
+        if ("@end".equalsIgnoreCase(target)) {
+            return new CutsceneChoice(label, null, CutscenePlayer.DEFAULT_OUTCOME);
+        }
+        return new CutsceneChoice(label, target, null);
     }
 
     private static boolean matchesDirective(String trimmed, String directive) {

@@ -1,34 +1,149 @@
-# Linear Visual Novel Cutscene Script — Prologue
-# Directives persist across slides until changed, or reset with 'none':
+# Visual Novel Cutscene Script — PROLOGUE: DEADLINE & ACT I: ENTER THE BACKROOMS
+# Directives:
 #   @bg <asset-path | none>
 #   @portrait <asset-path | none>
 #   @speaker <name | none>
-# Separate dialogue slides with one or more blank lines (or ---).
+#   @label <id>
+#   @choice <Button Label> -> <targetLabel | @end:<outcome>>
+#   @goto <targetLabel>
+#   @end <outcome>
 
-@bg none
+# --- SCENE P1: CRAMPED HANOI APARTMENT ---
+@bg /story/bg/bg_apartment_living.png
 @portrait none
 @speaker none
-The fluorescent lights buzz at sixty hertz—never flickering, never turning off.
-Somewhere above the damp yellow ceiling tiles, the last stairwell vanishes behind sealed drywall.
+Evening. A cramped Hanoi apartment. The front door clicks open as HUST Guy shuffles inside, backpack slung over one shoulder, dark circles under his eyes.
 
-@bg /floor1/tiles/tile_floor_backrooms.png
-@portrait /player/ak47/idle_0.png
-@speaker HAZMAT-07
-Radio's dead. Compass just spins. Whatever floor this is, it isn't on the facility blueprints.
+@portrait /story/portraits/emgai_smug.png
+@speaker EM GÁI
+Welcome home, oh great HUST survivor! Wow, you look like an NPC who forgot to render his soul.
 
-@speaker HAZMAT-07
-Every corridor smells like wet carpet and ozone. My suit Geiger counter won't stop clicking either.
+@portrait /story/portraits/hust_tired.png
+@speaker HUST GUY
+Shut up. Three hours of lectures and my brain is fried. Did you eat?
 
-@bg /floor1/tiles/tile_floor_backrooms.png
-@portrait /floor1/props/monitor_crt_phosphor.png
-@speaker CRT TERMINAL
-[SIGNAL ACQUIRED // LEVEL 0 — "THE LOBBY"]
-CONTAINMENT BREACH CONFIRMED. ELEVATOR ACCESS LOCKED PENDING ENTITY CLEARANCE.
+@portrait /story/portraits/emgai_smug.png
+@speaker EM GÁI
+Yup! Oh, and don't hog the Wi-Fi tonight, the new episode drops at nine—
 
-@portrait /player/ak47/idle_0.png
-@speaker HAZMAT-07
-Great. Not an exit—a quarantine zone. And something down that hallway just heard the terminal chime.
+@portrait /story/portraits/hust_tired.png
+@speaker HUST GUY
+Yeah, yeah. Tell your anime boyfriend I said hi. I'm going to go die over my Giải tích homework.
+
+# --- SCENE P2: STUDY DESK ---
+@bg /story/bg/bg_study_desk.png
+@portrait none
+@speaker none
+He closes his bedroom door, sits at his desk, and flips open a thick Calculus workbook. Silence settles, broken only by the scratch of a pen.
+
+@portrait /story/portraits/hust_tired.png
+@speaker HUST GUY
+"Prove the series converges..." Why do I even need to know if it converges? I'm not converging.
 
 @portrait none
 @speaker none
-Check your magazine, keep your flashlight trained ahead, and find the noclip portal to escape.
+Suddenly, the desk lamp flickers. A low, wet static hum vibrates through the floorboards—then a violent crash from the living room!
+
+@portrait /story/portraits/emgai_scared.png
+@speaker EM GÁI
+ANH!!
+
+# --- SCENE P3: THE RIFT BREACH ---
+@bg /story/bg/bg_living_rift.png
+@portrait none
+@speaker none
+He kicks his chair back and sprints out. Half the living room wall is torn open by a jagged, pulsing rift—a tall, faceless four-armed silhouette gripping Em Gái by the wrist!
+
+@portrait /story/portraits/emgai_scared.png
+@speaker EM GÁI
+HELP ME! IT'S GOT MY ARM—!
+
+@portrait /story/portraits/hust_shocked.png
+@speaker HUST GUY
+HEY! LET GO OF HER!
+
+@label rift_choice
+@portrait none
+@speaker none
+The creature snaps its faceless head toward him, lets out a sound like tearing metal, and pulls her completely inside. The rift begins to shrink.
+@choice Jump into the portal. -> jump_in
+@choice Call the police. -> call_police
+
+# --- ENDING 0: THE RATIONAL CHOICE ---
+@label call_police
+@bg /story/bg/bg_apartment_living.png
+@portrait /story/portraits/hust_shocked.png
+@speaker none
+You freeze. Your hands shake as you fumble for your phone and dial 113. By the time the line rings, the rift snaps shut—leaving smooth, unbroken paint on the wall.
+
+@bg /story/bg/bg_ending0_police.png
+@portrait none
+@speaker none
+Twenty minutes later, two officers stand in your living room, staring at your intact apartment and your open Calculus notes.
+
+@speaker none
+They tell you to get some sleep and file a missing persons report that goes nowhere. You never see your sister again.
+
+@speaker ENDING 0
+[BAD ENDING: THE RATIONAL CHOICE]
+@choice Rewind — Jump into the portal! -> jump_in
+@choice Return to Main Menu -> @end:menu
+
+# --- ACT I: ENTER THE BACKROOMS ---
+@label jump_in
+@bg /story/bg/bg_level0_scout.png
+@portrait none
+@speaker none
+You dive headfirst into the shrinking tear. Cold air rushes past your ears—then you slam hard onto damp, foul-smelling carpet. The portal vanishes behind you.
+
+@speaker none
+Endless yellow wallpaper stretches out under buzzing fluorescent lights. Nearby lies a motionless figure in a torn hazmat suit, a battered walkie-talkie hissing beside his limp hand.
+
+@portrait /story/portraits/radio_static.png
+@speaker [UNDEFINED]
+...kzzzt... Unit 7? Respond. Your bio-monitor flatlined two minutes ago—wait. Why is the mic open?
+
+@portrait /story/portraits/hust_shocked.png
+@speaker HUST GUY
+Hello?! Who is this? The guy in the suit is—he's dead. There's blood everywhere. Where the hell am I?!
+
+@portrait /story/portraits/radio_static.png
+@speaker [UNDEFINED]
+...Not Unit 7. You sound like a kid. How did a civilian drop in here?
+
+@portrait /story/portraits/hust_shocked.png
+@speaker HUST GUY
+Some... thing came through a hole in my wall and took my little sister! I jumped in after her. Please, tell me how to get her back!
+
+@portrait /story/portraits/radio_static.png
+@speaker [UNDEFINED]
+Take a breath. You slipped out of reality, kid. If something dragged your sister down here, it's taking her to the bottom of this sector—three floors down.
+
+@portrait /story/portraits/hust_shocked.png
+@speaker HUST GUY
+Who are you? Are you here too?
+
+@portrait /story/portraits/radio_static.png
+@speaker [UNDEFINED]
+Who I am doesn't matter. Staying alive does. Take the scout's hazmat suit—the air gets toxic deeper down. Grab his bat, his firearm, and whatever supplies he dropped.
+
+@portrait /story/portraits/hust_shocked.png
+@speaker HUST GUY
+A gun?! Look, I'm a HUST student—I barely know how to use a soldering iron, let alone a firearm!
+
+@portrait /story/portraits/radio_static.png
+@speaker [UNDEFINED]
+Point the loud end at anything that moves and pull the trigger. Sector doors stay sealed until a room is clear—kill whatever guards each floor's portal to drop deeper.
+
+@portrait /story/portraits/hust_shocked.png
+@speaker HUST GUY
+...And if I clear all three floors?
+
+@portrait /story/portraits/radio_static.png
+@speaker [UNDEFINED]
+You get your sister. Suit up, kid. I'll keep the channel open.
+
+@portrait /story/portraits/hazmat_visor.png
+@speaker none
+You pull on the bloodstained hazmat suit and grip your weapon. The buzz of the fluorescent lights grows louder as you step into Level 0: The Lobby.
+@end start

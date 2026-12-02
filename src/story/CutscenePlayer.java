@@ -1,19 +1,27 @@
 package story;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * Pure state machine driving playback and typewriter reveal for a linear cutscene.
+ * Pure state machine driving playback, typewriter reveal, label jumps, and choice selection
+ * for a visual-novel cutscene.
  */
 public class CutscenePlayer {
     public static final double DEFAULT_CHARS_PER_SECOND = 48.0;
+    public static final String DEFAULT_OUTCOME = "continue";
 
     private final List<CutsceneLine> lines;
+    private final Map<String, Integer> labelToIndex = new HashMap<>();
     private final double charsPerSecond;
+    private final boolean branching;
 
     private int currentIndex;
     private double revealedChars;
+    private int selectedChoiceIndex;
     private boolean finished;
+    private String outcome = DEFAULT_OUTCOME;
 
     /**
      * Creates a cutscene player using the default typewriter speed.
@@ -37,6 +45,18 @@ public class CutscenePlayer {
         this.lines = lines == null ? List.of() : List.copyOf(lines);
         this.charsPerSecond = charsPerSecond;
         this.finished = this.lines.isEmpty();
+
+        boolean hasBranch = false;
+        for (int i = 0; i < this.lines.size(); i++) {
+            CutsceneLine line = this.lines.get(i);
+            if (line.id() != null && !line.id().isBlank()) {
+                labelToIndex.put(line.id(), i);
+            }
+            if (line.hasChoices() || line.nextLabel() != null || line.endOutcome() != null) {
+                hasBranch = true;
+            }
+        }
+        this.branching = hasBranch;
     }
 
     /**
@@ -55,38 +75,131 @@ public class CutscenePlayer {
     }
 
     /**
-     * Snaps the current slide to full text if still typing; otherwise advances to the next slide.
-     * Marks the cutscene finished when advancing past the last slide.
+     * Snaps the current slide to full text if still typing; otherwise confirms the selected choice
+     * (when choices are active), jumps via {@code @goto}, ends via {@code @end}, or advances sequentially.
      */
     public void advance() {
         if (finished) {
             return;
         }
-        int totalLength = getCurrentLine().text().length();
+        CutsceneLine line = getCurrentLine();
+        int totalLength = line.text().length();
         if ((int) revealedChars < totalLength) {
             revealedChars = totalLength;
             return;
         }
+        if (line.hasChoices()) {
+            choose(selectedChoiceIndex);
+            return;
+        }
+        if (line.endOutcome() != null) {
+            finishWith(line.endOutcome());
+            return;
+        }
+        if (line.nextLabel() != null) {
+            jumpToLabelOrFinish(line.nextLabel());
+            return;
+        }
         if (currentIndex + 1 < lines.size()) {
-            currentIndex++;
-            revealedChars = 0;
+            goToSlide(currentIndex + 1);
         } else {
-            finished = true;
+            finishWith(DEFAULT_OUTCOME);
         }
     }
 
     /**
-     * Immediately skips the remainder of the cutscene.
+     * Moves the highlighted choice up or down when choices are visible on the current slide.
+     *
+     * @param delta {@code -1} for previous choice, {@code +1} for next choice
+     */
+    public void moveChoiceSelection(int delta) {
+        if (!isChoicePromptVisible()) {
+            return;
+        }
+        int count = getCurrentLine().choices().size();
+        selectedChoiceIndex = (selectedChoiceIndex + delta % count + count) % count;
+    }
+
+    /**
+     * Sets the highlighted choice index directly (for mouse hover).
+     */
+    public void setSelectedChoiceIndex(int index) {
+        if (!isChoicePromptVisible()) {
+            return;
+        }
+        int count = getCurrentLine().choices().size();
+        if (index >= 0 && index < count) {
+            selectedChoiceIndex = index;
+        }
+    }
+
+    /**
+     * Executes the choice at {@code choiceIndex} when choices are visible on the current slide.
+     */
+    public void choose(int choiceIndex) {
+        if (!isChoicePromptVisible()) {
+            return;
+        }
+        List<CutsceneChoice> choices = getCurrentLine().choices();
+        if (choiceIndex < 0 || choiceIndex >= choices.size()) {
+            return;
+        }
+        CutsceneChoice choice = choices.get(choiceIndex);
+        if (choice.outcome() != null) {
+            finishWith(choice.outcome());
+        } else if (choice.targetLabel() != null) {
+            jumpToLabelOrFinish(choice.targetLabel());
+        } else {
+            finishWith(DEFAULT_OUTCOME);
+        }
+    }
+
+    /**
+     * Immediately skips the remainder of the cutscene with the default outcome.
      */
     public void skip() {
+        finishWith(DEFAULT_OUTCOME);
+    }
+
+    private void jumpToLabelOrFinish(String label) {
+        Integer targetIndex = labelToIndex.get(label);
+        if (targetIndex != null) {
+            goToSlide(targetIndex);
+        } else {
+            finishWith(DEFAULT_OUTCOME);
+        }
+    }
+
+    private void goToSlide(int index) {
+        currentIndex = index;
+        revealedChars = 0;
+        selectedChoiceIndex = 0;
+    }
+
+    private void finishWith(String finalOutcome) {
+        outcome = (finalOutcome == null || finalOutcome.isBlank()) ? DEFAULT_OUTCOME : finalOutcome;
         finished = true;
     }
 
     /**
-     * @return {@code true} when all slides have completed or the cutscene was skipped
+     * @return {@code true} when the cutscene has completed or been skipped
      */
     public boolean isFinished() {
         return finished;
+    }
+
+    /**
+     * @return completion outcome key (defaults to {@link #DEFAULT_OUTCOME})
+     */
+    public String getOutcome() {
+        return outcome;
+    }
+
+    /**
+     * @return {@code true} if the script uses labels, jumps, or choices
+     */
+    public boolean isBranching() {
+        return branching;
     }
 
     /**
@@ -97,6 +210,20 @@ public class CutscenePlayer {
             return true;
         }
         return (int) revealedChars >= getCurrentLine().text().length();
+    }
+
+    /**
+     * @return {@code true} when choices should currently be displayed and selectable
+     */
+    public boolean isChoicePromptVisible() {
+        return !finished && getCurrentLine().hasChoices() && isLineFullyRevealed();
+    }
+
+    /**
+     * @return zero-based index of the currently highlighted choice
+     */
+    public int getSelectedChoiceIndex() {
+        return selectedChoiceIndex;
     }
 
     /**

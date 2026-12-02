@@ -6,6 +6,7 @@ import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.util.List;
+import java.util.function.Consumer;
 import javax.swing.AbstractAction;
 import javax.swing.ActionMap;
 import javax.swing.InputMap;
@@ -128,7 +129,20 @@ public class MainGame extends JFrame {
      * Plays the opening visual-novel prologue before entering gameplay.
      */
     public void showPrologue() {
-        showCutscene("PROLOGUE", "/story/prologue.txt", this::startGame);
+        showCutscene("PROLOGUE", "/story/prologue.txt", outcome -> {
+            if ("menu".equals(outcome)) {
+                showIntro();
+            } else {
+                startGame();
+            }
+        });
+    }
+
+    /**
+     * Plays the closing visual-novel epilogue before displaying the Victory screen.
+     */
+    public void showEpilogue() {
+        showCutscene("EPILOGUE", "/story/epilogue.txt", outcome -> showGameWin());
     }
 
     /**
@@ -136,10 +150,22 @@ public class MainGame extends JFrame {
      * invoking {@code onComplete} when finished or skipped.
      */
     public void showCutscene(String title, String scriptPath, Runnable onComplete) {
+        showCutscene(title, scriptPath, outcome -> {
+            if (onComplete != null) {
+                onComplete.run();
+            }
+        });
+    }
+
+    /**
+     * Displays a full-screen visual-novel cutscene loaded from {@code scriptPath},
+     * passing the final outcome key to {@code onComplete}.
+     */
+    public void showCutscene(String title, String scriptPath, Consumer<String> onComplete) {
         List<CutsceneLine> lines = CutsceneScript.load(scriptPath);
         if (lines.isEmpty()) {
             if (onComplete != null) {
-                onComplete.run();
+                onComplete.accept("continue");
             }
             return;
         }

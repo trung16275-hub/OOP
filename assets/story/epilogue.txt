@@ -1,0 +1,50 @@
+# Visual Novel Cutscene Script — EPILOGUE: HOME
+
+# --- SCENE E1: CHAMBER AFTERMATH & RESCUE ---
+@bg /story/bg/bg_boss3_rescue.png
+@portrait none
+@speaker none
+The final blow lands. The towering four-armed creature screeches, collapses, and dissolves into drifting black ash across the warped school hall.
+
+@speaker none
+The dark tendrils trapping Em Gái crumble away. Behind her, the rift clears—revealing the warm, familiar glow of your Hanoi living room.
+
+@portrait /story/portraits/hazmat_unmasked.png
+@speaker none
+You rush over, rip off your fogged-up visor, and pull your sister to her feet.
+
+@portrait /story/portraits/emgai_relieved.png
+@speaker EM GÁI
+I knew you'd show up! Total shonen protagonist energy... seriously though, why did it drag me into a haunted lecture hall?! Okay, fine—I was actually really scared.
+
+@portrait /story/portraits/hazmat_unmasked.png
+@speaker HUST GUY
+You're an idiot. Come on—before this thing closes!
+
+@portrait /story/portraits/radio_static.png
+@speaker [UNDEFINED]
+...kzzzt... Not bad, kid. Not bad at all.
+
+# --- SCENE E2: CRASH-LANDING HOME ---
+@bg /story/bg/bg_apartment_living.png
+@portrait none
+@speaker none
+You grab her hand and leap through the golden light—crashing onto your living room floor. Behind you, the portal snaps shut without a sound, leaving an ordinary apartment wall.
+
+@speaker none
+For a long moment, neither of you moves. Just the quiet hum of Hanoi traffic outside.
+
+@portrait /story/portraits/emgai_relieved.png
+@speaker EM GÁI
+...So. What do we do now?
+
+# --- SCENE E3: THE DEADLINE PUNCHLINE ---
+@bg /story/bg/bg_study_desk.png
+@portrait none
+@speaker none
+You slowly turn your head toward your open bedroom door. Under the warm desk lamp sits your untouched Calculus workbook.
+
+@portrait /story/portraits/hust_tired.png
+@speaker HUST GUY
+...I have Giải tích due in twenty minutes.
+@end win
