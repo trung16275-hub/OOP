@@ -4,8 +4,10 @@ import java.awt.Color;
 
 public class LightSource {
     public enum Type {
-        POINT,              // Circular glow (lanterns, orbs, player halo)
-        FLUORESCENT_TUBE,   // Wide downward pool on North wall + floor
+        POINT,              // Circular glow (vending machines, void cracks, ambient accents)
+        FLUORESCENT_TUBE,   // Wide downward pool on North wall + floor (Floors 1 & 3)
+        BULKHEAD_AMBER,     // Industrial amber caged bulkhead lamp on North wall (Floor 2)
+        BULKHEAD_RED,       // Emergency red bulkhead lamp on North wall (Floor 2 Boss / boss-approach)
         OVERHEAD_PANEL,     // Oblique elliptical light pool from unseen ceiling panels
         FLASHLIGHT          // Directional cone attached to the player
     }
@@ -41,6 +43,12 @@ public class LightSource {
     }
 
     public void update(double timeSeconds) {
+        if (type == Type.BULKHEAD_RED) {
+            // Subtle emergency alarm pulse on red industrial bulkhead lamps
+            double pulse = 0.72 + 0.28 * Math.sin(timeSeconds * 3.4 + worldX * 0.02);
+            currentIntensity = baseIntensity * (float) pulse;
+            return;
+        }
         if (!flickering) {
             currentIntensity = baseIntensity;
             return;

@@ -286,9 +286,9 @@ public class GamePanel extends JPanel implements Runnable {
             Rectangle bound = player.getMovementBounds();
             if (room.getTile((int)player.getCenterX() / Room.TILE_SIZE,
                     (int) player.getCenterY() / Room.TILE_SIZE)  == TileType.PORTAL) {
-                if (currentFloor < FloorTheme.LEVEL_52_SCHOOL.getFloorLevel()) {
+                if (currentFloor < FloorTheme.LEVEL_3_OFFICE.getFloorLevel()) {
                     currentFloor++;
-                    if (currentFloor == FloorTheme.LEVEL_52_SCHOOL.getFloorLevel()) {
+                    if (currentFloor == FloorTheme.LEVEL_3_OFFICE.getFloorLevel()) {
                         weapons.removeIf(Pistol.class::isInstance);
                         player.equip(weapons.get(0));
                         player.stopAttackAnimation();
