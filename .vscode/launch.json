@@ -1,0 +1,15 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "java",
+            "name": "Run Backrooms Game",
+            "request": "launch",
+            "mainClass": "game.MainGame",
+            "preLaunchTask": "Build Backrooms Game",
+            "classPaths": [
+                "${workspaceFolder}/out"
+            ]
+        }
+    ]
+}
