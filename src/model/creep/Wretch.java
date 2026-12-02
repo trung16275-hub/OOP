@@ -2,9 +2,11 @@
 package model.creep;
 
 import map.Room;
+import model.Combatant;
+import model.Enemy;
 import model.player.Player;
 
-public class Wretch extends Creep {
+public class Wretch extends Enemy {
 
     private static final int MAX_HP = 120;
     private static final int BASE_SPEED = 2;
@@ -17,12 +19,14 @@ public class Wretch extends Creep {
     private static final long ENRAGED_ATTACK_COOLDOWN = 1_200_000_000L;
 
     private static final long ATTACK_ANIMATION_DURATION = 350L;
+    private static final long HURT_ANIMATION_DURATION = 250L;
 
     private boolean enraged;
     private boolean moving;
 
     private long nextAttackTime;
     private long attackAnimationEndTime;
+    private long hurtAnimationEndTime;
 
     public Wretch() {
         super("Wretch", MAX_HP, BASE_SPEED, DAMAGE,
@@ -73,6 +77,11 @@ public class Wretch extends Creep {
 
         updateEnrageState();
 
+        if (!isDead()) {
+            hurtAnimationEndTime =
+                    System.currentTimeMillis()
+                            + HURT_ANIMATION_DURATION;
+        }
     }
 
     // Tăng tốc độ di chuyển từ 2 lên 3 khi cuồng nộ.
@@ -87,7 +96,7 @@ public class Wretch extends Creep {
 
     @Override
     public void updateBehavior(Player player, Room room) {
-        if (player == null || player.isDead() || isDead() || isStaggered()) {
+        if (player == null || player.isDead() || isDead()) {
             moving = false;
             return;
         }
@@ -102,7 +111,7 @@ public class Wretch extends Creep {
         faceToward(player);
 
         // Player nằm trong vùng tấn công.
-        if (isWithinHitbox(player)) {
+        if (player.intersectsHurtBox(this)) {
             tryWretchAttack(player);
             return;
         }
@@ -137,6 +146,15 @@ public class Wretch extends Creep {
                         + ATTACK_ANIMATION_DURATION;
     }
 
+    @Override
+    public void attack(Combatant target) {
+        if (target == null || target.isDead()) {
+            return;
+        }
+
+        target.takeDamage(getBaseDamage());
+    }
+
     // Animation
     @Override
     public String getSpriteKey() {
@@ -147,7 +165,7 @@ public class Wretch extends Creep {
     public String getAnimState() {
         long now = System.currentTimeMillis();
 
-        if (isStaggered()) {
+        if (now < hurtAnimationEndTime) {
             return "hurt";
         }
 
