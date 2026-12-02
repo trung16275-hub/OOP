@@ -11,8 +11,9 @@ import map.WorldMap;
 import model.Enemy;
 import model.Projectile;
 import model.RoomEffect;
-import model.weapon.Pistol;
 import model.weapon.Weapon;
+import model.weapon.Pistol;
+import model.creep.Deathmoth;
 import screens.input.KeyHandler;
 import screens.lighting.*;
 
@@ -247,6 +248,16 @@ public class GamePanel extends JPanel implements Runnable {
             List<Enemy> enemiesToReplace = new ArrayList<>();
             for (Enemy e : enemies) {
                 e.updateBehavior(player, room);
+                // Deathmoth tạo đạn bụi độc
+if (e instanceof Deathmoth deathmoth) {
+
+    Projectile projectile =
+            deathmoth.consumePendingProjectile();
+
+    if (projectile != null) {
+        enemyProjectiles.add(projectile);
+    }
+}
                 if (player.isDead()) {
                     return;
                 }

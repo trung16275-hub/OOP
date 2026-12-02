@@ -7,24 +7,27 @@ import java.awt.Rectangle;
 
 /** A straight-moving projectile that is consumed by a target combatant or a wall. */
 public class Projectile {
-    public enum Kind {
-        BULLET(1.0, 0),
-        ACID(0.5, 2_000_000_000L);
+public enum Kind {
+    BULLET(1.0, 0),
+    ACID(0.5, 2_000_000_000L),
+    POISON(0.85, 4_000_000_000L);
 
-        private final double slowMultiplier;
-        private final long slowDurationNanos;
+    private final double slowMultiplier;
+    private final long slowDurationNanos;
 
-        Kind(double slowMultiplier, long slowDurationNanos) {
-            this.slowMultiplier = slowMultiplier;
-            this.slowDurationNanos = slowDurationNanos;
-        }
+    Kind(double slowMultiplier, long slowDurationNanos) {
+        this.slowMultiplier = slowMultiplier;
+        this.slowDurationNanos = slowDurationNanos;
+    }
 
-        private void applyHitEffect(Player target) {
-            if (slowDurationNanos > 0) {
-                target.getMovementEffects().applySlow(this, slowMultiplier, slowDurationNanos);
-            }
+    private void applyHitEffect(Player target) {
+        if (slowDurationNanos > 0) {
+            target.getMovementEffects().applySlow(
+                    this, slowMultiplier, slowDurationNanos
+            );
         }
     }
+}
 
     private static final int DEFAULT_SIZE = 8;
     private static final double MAX_COLLISION_STEP = 2.0;
