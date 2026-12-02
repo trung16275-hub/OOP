@@ -1,7 +1,6 @@
 package map;
 
 import model.Enemy;
-import model.boss.Boss1;
 import model.boss.Boss4;
 import model.boss.boss2.Boss2;
 import model.creep.AttackCreep;
@@ -9,11 +8,13 @@ import model.creep.Deathmoth;
 import model.creep.Duck;
 import model.creep.Wretch;
 import model.pickup.AmmoPickup;
-import screens.lighting.*;
+import model.prop.RoomProp;
+import screens.lighting.LightSource;
 
-import java.awt.Point;
+import java.awt.*;
 import java.util.*;
-import java.awt.Color;
+import java.util.List;
+import java.util.Queue;
 
 /**
  * Bộ tạo bản đồ ngẫu nhiên cho hầm ngục.
@@ -165,7 +166,7 @@ private void populateEnemies(WorldMap map, int floorLevel) {
     for (Room r : map.getRooms()) {
         if (r.getRoomType() == Room.RoomType.BOSS) {
             Enemy boss = switch (floorLevel) {
-                case 1 -> new Boss2();
+                case 1 -> new Boss1();
                 case 2 -> new Boss2();
                 case 3 -> new Boss4();
                 default -> throw new IllegalArgumentException(
@@ -220,55 +221,66 @@ private void populateEnemies(WorldMap map, int floorLevel) {
 
 
     private void applyRoomLayouts(WorldMap map, int floorLevel) {
-        if (floorLevel == FloorTheme.LEVEL_0_OFFICE.getFloorLevel()) {
-            RoomTemplate.applyFloor1SpawnLayout(map.getSpawnRoom());
-            return;
-        }
-
-        List<Point> candidatePickups = new ArrayList<>();
-        List<Room> pickupRooms = new ArrayList<>();
+        FloorTheme theme = map.getTheme();
         AmmoPickup.Kind ammoKind = AmmoPickup.Kind.forFloor(floorLevel);
 
         for (Room r : map.getRooms()) {
-            List<Point> anchors = RoomTemplate.applyFloor1Layout(r, rand, ammoKind);
-
-            if (r.getRoomType() == Room.RoomType.NORMAL && !anchors.isEmpty()) {
-                for (Point p : anchors) {
-                    candidatePickups.add(p);
-                    pickupRooms.add(r);
-                }
+            switch (theme) {
+                case LEVEL_0_LOBBY -> RoomTemplate.applyFloor1Layout(r, rand, map);
+                case LEVEL_2_PIPEDREAM -> RoomTemplate.applyFloor2Layout(r, rand, ammoKind, map);
+                case LEVEL_3_OFFICE -> RoomTemplate.applyFloor3Layout(r, rand, ammoKind, map);
             }
         }
     }
 
     private void populateLights(WorldMap map) {
+        FloorTheme theme = map.getTheme();
         for (Room r : map.getRooms()) {
             int innerLeftPx = (r.getPadX() + 2) * Room.TILE_SIZE;
             int innerWidthPx = (r.getWidth() - (r.getPadX() + 2) * 2) * Room.TILE_SIZE;
             int wallY = (r.getPadY() + 2) * Room.TILE_SIZE;
+            boolean isBoss = r.getRoomType() == Room.RoomType.BOSS;
+            boolean nearBoss = map.isConnectedToBoss(r);
 
-            int tubeCount = (r.getWidth() - r.getPadX() * 2 <= 22) ? 1 : 2;
+            int wallLightCount = (r.getWidth() - r.getPadX() * 2 <= 22) ? 1 : 2;
+            if (r.getRoomSize() == Room.RoomSize.BIG) {
+                wallLightCount = 3;
+            }
 
-            for (int i = 0; i < tubeCount; i++) {
-                double tubeX = innerLeftPx + innerWidthPx * ((i + 1.0) / (tubeCount + 1.0));
-                boolean flickers = (r.getRoomType() == Room.RoomType.BOSS)
-                        || (rand.nextInt(10) < 3);
+            for (int i = 0; i < wallLightCount; i++) {
+                double lightX = innerLeftPx + innerWidthPx * ((i + 1.0) / (wallLightCount + 1.0));
+                int tileX = (int) lightX / Room.TILE_SIZE;
+                int tileY = wallY / Room.TILE_SIZE;
 
-                if (r.getTile((int) tubeX / Room.TILE_SIZE, (int) wallY / Room.TILE_SIZE) == TileType.FLOOR
-                        || r.getTile((int) tubeX / Room.TILE_SIZE - 1, (int) wallY / Room.TILE_SIZE) == TileType.FLOOR
-                        || r.getTile((int) tubeX / Room.TILE_SIZE + 1, (int) wallY / Room.TILE_SIZE) == TileType.FLOOR) {
+                if (r.getTile(tileX, tileY) == TileType.FLOOR
+                        || r.getTile(tileX - 1, tileY) == TileType.FLOOR
+                        || r.getTile(tileX + 1, tileY) == TileType.FLOOR) {
                     continue;
                 }
 
-                r.addLight(new LightSource(
-                        LightSource.Type.FLUORESCENT_TUBE,
-                        tubeX,
-                        wallY,
-                        170f,
-                        new Color(220, 235, 190),
-                        0.85f,
-                        flickers
-                ));
+                if (theme == FloorTheme.LEVEL_2_PIPEDREAM) {
+                    boolean emergencyRed = isBoss || (nearBoss && i == 0);
+                    LightSource.Type lampType = emergencyRed
+                            ? LightSource.Type.BULKHEAD_RED
+                            : LightSource.Type.BULKHEAD_AMBER;
+                    Color tint = emergencyRed
+                            ? new Color(255, 85, 70)
+                            : new Color(255, 190, 115);
+                    boolean flickers = !emergencyRed && rand.nextInt(10) < 2;
+                    r.addLight(new LightSource(
+                            lampType, lightX, wallY, 175f, tint, 0.88f, flickers));
+                } else {
+                    boolean flickers = isBoss || (rand.nextInt(10) < (theme == FloorTheme.LEVEL_0_LOBBY ? 4 : 2));
+                    r.addLight(new LightSource(
+                            LightSource.Type.FLUORESCENT_TUBE,
+                            lightX,
+                            wallY,
+                            170f,
+                            theme.getLightTint(),
+                            0.85f,
+                            flickers
+                    ));
+                }
             }
 
             int innerTopPx = (r.getPadY() + 4) * Room.TILE_SIZE;
@@ -278,34 +290,75 @@ private void populateEnemies(WorldMap map, int floorLevel) {
 
             int cols = innerWidthTiles >= 36 ? 3 : (innerWidthTiles >= 22 ? 2 : 1);
             int rows = innerHeightTiles >= 18 ? 2 : 1;
-            float overheadRadius = innerWidthTiles >= 36 ? 190f : (innerWidthTiles >= 22 ? 170f : 155f);
+            float overheadRadius = innerWidthTiles >= 36 ? 195f : (innerWidthTiles >= 22 ? 170f : 155f);
 
-            int maxLightCount = 3;
+            int maxLightCount = r.getRoomSize() == Room.RoomSize.BIG ? 5 : 3;
             int curLightCount = 0;
+            Color poolTint = (theme == FloorTheme.LEVEL_2_PIPEDREAM && isBoss)
+                    ? new Color(255, 130, 110)
+                    : theme.getLightTint();
 
             for (int row = 0; row < rows; row++) {
-                double yFrac = (rows == 1) ? 0.58 : (row == 0 ? 0.38 : 0.75);
-                double poolY = innerTopPx + innerHeightPx * yFrac + rand.nextInt(-50, 51);
+                double yFrac = (rows == 1) ? 0.56 : (row == 0 ? 0.36 : 0.74);
+                double poolY = innerTopPx + innerHeightPx * yFrac + rand.nextInt(-36, 37);
 
                 for (int col = 0; col < cols; col++) {
-                    if (curLightCount > maxLightCount) continue;
-                    if (rand.nextInt(6) < 2) continue;
+                    if (curLightCount >= maxLightCount) continue;
+                    if (curLightCount > 0 && rand.nextInt(6) < 2) continue;
 
                     double poolX = innerLeftPx + innerWidthPx * ((col + 1.0) / (cols + 1.0))
-                            + rand.nextInt(-50, 51);
+                            + rand.nextInt(-40, 41);
 
-                    boolean flickers = (r.getRoomType() == Room.RoomType.BOSS && rand.nextInt(10) < 4)
+                    boolean flickers = (isBoss && rand.nextInt(10) < 4)
                             || (rand.nextInt(10) < 2);
+                    float intensity = (rand.nextInt(4) > 0)
+                            ? (theme == FloorTheme.LEVEL_2_PIPEDREAM ? 0.72f : 0.82f)
+                            : 0.48f;
 
                     r.addLight(new LightSource(
                             LightSource.Type.OVERHEAD_PANEL,
                             poolX,
                             poolY,
                             overheadRadius,
-                            new Color(255, 242, 200),
-                            (rand.nextInt(2) < 2) ? 0.82f : 0.35f,
+                            poolTint,
+                            intensity,
                             flickers
                     ));
+                    curLightCount++;
+                }
+            }
+
+            // Floor 3 accent point lights: lit/flickering vending machines & eerie void wall cracks
+            if (theme == FloorTheme.LEVEL_3_OFFICE) {
+                for (RoomProp prop : r.getProps()) {
+                    if (prop.spriteKey().contains("vending_machine_on")
+                            || prop.spriteKey().contains("vending_machine_flicker")) {
+                        boolean flick = prop.spriteKey().contains("flicker");
+                        r.addLight(new LightSource(
+                                LightSource.Type.POINT,
+                                prop.x() + prop.width() / 2.0,
+                                prop.y() + prop.height() * 0.65,
+                                95f,
+                                new Color(255, 225, 160),
+                                0.65f,
+                                flick
+                        ));
+                    }
+                }
+                int northBotY = r.getPadY() + 3;
+                for (int tx = r.getPadX() + 2; tx <= r.getWidth() - r.getPadX() - 3; tx++) {
+                    String wallOv = r.getWallTileOverride(tx, northBotY);
+                    if (wallOv != null && wallOv.contains("void_crack")) {
+                        r.addLight(new LightSource(
+                                LightSource.Type.POINT,
+                                (tx + 0.5) * Room.TILE_SIZE,
+                                (northBotY + 0.6) * Room.TILE_SIZE,
+                                85f,
+                                new Color(130, 235, 255),
+                                0.55f,
+                                true
+                        ));
+                    }
                 }
             }
         }

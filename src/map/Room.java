@@ -52,6 +52,8 @@ public class Room {
 
     private RoomType roomType;
     private final TileType[][] tiles;
+    private final String[][] floorTileOverrides;
+    private final String[][] wallTileOverrides;
     private List<RoomProp> props = new ArrayList<>();
     private final List<RoomDecal> floorDecals = new ArrayList<>();
     private final List<RoomDecal> wallDecals = new ArrayList<>();
@@ -93,6 +95,8 @@ public class Room {
         this.bossLocked = roomType == RoomType.BOSS;
 
         this.tiles = new TileType[width][height];
+        this.floorTileOverrides = new String[width][height];
+        this.wallTileOverrides = new String[width][height];
 
         generateDefaultRoom();
     }
@@ -270,6 +274,43 @@ public class Room {
             return true;
         }
         return false;
+    }
+
+    /** Returns true if tile (tx, ty) falls within {@code radiusTiles} of the room's floor center. */
+    public boolean isCenterSafeZone(int tx, int ty, int radiusTiles) {
+        int midX = width / 2;
+        int midY = (padY + 4 + (height - padY - 3)) / 2;
+        return Math.abs(tx - midX) <= radiusTiles && Math.abs(ty - midY) <= radiusTiles;
+    }
+
+    /** Sets an optional visual-only floor tile sprite path override at tile (x, y). */
+    public void setFloorTileOverride(int x, int y, String spritePath) {
+        if (x >= 0 && x < width && y >= 0 && y < height) {
+            floorTileOverrides[x][y] = spritePath;
+        }
+    }
+
+    /** Returns the visual-only floor tile sprite path override at tile (x, y), or null. */
+    public String getFloorTileOverride(int x, int y) {
+        if (x < 0 || x >= width || y < 0 || y >= height) {
+            return null;
+        }
+        return floorTileOverrides[x][y];
+    }
+
+    /** Sets an optional visual-only wall tile sprite path override at tile (x, y). */
+    public void setWallTileOverride(int x, int y, String spritePath) {
+        if (x >= 0 && x < width && y >= 0 && y < height) {
+            wallTileOverrides[x][y] = spritePath;
+        }
+    }
+
+    /** Returns the visual-only wall tile sprite path override at tile (x, y), or null. */
+    public String getWallTileOverride(int x, int y) {
+        if (x < 0 || x >= width || y < 0 || y >= height) {
+            return null;
+        }
+        return wallTileOverrides[x][y];
     }
 
     public void addWallDecal(RoomDecal decal) {
