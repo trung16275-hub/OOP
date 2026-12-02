@@ -12,6 +12,7 @@ import model.pickup.ContainerPickup;
 import model.pickup.Pickup;
 import model.player.Player;
 import model.prop.RoomProp;
+import model.puzzle.PasswordPuzzle;
 import model.weapon.melee.Bat;
 import model.weapon.firearm.Firearm;
 import model.weapon.firearm.Pistol;
@@ -34,6 +35,10 @@ import java.util.List;
 
 
 public class GameRenderer {
+    private final PuzzleRenderer puzzleRenderer = new PuzzleRenderer();
+    private static final Color DECAYED_WALL_TINT = new Color(83, 72, 32, 91);
+    private static final Color DECAYED_FLOOR_TINT = new Color(39, 31, 14, 100);
+    private static final String LOBBY_WEAR = "/floor1/tiles_addon/";
     private static final boolean SHOW_COMBAT_DEBUG = true;
 
     // Thời gian hiển thị mỗi frame; tăng giá trị để animation chậm hơn.
@@ -142,7 +147,9 @@ public class GameRenderer {
         g2.translate(-camX, -camY);
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         // 3. Render room & entities
+        PasswordPuzzle puzzle = room.getPasswordPuzzle();
         renderRoom(g2, room);
+        if (puzzle != null) puzzleRenderer.renderRoomDetails(g2, puzzle);
         renderDecals(g2, room.getFloorDecals());
         renderRoomEffects(g2, roomEffects);
 
@@ -163,7 +170,7 @@ public class GameRenderer {
 
         lightSystem.render(g2, player, room, camX, camY);
         g2.translate(-camX, -camY);
-        if (SHOW_COMBAT_DEBUG) {
+        if (SHOW_COMBAT_DEBUG && puzzle == null) {
             for (Enemy enemy : room.getEnemies()) {
                 if (enemy != null && !enemy.isDead()
                         && !(enemy instanceof Boss4 boss4 && boss4.isSubmergedInWall())) {
@@ -186,7 +193,9 @@ public class GameRenderer {
         if (player != null && !player.isDead()) {
             Rectangle playerBounds = player.getMovementBounds();
             String noteId = room.findNearbyEnemyNote(playerBounds);
-            if (noteId != null && EnemyNote.find(noteId) != null) {
+            if (puzzle != null && puzzle.canUseTerminal(playerBounds) && !puzzle.corruption().transitioning()) {
+                renderPickupPrompt(g2, "Use access terminal");
+            } else if (noteId != null && EnemyNote.find(noteId) != null) {
                 renderPickupPrompt(g2, "Đọc hồ sơ");
             } else {
                 Pickup pickup = room.findNearestPickup(playerBounds);
@@ -204,6 +213,10 @@ public class GameRenderer {
         }
 
         renderRoomTransitionVfx(g2);
+        if (puzzle != null) {
+            if (player != null) puzzleRenderer.renderEntity(g2, puzzle, player, camX, camY);
+            puzzleRenderer.renderScreenEffects(g2, puzzle, vhsGrainFrames);
+        }
 
     }
 
@@ -430,6 +443,12 @@ public class GameRenderer {
         try {
             mini.setColor(new Color(20, 20, 25, 90));
             mini.fillRoundRect(startX - 5, startY - 5, mapWidth + 10, mapHeight + 10, 8, 8);
+            if (worldMap.getFloorLevel() == 1) {
+                mini.setColor(new Color(220, 213, 171));
+                mini.setFont(new Font(Font.MONOSPACED, Font.BOLD, 13));
+                mini.drawString("KEYCARDS " + worldMap.getKeysCollected() + "/" + worldMap.getKeysRequired(),
+                        startX - 6, startY + mapHeight + 20);
+            }
 
             for (int gx = 0; gx < gridSize; gx++) {
                 for (int gy = 0; gy < gridSize; gy++) {
@@ -800,6 +819,7 @@ public class GameRenderer {
     private void renderRoom(Graphics2D g2, Room room) {
         int tileSize = Room.TILE_SIZE;
         BufferedImage portalImg = getCachedImage(portalSpritePath);
+        boolean decayed = room.getPasswordPuzzle() != null && room.getPasswordPuzzle().corruption().showDecay();
 
         for (int x = 0; x < room.getWidth(); x++) {
             for (int y = 0; y < room.getHeight(); y++) {
@@ -817,6 +837,11 @@ public class GameRenderer {
                             break;
                         }
                         String floorOverride = room.getFloorTileOverride(x, y);
+                        if (decayed && type == TileType.FLOOR) {
+                            int wear = Math.floorMod(x * 31 ^ y * 73, 23);
+                            if (wear == 0) floorOverride = LOBBY_WEAR + "tile_floor_damp_carpet.png";
+                            if (wear == 1) floorOverride = LOBBY_WEAR + "tile_floor_stain_mold.png";
+                        }
                         BufferedImage overrideImg = floorOverride != null ? getCachedImage(floorOverride) : null;
                         if (overrideImg != null) {
                             g2.drawImage(overrideImg, px, py, tileSize, tileSize, null);
@@ -828,6 +853,10 @@ public class GameRenderer {
                             renderFloorVariation(g2, room, x, y, px, py, tileSize);
                         } else {
                             g2.setColor(FLOOR_COLOR);
+                            g2.fillRect(px, py, tileSize, tileSize);
+                        }
+                        if (decayed && type == TileType.FLOOR) {
+                            g2.setColor(DECAYED_FLOOR_TINT);
                             g2.fillRect(px, py, tileSize, tileSize);
                         }
                     }
@@ -925,6 +954,12 @@ public class GameRenderer {
         Direction sideDir = (x <= padX + 1) ? Direction.WEST : Direction.EAST;
         int doorY = room.getDoorOffset(sideDir);
         String wallOverride = room.getWallTileOverride(x, y);
+        boolean decayed = room.getPasswordPuzzle() != null && room.getPasswordPuzzle().corruption().showDecay();
+        if (decayed && openSouth) {
+            int wear = Math.floorMod(x * 53 ^ y * 29, 13);
+            if (wear == 0) wallOverride = LOBBY_WEAR + "wall_wallpaper_water_stain.png";
+            if (wear == 1) wallOverride = LOBBY_WEAR + "wall_wallpaper_torn_b.png";
+        }
 
         // 1. North Wall Decorative Wallpaper Stack (shifted by padY and padX)
         if (y >= padY + 1 && y <= padY + 3 && x >= padX + 2 && x <= w - padX - 3) {
@@ -970,6 +1005,10 @@ public class GameRenderer {
 
         if (img != null) {
             g2.drawImage(img, px, py, tileSize, tileSize, null);
+            if (decayed) {
+                g2.setColor(DECAYED_WALL_TINT);
+                g2.fillRect(px, py, tileSize, tileSize);
+            }
             if (interiorFacade) {
                 g2.setColor(new Color(0, 0, 0, 75));
                 if (openWest) {

@@ -27,7 +27,7 @@ public class WorldMap {
 
         }
         this.keysCollected = 0;
-        this.bossRoomUnlocked = true; // Turn into false later when prop and item ready
+        this.bossRoomUnlocked = floorLevel != 1;
         this.floorCleared = false;
 
         this.grid = new Room[GRID_SIZE][GRID_SIZE];
@@ -66,7 +66,7 @@ public class WorldMap {
      * Di chuyển nhân vật sang phòng kế tiếp theo hướng cửa bước vào.
      */
     public Room moveTo(Direction dir) {
-        if (currentRoom == null || !currentRoom.hasDoor(dir)) {
+        if (currentRoom == null || !currentRoom.getDoors().getOrDefault(dir, false)) {
             return currentRoom;
         }
 
@@ -137,8 +137,13 @@ public class WorldMap {
     public boolean isFloorCleared () { return floorCleared; }
 
     public void collectKey () {
-        keysCollected ++;
+        if (keysCollected < keysRequired && ++keysCollected == keysRequired) {
+            unlockBossRoom();
+        }
     }
+
+    public int getKeysCollected() { return keysCollected; }
+    public int getKeysRequired() { return keysRequired; }
 
     public boolean isBossRoomUnlocked() {
         return bossRoomUnlocked;

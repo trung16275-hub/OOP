@@ -4,6 +4,8 @@ import game.MainGame;
 import map.FloorTheme;
 import map.Room;
 import model.player.Player;
+import model.puzzle.PasswordPuzzle;
+import model.puzzle.SafeZone;
 import screens.AssetLoader;
 
 import java.awt.*;
@@ -18,6 +20,8 @@ public class LightSystem {
     private static final double FLASHLIGHT_ORIGIN_X = 18.0;
 
     private final BufferedImage lightMap;
+    private final BufferedImage puzzleLampOn;
+    private final BufferedImage puzzleLampOff;
     private BufferedImage lampFixtureImage;
     private final BufferedImage bulkheadAmberImage;
     private final BufferedImage bulkheadRedImage;
@@ -43,6 +47,8 @@ public class LightSystem {
                 BufferedImage.TYPE_INT_ARGB
         );
         this.lightG = lightMap.createGraphics();
+        this.puzzleLampOn = AssetLoader.loadImage("/floor1/tiles/lamp_fluorescent_on.png");
+        this.puzzleLampOff = AssetLoader.loadImage("/floor1/tiles/lamp_fluorescent_off.png");
         this.lightG.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         this.lightG.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         this.lampFixtureImage = AssetLoader.loadImage("/floor3/props/lamp_fixture.png");
@@ -85,6 +91,10 @@ public class LightSystem {
     }
 
     public void render(Graphics2D screenG2, Player player, Room room, int camX, int camY) {
+        if (room != null && room.getPasswordPuzzle() != null) {
+            renderPuzzleLighting(screenG2, player, room, camX, camY);
+            return;
+        }
         // 1. Reset lightMap with full ambient darkness
         lightG.setComposite(AlphaComposite.Src);
         lightG.setColor(ambientDarkness);
@@ -114,6 +124,69 @@ public class LightSystem {
 
         // 4. Optional subtle additive/translucent color tint for atmosphere
         drawColorTints(screenG2, player, room, camX, camY);
+    }
+
+    private void renderPuzzleLighting(Graphics2D screen, Player player, Room room, int camX, int camY) {
+        PasswordPuzzle puzzle = room.getPasswordPuzzle();
+        float darkness = puzzle.darkness();
+        boolean decayed = puzzle.corruption().showDecay();
+        int ambient = decayed ? (puzzle.completed() ? 118 : 155) : 105;
+        lightG.setComposite(AlphaComposite.Src);
+        lightG.setColor(new Color(0, 0, 0, Math.round(ambient + (255 - ambient) * darkness)));
+        lightG.fillRect(0, 0, lightMap.getWidth(), lightMap.getHeight());
+        lightG.setComposite(AlphaComposite.DstOut);
+
+        for (int i = 0; i < room.getLights().size(); i++) {
+            LightSource lamp = room.getLights().get(i);
+            int x = (int) lamp.getWorldX() - camX;
+            int y = (int) lamp.getWorldY() - camY;
+            float intensity = puzzle.lampIntensity(i);
+            drawRadialCutout(x, y, lamp.getRadius(), intensity);
+            drawPuzzleFixture(screen, x, y, intensity);
+        }
+        for (SafeZone zone : puzzle.safeZones()) {
+            if (!zone.active()) continue;
+            int x = zone.x() - camX;
+            int y = zone.y() - camY;
+            float intensity = puzzle.corruption().transitioning()
+                    ? 0.35f + puzzle.lampIntensity(zone.x()) * 0.64f : (decayed ? 0.89f : 0.98f);
+            // The level layout leaves at least 80 pixels of clearance around every fixture.
+            // The outer falloff ends before a wall and extends just past the protected radius.
+            int radius = zone.radius() + 13;
+            RadialGradientPaint gradient = new RadialGradientPaint(x, y, radius,
+                    new float[]{0f, 0.55f, 0.83f, 1f}, new Color[]{
+                    new Color(0, 0, 0, intensity), new Color(0, 0, 0, intensity * 0.92f),
+                    new Color(0, 0, 0, intensity * 0.52f), new Color(0, 0, 0, 0)});
+            lightG.setPaint(gradient);
+            lightG.fillOval(x - radius, y - radius, radius * 2, radius * 2);
+        }
+        if (player != null && !player.isDead() && player.getFlashlight() != null && darkness < 1) {
+            LightSource flashlight = player.getFlashlight();
+            drawFlashlightCutout((float) flashlight.getWorldX() - camX, (float) flashlight.getWorldY() - camY,
+                    flashlight.getRadius(), flashlight.getAngle(), flashlight.getCurrentIntensity() * (1 - darkness));
+        }
+        screen.drawImage(lightMap, 0, 0, null);
+        Graphics2D glow = (Graphics2D) screen.create();
+        try {
+            for (SafeZone zone : puzzle.safeZones()) {
+                if (!zone.active()) continue;
+                int x = zone.x() - camX;
+                int y = zone.y() - camY;
+                int radius = zone.radius() + 13;
+                Color tint = decayed ? new Color(223, 215, 193, 39) : new Color(255, 239, 190, 48);
+                glow.setPaint(new RadialGradientPaint(x, y, radius, new float[]{0, 1},
+                        new Color[]{tint, new Color(tint.getRed(), tint.getGreen(), tint.getBlue(), 0)}));
+                glow.fillOval(x - radius, y - radius, radius * 2, radius * 2);
+                drawPuzzleFixture(glow, x, y - 26, 1);
+            }
+        } finally {
+            glow.dispose();
+        }
+    }
+
+    private void drawPuzzleFixture(Graphics2D g, int x, int y, float intensity) {
+        BufferedImage lamp = intensity > 0.2f ? puzzleLampOn : puzzleLampOff;
+        if (lamp != null) g.drawImage(lamp, x - 23, y - 5, 46, 10, null);
     }
 
     private void drawRadialCutout(float sx, float sy, float radius, float intensity) {

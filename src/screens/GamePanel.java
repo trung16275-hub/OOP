@@ -11,6 +11,7 @@ import map.WorldMap;
 import model.Enemy;
 import model.Projectile;
 import model.RoomEffect;
+import model.puzzle.PasswordPuzzle;
 import model.weapon.Weapon;
 import model.weapon.firearm.Pistol;
 import model.creep.Deathmoth;
@@ -18,6 +19,7 @@ import screens.input.KeyHandler;
 import screens.lighting.*;
 
 import java.awt.*;
+import java.awt.event.*;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -53,13 +55,48 @@ public class GamePanel extends JPanel implements Runnable {
     // Renderer
     private GameRenderer renderer;
     private EnemyNote openNote;
+    private final KeypadUI keypad = new KeypadUI();
+    private long lastUpdateNanos;
 
     public GamePanel(MainGame mainFrame) {
         setPreferredSize(new Dimension(MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT));
         this.mainFrame = mainFrame;
         this.renderer = new GameRenderer();
         this.mapGenerator = new MapGenerator();
-        this.addKeyListener(keyH);
+        addKeyListener(new KeyAdapter() {
+            @Override
+            public void keyPressed(KeyEvent event) {
+                synchronized (stateLock) {
+                    if (keypad.isOpen() && !player.isDead()) {
+                        keypad.keyPressed(event, room.getPasswordPuzzle(), player);
+                    } else {
+                        keyH.keyPressed(event);
+                    }
+                }
+            }
+
+            @Override
+            public void keyReleased(KeyEvent event) {
+                synchronized (stateLock) {
+                    keyH.keyReleased(event);
+                }
+            }
+        });
+        addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent event) {
+                synchronized (stateLock) {
+                    if (!keypad.isOpen() || player.isDead()) return;
+                    double scale = Math.min(getWidth() / (double) MainGame.WINDOW_WIDTH,
+                            getHeight() / (double) MainGame.WINDOW_HEIGHT);
+                    if (scale <= 0) return;
+                    double offsetX = (getWidth() - MainGame.WINDOW_WIDTH * scale) / 2;
+                    double offsetY = (getHeight() - MainGame.WINDOW_HEIGHT * scale) / 2;
+                    keypad.click((int) ((event.getX() - offsetX) / scale),
+                            (int) ((event.getY() - offsetY) / scale), room.getPasswordPuzzle(), player);
+                }
+            }
+        });
 
         setFocusable(true);
         // Khởi tạo nhân vật, tải file map, load hội thoại cốt truyện đầu game ở đây
@@ -71,6 +108,8 @@ public class GamePanel extends JPanel implements Runnable {
         renderer.clearRoomTransitionVfx();
         this.currentFloor = 1;
         this.openNote = null;
+        keypad.close();
+        lastUpdateNanos = 0;
 
         this.player = new Player();
         this.playerDeathStartNanos = 0;
@@ -115,6 +154,9 @@ public class GamePanel extends JPanel implements Runnable {
 
     private void update() {
         synchronized (stateLock) {
+            long now = System.nanoTime();
+            double delta = lastUpdateNanos == 0 ? 0.016 : Math.min(0.1, (now - lastUpdateNanos) / 1e9);
+            lastUpdateNanos = now;
             boolean closeNote = keyH.consumeCloseNotePress();
             if (openNote != null) {
                 boolean toggleNote = keyH.consumePickupPress();
@@ -128,7 +170,7 @@ public class GamePanel extends JPanel implements Runnable {
             }
             renderer.updateVfx(0.016);
             if (!player.isDead()) {
-                updateState();
+                updateState(delta);
             }
             if (player.isDead()) {
                 if (playerDeathStartNanos == 0) {
@@ -146,7 +188,18 @@ public class GamePanel extends JPanel implements Runnable {
                 : TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - playerDeathStartNanos);
     }
 
-    private void updateState() {
+    private void updateState(double delta) {
+        PasswordPuzzle puzzle = room.getPasswordPuzzle();
+        if (puzzle != null && (keypad.isOpen() || puzzle.corruption().transitioning())) {
+            keyH.consumePickupPress();
+            keyH.consumeDashPress();
+            keyH.consumeWeaponSwitchPress();
+            player.setMoving(false);
+            player.stopAttackAnimation();
+            updateProjectiles();
+            updatePuzzle(puzzle, delta);
+            return;
+        }
         room.resolveCombatantOverlaps();
         // Cập nhật trạng thái quái vật, nhân vật di chuyển
 
@@ -182,6 +235,14 @@ public class GamePanel extends JPanel implements Runnable {
         double previousY = player.getY();
         player.updateMovement(moveX, moveY, room);
         if (keyH.consumePickupPress()) {
+            if (puzzle != null && puzzle.canUseTerminal(player.getMovementBounds())) {
+                keypad.open();
+                player.setMoving(false);
+                player.stopAttackAnimation();
+                player.startInteractAnimation();
+                updatePuzzle(puzzle, delta);
+                return;
+            }
             String noteId = room.findNearbyEnemyNote(player.getMovementBounds());
             if (noteId != null) {
                 openNote = EnemyNote.find(noteId);
@@ -222,10 +283,16 @@ public class GamePanel extends JPanel implements Runnable {
         }
 
         // 2. Kiểm tra chuyển phòng
+        if (puzzle != null) {
+            updatePuzzle(puzzle, delta);
+            if (player.isDead()) return;
+        }
         Direction doorDir = room.checkDoorTrigger(player.getMovementBounds());
         if (doorDir != null) {
             Room nextRoom = worldMap.moveTo(doorDir);
             if (nextRoom != room) {
+                if (puzzle != null) puzzle.onExit(player);
+                keypad.close();
                 this.room = nextRoom;
                 this.room.setPlayer(player);
                 this.room.setVisited(true);
@@ -314,11 +381,21 @@ if (e instanceof Deathmoth deathmoth) {
         }
 
         //update light system
-        renderer.getLightSystem().update(room, player, 0.016);
+        if (room.getPasswordPuzzle() == null || room.getPasswordPuzzle() != puzzle) {
+            renderer.getLightSystem().update(room, player, 0.016);
+        }
 
     }
 
+    private void updatePuzzle(PasswordPuzzle puzzle, double delta) {
+        puzzle.update(player, delta);
+        keypad.update(puzzle, delta);
+        if (player.isDead()) keypad.close();
+        renderer.getLightSystem().update(room, player, delta);
+    }
+
     private void createFloor() {
+        keypad.close();
         clearRoomProjectilesAndEffects();
         worldMap = mapGenerator.generateFloor(currentFloor, 8);
         room = worldMap.getSpawnRoom();
@@ -454,6 +531,9 @@ if (e instanceof Deathmoth deathmoth) {
             synchronized (stateLock) {
                 renderer.render(g2, player, room, worldMap, projectiles, getPlayerDeathElapsedMs(),
                         enemyProjectiles, roomEffects);
+                if (keypad.isOpen() && !player.isDead()) {
+                    keypad.render(g2, room.getPasswordPuzzle());
+                }
                 if (openNote != null) {
                     renderer.renderEnemyNote(g2, openNote);
                 }

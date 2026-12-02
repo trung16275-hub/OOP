@@ -6,6 +6,7 @@ import model.prop.RoomProp;
 import model.pickup.ContainerPickup;
 import model.pickup.Pickup;
 import model.player.Player;
+import model.puzzle.PasswordPuzzle;
 import model.weapon.Weapon;
 import screens.lighting.*;
 
@@ -23,7 +24,8 @@ public class Room {
         SPAWN,
         SHOP,
         BOSS,
-        NORMAL;
+        NORMAL,
+        PASSWORD_PUZZLE;
     }
 
     public enum RoomSize {
@@ -65,6 +67,7 @@ public class Room {
 
     private final List<Enemy> enemies = new ArrayList<>();
     private Player player;
+    private PasswordPuzzle passwordPuzzle;
     private final List<Pickup> pickups = new ArrayList<>();
     private final Map<Direction, Boolean> doors = new EnumMap<>(Direction.class);
     private final Set<Direction> lockedDoors = EnumSet.noneOf(Direction.class);
@@ -572,6 +575,9 @@ public class Room {
                 playerBounds.getMinY() - bounds.getMaxY()));
         return Math.hypot(dx, dy);
     }
+
+    public PasswordPuzzle getPasswordPuzzle() { return passwordPuzzle; }
+    void setPasswordPuzzle(PasswordPuzzle puzzle) { this.passwordPuzzle = puzzle; }
 
     public List<LightSource> getLights() { return lights; }
     public void addLight(LightSource light) { lights.add(light); }

@@ -9,6 +9,7 @@ import model.creep.Deathmoth;
 import model.creep.Duck;
 import model.creep.Wretch;
 import model.pickup.AmmoPickup;
+import model.pickup.FloorKeyPickup;
 import model.prop.RoomProp;
 import screens.lighting.LightSource;
 
@@ -42,6 +43,7 @@ public class MapGenerator {
      * Sinh toàn bộ tầng hầm ngục với số lượng phòng mục tiêu.
      */
     public WorldMap generateFloor(int floorLevel, int targetRooms) {
+        if (floorLevel == 1) targetRooms = Math.max(4, targetRooms);
         WorldMap map = new WorldMap(floorLevel);
         int spawnX = 3;
         int spawnY = 3;
@@ -91,6 +93,15 @@ public class MapGenerator {
 
         // Chọn 1 phòng bình thường xa spawn nhất làm boss room
         setBossRoom(map, spawnRoom);
+        if (floorLevel == 1) {
+            List<Room> normalRooms = map.getRooms().stream()
+                    .filter(room -> room.getRoomType() == Room.RoomType.NORMAL).toList();
+            // Leave the first combat room in place.
+            Room slot = normalRooms.get(rand.nextInt(1, normalRooms.size()));
+            Room puzzle = new Room(Room.RoomSize.SCREEN, Room.RoomType.PASSWORD_PUZZLE);
+            puzzle.setCleared(true);
+            map.addRoom(slot.getGridX(), slot.getGridY(), puzzle);
+        }
 
         // Đục cửa đối xứng giữa các phòng kề nhau
         carveDoors(map);
@@ -100,11 +111,35 @@ public class MapGenerator {
 
         // Sinh quái vật vào các phòng
         populateEnemies(map, floorLevel);
+        if (floorLevel == 1) {
+            addFloorKey(map.getSpawnRoom(), map);
+            Room combatRoom = map.getRooms().stream()
+                    .filter(room -> room.getRoomType() == Room.RoomType.NORMAL && !room.getEnemies().isEmpty())
+                    .findFirst().orElseThrow();
+            addFloorKey(combatRoom, map);
+        }
 
         // Thêm đèn
         populateLights(map);
 
         return map;
+    }
+
+    private void addFloorKey(Room room, WorldMap map) {
+        // Keep the card on open carpet, with room for the player's feet around it.
+        int centerX = room.getWidth() / 2;
+        int startY = room.getPadY() + 6;
+        for (int y = startY; y < room.getHeight() - room.getPadY() - 3; y++) {
+            for (int offset = 0; offset < room.getWidth() / 2 - room.getPadX() - 3; offset++) {
+                int x = centerX + offset;
+                Rectangle clearance = new Rectangle(x * Room.TILE_SIZE - 8, y * Room.TILE_SIZE - 8, 48, 48);
+                if (!room.checkCollision(clearance) && room.findNearestPickup(clearance) == null) {
+                    room.getPickups().add(new FloorKeyPickup(x * Room.TILE_SIZE + 4, y * Room.TILE_SIZE + 8, map));
+                    return;
+                }
+            }
+        }
+        throw new IllegalStateException("No space for Floor 1 keycard");
     }
 
     private int countAdjacentRooms(WorldMap map, int gx, int gy) {
@@ -237,6 +272,7 @@ private void populateEnemies(WorldMap map, int floorLevel) {
     private void populateLights(WorldMap map) {
         FloorTheme theme = map.getTheme();
         for (Room r : map.getRooms()) {
+            if (r.getPasswordPuzzle() != null) continue;
             int innerLeftPx = (r.getPadX() + 2) * Room.TILE_SIZE;
             int innerWidthPx = (r.getWidth() - (r.getPadX() + 2) * 2) * Room.TILE_SIZE;
             int wallY = (r.getPadY() + 2) * Room.TILE_SIZE;
