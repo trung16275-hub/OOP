@@ -1,6 +1,7 @@
 package map;
 
 import model.Enemy;
+import model.boss.Boss1;
 import model.boss.Boss4;
 import model.boss.boss2.Boss2;
 import model.creep.AttackCreep;

@@ -3,8 +3,8 @@ package model.pickup;
 import java.util.List;
 import model.player.Player;
 import model.prop.RoomProp;
-import model.weapon.Firearm;
 import model.weapon.Weapon;
+import model.weapon.firearm.Firearm;
 
 public record FirearmPickup(RoomProp prop, Firearm firearm) implements Pickup {
     @Override

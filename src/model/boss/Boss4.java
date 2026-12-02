@@ -1,6 +1,5 @@
 package model.boss;
 
-import model.Combatant;
 import model.player.Player;
 import map.Room;
 import java.awt.Rectangle;
@@ -121,6 +120,8 @@ private double wallPerimeterPos = 0.0;
             break;
         case SHADOW_AMBUSH:
             handleShadowAmbush(player, room, now);
+            break;
+        case DEATH:
             break;
     }
 }

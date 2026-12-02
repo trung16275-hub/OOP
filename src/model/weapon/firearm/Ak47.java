@@ -1,4 +1,4 @@
-package model.weapon;
+package model.weapon.firearm;
 
 import model.pickup.AmmoPickup;
 

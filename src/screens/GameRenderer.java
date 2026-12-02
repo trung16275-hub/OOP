@@ -12,9 +12,9 @@ import model.pickup.ContainerPickup;
 import model.pickup.Pickup;
 import model.player.Player;
 import model.prop.RoomProp;
-import model.weapon.Bat;
-import model.weapon.Firearm;
-import model.weapon.Pistol;
+import model.weapon.melee.Bat;
+import model.weapon.firearm.Firearm;
+import model.weapon.firearm.Pistol;
 import screens.lighting.LightSystem;
 
 import javax.imageio.ImageIO;
@@ -839,6 +839,7 @@ public class GameRenderer {
                             g2.fillRect(px, py, tileSize, tileSize);
                         }
                     }
+                    case VOID -> { }
                 }
             }
         }
@@ -931,13 +932,13 @@ public class GameRenderer {
                 img = getCachedImage(wallOverride);
             }
             if (img == null) {
-                int relY = y - padY;
-                switch (relY) {
-                    case 1 -> img = wallTopRimImage != null ? wallTopRimImage : wallBorderTopImage;
-                    case 2 -> img = basewallImage;
-                    case 3 -> img = wallBotRimImage;
-                }
+            int relY = y - padY;
+            switch (relY) {
+                case 1 -> img = wallTopRimImage != null ? wallTopRimImage : wallBorderTopImage;
+                case 2 -> img = basewallImage;
+                case 3 -> img = wallBotRimImage;
             }
+        }
         }
         // Extended West/East Hallway Wallpaper Rims (all the way to x = 0 and x = w - 1)
         else if (((x <= padX + 1) || (x >= w - padX - 2))

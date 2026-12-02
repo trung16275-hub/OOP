@@ -11,11 +11,11 @@ import model.pickup.LiquidPain;
 import model.pickup.Pickup;
 import model.prop.RoomProp;
 import model.pickup.WeaponPickup;
-import model.weapon.Ak47;
-import model.weapon.Bat;
-import model.weapon.Firearm;
-import model.weapon.Pistol;
 import model.weapon.Weapon;
+import model.weapon.firearm.Ak47;
+import model.weapon.firearm.Firearm;
+import model.weapon.firearm.Pistol;
+import model.weapon.melee.Bat;
 
 public final class StartingLoadout {
     private StartingLoadout() {

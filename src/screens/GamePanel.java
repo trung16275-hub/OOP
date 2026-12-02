@@ -12,7 +12,7 @@ import model.Enemy;
 import model.Projectile;
 import model.RoomEffect;
 import model.weapon.Weapon;
-import model.weapon.Pistol;
+import model.weapon.firearm.Pistol;
 import model.creep.Deathmoth;
 import screens.input.KeyHandler;
 import screens.lighting.*;

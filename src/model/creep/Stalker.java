@@ -4,7 +4,7 @@ package model.creep;
 import map.Room;
 import model.Combatant;
 import model.player.Player;
-import model.weapon.Ak47;
+import model.weapon.firearm.Ak47;
 
 public class Stalker extends Creep {
 

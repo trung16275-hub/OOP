@@ -1,21 +1,21 @@
-package model.weapon;
+package model.weapon.melee;
 
 import map.Room;
 import model.Enemy;
 import model.Projectile;
 import model.player.Player;
+import model.weapon.Weapon;
+
 import java.awt.Rectangle;
 import java.util.function.Consumer;
 
-public class Bat extends Weapon {
-    private static final String DEFAULT_NAME = "Bat";
-    private static final int DEFAULT_DAMAGE = 15;
-    private static final int HITBOX_WIDTH = 30 ;
+public abstract class MeleeWeapon extends Weapon {
+    private static final int HITBOX_WIDTH = 30;
     private static final int HITBOX_HEIGHT = 44;
     private static final int HITBOX_OVERLAP = 8;
 
-    public Bat() {
-        super(DEFAULT_NAME, DEFAULT_DAMAGE);
+    protected MeleeWeapon(String name, int damage) {
+        super(name, damage);
     }
 
     @Override
@@ -37,7 +37,7 @@ public class Bat extends Weapon {
         return true;
     }
 
-    /** The bat's strike area in world coordinates, mirrored with the attack sprite. */
+    /** The strike area in world coordinates, mirrored with the attack sprite. */
     public Rectangle getHitbox(Player attacker) {
         Rectangle body = attacker.getHurtBounds();
         int x = attacker.isFacingLeft()
