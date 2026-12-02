@@ -1,0 +1,10 @@
+
+{
+    "java.project.sourcePaths": [
+        "src"
+    ],
+    "java.project.outputPath": "src/out",
+    "java.project.resourcePaths": [
+        "assets"
+    ]
+}
