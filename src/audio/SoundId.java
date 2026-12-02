@@ -1,0 +1,68 @@
+package audio;
+
+/** Strongly typed identifiers for every ambient bed, SFX, and UI sound in the game. */
+public enum SoundId {
+    // Ambient & tension layers
+    AMBIENT_MENU,
+    AMBIENT_FLOOR_1,
+    AMBIENT_FLOOR_2,
+    AMBIENT_FLOOR_3,
+    AMBIENT_BOSS_TENSION,
+
+    // Player & weapons
+    PLAYER_FOOTSTEP_LOOP,
+    PLAYER_DASH,
+    PLAYER_HURT,
+    PLAYER_ARMOR_HIT,
+    PLAYER_STUN,
+    PLAYER_DEATH,
+
+    WEAPON_SWAP,
+    WEAPON_AK47_SHOT,
+    WEAPON_PISTOL_SHOT,
+    WEAPON_DRY_FIRE,
+    WEAPON_BAT_SWING,
+    WEAPON_BAT_HIT,
+    WEAPON_ALMOND_WATER,
+
+    COMBAT_FLESH_HIT,
+    COMBAT_BULLET_WALL,
+
+    // World & interactions
+    WORLD_VHS_TRANSITION,
+    WORLD_DOOR_UNLOCK,
+    WORLD_PORTAL_SPAWN,
+    WORLD_PORTAL_WARP,
+
+    INTERACT_PICKUP,
+    INTERACT_CONTAINER_OPEN,
+    INTERACT_NOTE_OPEN,
+    INTERACT_BANDAGE_HEAL,
+    INTERACT_ARMOR_EQUIP,
+    INTERACT_LIQUID_PAIN,
+
+    // Creeps
+    ENEMY_CREEP_AGGRO,
+    ENEMY_WRETCH_ENRAGE,
+    ENEMY_DUCK_QUACK,
+    ENEMY_ACID_SPIT,
+    ENEMY_ACID_SIZZLE,
+    ENEMY_SPLIT,
+    ENEMY_DEATH,
+
+    // Bosses
+    BOSS_SWISH,
+    BOSS1_ROAR,
+    BOSS2_ROAR,
+    BOSS2_ACID_EXPLOSION,
+    BOSS4_ROAR,
+    BOSS4_WALL_DIVE,
+    BOSS4_GRAB,
+    BOSS_DEATH_ROAR,
+
+    // UI & end-screen stingers
+    UI_HOVER,
+    UI_CLICK,
+    STINGER_GAME_OVER,
+    STINGER_GAME_WIN
+}

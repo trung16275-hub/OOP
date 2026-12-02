@@ -1,5 +1,7 @@
 package model.pickup;
 
+import audio.SoundId;
+import audio.SoundService;
 import model.prop.RoomProp;
 
 import java.util.List;
@@ -29,6 +31,7 @@ public record KevlarArmorPickup(RoomProp prop, int amount) implements Pickup {
     @Override
     public Pickup collect(Player player, List<Weapon> weapons) {
         player.addArmor(amount);
+        SoundService.play(SoundId.INTERACT_ARMOR_EQUIP);
         return null;
     }
 }

@@ -1,5 +1,7 @@
 package model.pickup;
 
+import audio.SoundId;
+import audio.SoundService;
 import java.util.List;
 import model.player.Player;
 import model.prop.RoomProp;
@@ -13,6 +15,7 @@ public record NotePickup(RoomProp prop, String noteId, String prompt) implements
 
     @Override
     public Pickup collect(Player player, List<Weapon> weapons) {
+        SoundService.play(SoundId.INTERACT_NOTE_OPEN);
         return null;
     }
 }

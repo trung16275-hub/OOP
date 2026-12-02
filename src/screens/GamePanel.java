@@ -1,5 +1,7 @@
 package screens;
 
+import audio.SoundId;
+import audio.SoundService;
 import game.MainGame;
 import game.StartingLoadout;
 import map.Direction;
@@ -67,6 +69,7 @@ public class GamePanel extends JPanel implements Runnable {
     }
 
     public void initNewGame() {
+        SoundService.stopAllSfxLoops();
         clearRoomProjectilesAndEffects();
         renderer.clearRoomTransitionVfx();
         this.currentFloor = 1;
@@ -90,6 +93,7 @@ public class GamePanel extends JPanel implements Runnable {
         int currentIndex = weapons.indexOf(player.getCurrentWeapon());
         player.equip(weapons.get((currentIndex + 1) % weapons.size()));
         player.stopAttackAnimation();
+        SoundService.play(SoundId.WEAPON_SWAP);
     }
 
     public void startGameLoop() {
@@ -115,14 +119,21 @@ public class GamePanel extends JPanel implements Runnable {
 
     private void update() {
         synchronized (stateLock) {
+            if (keyH.consumeMutePress()) {
+                if (!SoundService.get().toggleMute()) {
+                    SoundService.play(SoundId.UI_CLICK);
+                }
+            }
             boolean closeNote = keyH.consumeCloseNotePress();
             if (openNote != null) {
+                SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
                 boolean toggleNote = keyH.consumePickupPress();
                 keyH.consumeDashPress();
                 keyH.consumeWeaponSwitchPress();
                 if (closeNote || toggleNote) {
                     openNote = null;
                     player.startInteractAnimation();
+                    SoundService.play(SoundId.INTERACT_NOTE_OPEN);
                 }
                 return;
             }
@@ -131,6 +142,7 @@ public class GamePanel extends JPanel implements Runnable {
                 updateState();
             }
             if (player.isDead()) {
+                SoundService.stopAllSfxLoops();
                 if (playerDeathStartNanos == 0) {
                     playerDeathStartNanos = System.nanoTime();
                 }
@@ -186,12 +198,15 @@ public class GamePanel extends JPanel implements Runnable {
             if (noteId != null) {
                 openNote = EnemyNote.find(noteId);
                 if (openNote != null) {
+                    SoundService.play(SoundId.INTERACT_NOTE_OPEN);
+                    SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
                     return;
                 }
             }
             if (room.collectNearestPickup(player, weapons) instanceof NotePickup note) {
                 openNote = EnemyNote.find(note.noteId());
                 if (openNote != null) {
+                    SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
                     return;
                 }
             }
@@ -202,6 +217,11 @@ public class GamePanel extends JPanel implements Runnable {
         double movedX = player.getX() - previousX;
         double movedY = player.getY() - previousY;
         player.setMoving(movedX != 0 || movedY != 0);
+        if (player.isMoving() && !player.isDashing() && !player.isDead() && !player.isMovementLocked()) {
+            SoundService.playLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
+        } else {
+            SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
+        }
         if (movedX != 0) {
             // Chỉ đổi hướng ngắm khi nhân vật thực sự di chuyển ngang, không phải khi bị tường chặn.
             player.setAimDirection(movedX, 0);
@@ -236,6 +256,8 @@ public class GamePanel extends JPanel implements Runnable {
                 clearRoomProjectilesAndEffects();
                 room.getEnemies().forEach(Enemy::onRoomEntered);
                 renderer.triggerRoomTransitionVfx();
+                SoundService.play(SoundId.WORLD_VHS_TRANSITION);
+                updateRoomAmbientOverlay();
             }
         }
 
@@ -282,13 +304,19 @@ if (e instanceof Deathmoth deathmoth) {
         //4. Cap nhat phong
         if (room != null) {
             if (room.getEnemies().isEmpty()) {
+                boolean wasCleared = room.isCleared();
                 room.setCleared(true);
                 room.openDoors();
+                if (!wasCleared) {
+                    SoundService.play(SoundId.WORLD_DOOR_UNLOCK);
+                }
             }
             if (room.getRoomType() == Room.RoomType.BOSS &&
                     room.getEnemies().isEmpty() && !worldMap.isFloorCleared()) {
                 room.spawnPortal();
                 worldMap.setFloorCleared(true);
+                SoundService.setOverlayAmbient(null);
+                SoundService.play(SoundId.WORLD_PORTAL_SPAWN);
             }
         }
 
@@ -297,6 +325,7 @@ if (e instanceof Deathmoth deathmoth) {
             Rectangle bound = player.getMovementBounds();
             if (room.getTile((int)player.getCenterX() / Room.TILE_SIZE,
                     (int) player.getCenterY() / Room.TILE_SIZE)  == TileType.PORTAL) {
+                SoundService.play(SoundId.WORLD_PORTAL_WARP);
                 if (currentFloor < FloorTheme.LEVEL_3_OFFICE.getFloorLevel()) {
                     currentFloor++;
                     if (currentFloor == FloorTheme.LEVEL_3_OFFICE.getFloorLevel()) {
@@ -327,6 +356,8 @@ if (e instanceof Deathmoth deathmoth) {
 
         renderer.getLightSystem().setAmbientDarkness(
                 worldMap.getTheme().getAmbientDarkness());
+        updateFloorAmbient();
+        updateRoomAmbientOverlay();
 
         if (room != null) {
             room.setVisited(true);
@@ -395,8 +426,29 @@ if (e instanceof Deathmoth deathmoth) {
         }
     }
 
+    private void updateFloorAmbient() {
+        if (worldMap == null) {
+            return;
+        }
+        SoundId floorAmbient = switch (worldMap.getTheme()) {
+            case LEVEL_0_LOBBY -> SoundId.AMBIENT_FLOOR_1;
+            case LEVEL_2_PIPEDREAM -> SoundId.AMBIENT_FLOOR_2;
+            case LEVEL_3_OFFICE -> SoundId.AMBIENT_FLOOR_3;
+        };
+        SoundService.setAmbient(floorAmbient);
+    }
+
+    private void updateRoomAmbientOverlay() {
+        if (room != null && room.getRoomType() == Room.RoomType.BOSS && !room.getEnemies().isEmpty()) {
+            SoundService.setOverlayAmbient(SoundId.AMBIENT_BOSS_TENSION);
+        } else {
+            SoundService.setOverlayAmbient(null);
+        }
+    }
+
     private void endGame() {
         isRunning = false;
+        SoundService.stopAllSfxLoops();
         // Swing screen changes must run on the event dispatch thread.
         SwingUtilities.invokeLater(() -> {
             if (mainFrame.getContentPane() == this) {
@@ -407,6 +459,7 @@ if (e instanceof Deathmoth deathmoth) {
 
     private void winGame() {
         isRunning = false;
+        SoundService.stopAllSfxLoops();
         // Swing screen changes must run on the event dispatch thread.
         SwingUtilities.invokeLater(() -> {
             if (mainFrame.getContentPane() == this) {
@@ -419,6 +472,7 @@ if (e instanceof Deathmoth deathmoth) {
     public void removeNotify() {
         if (mainFrame == null || !mainFrame.isTogglingFullscreen()) {
             isRunning = false;
+            SoundService.stopAllSfxLoops();
         }
         super.removeNotify();
     }
@@ -457,9 +511,29 @@ if (e instanceof Deathmoth deathmoth) {
                 if (openNote != null) {
                     renderer.renderEnemyNote(g2, openNote);
                 }
+                if (SoundService.get().isMuted()) {
+                    drawMutedBadge(g2);
+                }
             }
         } finally {
             g2.dispose();
         }
+    }
+
+    private static void drawMutedBadge(Graphics2D g2) {
+        String text = "MUTED (M)";
+        g2.setFont(new Font("Monospaced", Font.BOLD, 12));
+        FontMetrics fm = g2.getFontMetrics();
+        int padX = 10;
+        int boxW = fm.stringWidth(text) + padX * 2;
+        int boxH = 22;
+        int boxX = (MainGame.WINDOW_WIDTH - boxW) / 2;
+        int boxY = 12;
+        g2.setColor(new Color(20, 14, 10, 195));
+        g2.fillRoundRect(boxX, boxY, boxW, boxH, 6, 6);
+        g2.setColor(new Color(196, 52, 46, 220));
+        g2.drawRoundRect(boxX, boxY, boxW, boxH, 6, 6);
+        g2.setColor(new Color(255, 228, 170));
+        g2.drawString(text, boxX + padX, boxY + (boxH - fm.getHeight()) / 2 + fm.getAscent());
     }
 }

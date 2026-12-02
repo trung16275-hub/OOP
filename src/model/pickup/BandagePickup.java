@@ -1,5 +1,7 @@
 package model.pickup;
 
+import audio.SoundId;
+import audio.SoundService;
 import model.prop.RoomProp;
 
 import java.util.List;
@@ -32,6 +34,7 @@ public record BandagePickup(RoomProp prop, int amount) implements Pickup {
             return this;
         }
         player.heal(amount);
+        SoundService.play(SoundId.INTERACT_BANDAGE_HEAL);
         return null;
     }
 }

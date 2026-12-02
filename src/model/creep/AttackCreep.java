@@ -1,6 +1,8 @@
 
 package model.creep;
 
+import audio.SoundId;
+import audio.SoundService;
 import map.Room;
 import model.player.Player;
 
@@ -84,6 +86,7 @@ public class AttackCreep extends Creep {
         }
 
         attack(player);
+        SoundService.play(SoundId.ENEMY_CREEP_AGGRO);
 
         nextAttackTime = now + ATTACK_COOLDOWN_NANOS;
         attackAnimationEndTime = now + ATTACK_ANIMATION_NANOS;
@@ -102,6 +105,7 @@ public void takeDamage(int damage) {
 
         moving = false;
         attackAnimationEndTime = 0L;
+        SoundService.play(SoundId.ENEMY_DEATH);
     }
 }
 

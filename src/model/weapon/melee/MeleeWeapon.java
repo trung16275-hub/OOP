@@ -1,5 +1,7 @@
 package model.weapon.melee;
 
+import audio.SoundId;
+import audio.SoundService;
 import map.Room;
 import model.Enemy;
 import model.Projectile;
@@ -29,10 +31,16 @@ public abstract class MeleeWeapon extends Weapon {
             return false;
         }
         Rectangle hitbox = getHitbox(attacker);
+        SoundService.play(SoundId.WEAPON_BAT_SWING);
+        boolean hitAny = false;
         for (Enemy enemy : room.getEnemies()) {
             if (enemy != null && !enemy.isDead() && intersectsEnemy(hitbox, enemy)) {
                 enemy.takeDamage(getDamage(), attacker);
+                hitAny = true;
             }
+        }
+        if (hitAny) {
+            SoundService.play(SoundId.WEAPON_BAT_HIT);
         }
         return true;
     }

@@ -1,5 +1,7 @@
 package model.boss;
 
+import audio.SoundId;
+import audio.SoundService;
 import map.Room;
 import model.player.Player;
 
@@ -77,11 +79,19 @@ public class Boss1 extends Boss {
 
 
     @Override
+    public void onRoomEntered() {
+        if (!isDead()) {
+            SoundService.play(SoundId.BOSS1_ROAR);
+        }
+    }
+
+    @Override
     protected void onDamaged() {
         super.onDamaged();
         if (isDead()) {
             state = BossState.DEATH;
             stateStartTime = System.nanoTime();
+            SoundService.play(SoundId.BOSS_DEATH_ROAR);
         }
     }
 
@@ -176,6 +186,7 @@ public class Boss1 extends Boss {
         hasUsedDash = true;
 
         dashHit = false;
+        SoundService.play(SoundId.BOSS_SWISH);
     }
 
     private void updateDash(Player player, Room room, long now) {
@@ -221,6 +232,8 @@ public class Boss1 extends Boss {
         hasUsedLunge = true;
 
         lungeHit = false;
+        SoundService.play(SoundId.BOSS1_ROAR);
+        SoundService.play(SoundId.BOSS_SWISH);
     }
 
     private void updateLunge(Player player, Room room, long now) {

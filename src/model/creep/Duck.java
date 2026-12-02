@@ -1,5 +1,7 @@
 package model.creep;
 
+import audio.SoundId;
+import audio.SoundService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +64,7 @@ public class Duck extends Creep {
         if (state == State.DEATH) return;
         state = State.DEATH;
         deathStartTime = System.nanoTime();
+        SoundService.play(SoundId.ENEMY_DUCK_QUACK);
     }
 
     @Override
@@ -131,6 +134,7 @@ public class Duck extends Creep {
                 state = State.ATTACK;
                 attackStartTime = now;
                 hasDealtAttackDamage = false;
+                SoundService.play(SoundId.ENEMY_DUCK_QUACK);
             } else {
                 state = State.IDLE;
             }
@@ -184,6 +188,9 @@ public class Duck extends Creep {
             clones.add(clone);
         }
         ROOM_SPAWN_COUNTS.put(room, currentTotal + clones.size());
+        if (!clones.isEmpty()) {
+            SoundService.play(SoundId.ENEMY_SPLIT);
+        }
         return clones;
     }
 

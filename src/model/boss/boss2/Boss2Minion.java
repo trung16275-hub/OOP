@@ -1,6 +1,8 @@
 
 package model.boss.boss2;
 
+import audio.SoundId;
+import audio.SoundService;
 import model.creep.Creep;
 import model.RoomEffect;
 import model.player.Player;
@@ -82,6 +84,17 @@ public class Boss2Minion extends Creep {
 
         // Tấn công khi tiếp xúc Player
         tryContactAttack(player);
+    }
+
+    @Override
+    public void takeDamage(int damage) {
+        if (damage <= 0 || isDead()) {
+            return;
+        }
+        super.takeDamage(damage);
+        if (isDead()) {
+            SoundService.play(SoundId.ENEMY_DEATH);
+        }
     }
 
     @Override

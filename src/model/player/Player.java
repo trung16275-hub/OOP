@@ -1,5 +1,7 @@
 package model.player;
 
+import audio.SoundId;
+import audio.SoundService;
 import map.Room;
 
 import model.Combatant;
@@ -178,6 +180,7 @@ public class Player extends Combatant {
         if (dashDirectionX != 0) {
             facingLeft = dashDirectionX < 0;
         }
+        SoundService.play(SoundId.PLAYER_DASH);
         return true;
     }
 
@@ -229,6 +232,7 @@ public class Player extends Combatant {
             stunEndTimeNanos = Math.max(stunEndTimeNanos, System.nanoTime() + durationMs * 1_000_000L);
             dashEndTime = 0;
             stopAttackAnimation();
+            SoundService.play(SoundId.PLAYER_STUN);
         }
     }
 
@@ -294,6 +298,7 @@ public class Player extends Combatant {
         if (damage > 0 && !isDead()) {
             hurtAnimationStartTime = System.currentTimeMillis();
             super.takeDamage(damage);
+            SoundService.play(isDead() ? SoundId.PLAYER_DEATH : SoundId.PLAYER_HURT);
         }
     }
 
@@ -336,6 +341,17 @@ public class Player extends Combatant {
         hurtAnimationStartTime = System.currentTimeMillis();
         int absorbed = Math.min(armor, damage);
         armor -= absorbed;
-        super.takeDamage(damage - absorbed);
+        int hpDamage = damage - absorbed;
+        super.takeDamage(hpDamage);
+        if (isDead()) {
+            SoundService.play(SoundId.PLAYER_DEATH);
+        } else if (absorbed > 0 && hpDamage == 0) {
+            SoundService.play(SoundId.PLAYER_ARMOR_HIT);
+        } else {
+            if (absorbed > 0) {
+                SoundService.play(SoundId.PLAYER_ARMOR_HIT, 0.7f);
+            }
+            SoundService.play(SoundId.PLAYER_HURT);
+        }
     }
 }

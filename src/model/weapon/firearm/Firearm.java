@@ -1,5 +1,7 @@
 package model.weapon.firearm;
 
+import audio.SoundId;
+import audio.SoundService;
 import java.util.function.Consumer;
 import java.util.concurrent.TimeUnit;
 import map.Room;
@@ -67,8 +69,12 @@ public abstract class Firearm extends Weapon {
     @Override
     public boolean tryAttack(Player attacker, Room room, Consumer<Projectile> spawnProjectile) {
         if (!consumeAmmo()) {
+            SoundService.play(SoundId.WEAPON_DRY_FIRE);
             return false;
         }
+        SoundService.play(ammoKind == AmmoPickup.Kind.AK47
+                ? SoundId.WEAPON_AK47_SHOT
+                : SoundId.WEAPON_PISTOL_SHOT);
         spawnProjectile.accept(new Projectile(attacker.getCenterX(), attacker.getCenterY(),
                 attacker.getAimX(), attacker.getAimY(), bulletSpeed, getDamage()));
         return true;

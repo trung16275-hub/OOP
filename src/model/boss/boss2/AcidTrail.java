@@ -1,6 +1,8 @@
 
 package model.boss.boss2;
 
+import audio.SoundId;
+import audio.SoundService;
 import model.player.Player;
 import model.RoomEffect;
 
@@ -45,6 +47,7 @@ public class AcidTrail implements RoomEffect {
         if (lastDamageTime == 0L ||
                 now - lastDamageTime >= DAMAGE_INTERVAL_NANOS) {
 
+        SoundService.play(SoundId.ENEMY_ACID_SIZZLE);
         player.takeDamage(DAMAGE_PER_TICK, player.getCenterX() - x, player.getCenterY() - y);
             lastDamageTime = now;
         }

@@ -1,5 +1,7 @@
 package model;
 
+import audio.SoundId;
+import audio.SoundService;
 import map.Room;
 import model.player.Player;
 
@@ -92,6 +94,9 @@ public enum Kind {
             if (x < 0 || y < 0 || x >= room.getWidth() * Room.TILE_SIZE
                     || y >= room.getHeight() * Room.TILE_SIZE
                     || room.checkCollision(getBounds())) {
+                if (kind == Kind.BULLET) {
+                    SoundService.play(SoundId.COMBAT_BULLET_WALL);
+                }
                 active = false;
                 return;
             }
@@ -110,6 +115,9 @@ public enum Kind {
     }
 
     public void hitCombatant(Combatant target) {
+        if (target instanceof Enemy) {
+            SoundService.play(SoundId.COMBAT_FLESH_HIT);
+        }
         target.takeDamage(damage, directionX, directionY);
         deactivate();
     }

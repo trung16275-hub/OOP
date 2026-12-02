@@ -1,5 +1,7 @@
 package model.boss;
 
+import audio.SoundId;
+import audio.SoundService;
 import model.player.Player;
 import map.Room;
 import java.awt.Rectangle;
@@ -155,6 +157,7 @@ private double wallPerimeterPos = 0.0;
                     struggleProgress = 0;
                     player.setGrabbed(true); // Khóa di chuyển của Player
                     snatchPhase = SnatchPhase.GRABBED;
+                    SoundService.play(SoundId.BOSS4_GRAB);
                 } else if (armProgress >= 1.0) {
                     // Chộp hụt -> thu tay về
                     snatchPhase = SnatchPhase.RETRACTING;
@@ -253,6 +256,7 @@ private void enterWall(Room room, long now) {
     state = State.IN_WALL;
     wallEnterTime = now;
     wallHideEndTime = now + WALL_HIDE_DURATION_NANOS;
+    SoundService.play(SoundId.BOSS4_WALL_DIVE);
 
     double[] bounds = getWalkableBounds(room);
     wallPerimeterPos = posToPerimeter(getX(), getY(), bounds);
@@ -423,6 +427,7 @@ private void enterDeathState() {
     submergedInWall = false;
     isArmActive = false;
     isGrabbingPlayer = false;
+    SoundService.play(SoundId.BOSS_DEATH_ROAR);
 }
 
 public boolean isDying() {
@@ -470,6 +475,7 @@ public boolean isRemovable() {
         if (struggleProgress >= STRUGGLE_TO_ESCAPE) {
             releasePlayer(player);
             snatchPhase = SnatchPhase.RETRACTING;
+            SoundService.play(SoundId.PLAYER_DASH);
         }
     }
 
@@ -480,6 +486,7 @@ public boolean isRemovable() {
     state = State.PANIC_SPRINT;
     sprintStartTime = now;
     sprintEndTime = now + SPRINT_DURATION_NANOS;
+    SoundService.play(SoundId.BOSS4_ROAR);
 }
 
     private void releasePlayer(Player player) {
@@ -550,6 +557,7 @@ private void moveTowardNearestWall(Room room) {
     snatchPhase = SnatchPhase.EXTENDING;
     isArmActive = true;
     armProgress = 0.0;
+    SoundService.play(SoundId.BOSS_SWISH);
 
     double startX = getCenterX();
     double startY = getCenterY();
@@ -602,6 +610,13 @@ private boolean hasWallBetween(double x1, double y1, double x2, double y2, Room 
     return false;
 }
     
+@Override
+public void onRoomEntered() {
+    if (!isDead()) {
+        SoundService.play(SoundId.BOSS4_ROAR);
+    }
+}
+
 @Override
 public String getSpriteKey() {
     return "boss4";

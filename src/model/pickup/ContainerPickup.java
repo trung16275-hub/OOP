@@ -1,5 +1,7 @@
 package model.pickup;
 
+import audio.SoundId;
+import audio.SoundService;
 import java.util.List;
 import model.player.Player;
 import model.prop.RoomProp;
@@ -18,6 +20,7 @@ public record ContainerPickup(RoomProp prop, String openSpritePath, Pickup conte
         if (remaining == contents) {
             return this;
         }
+        SoundService.play(SoundId.INTERACT_CONTAINER_OPEN);
         return remaining == null ? null : new ContainerPickup(prop, openSpritePath, remaining);
     }
 
