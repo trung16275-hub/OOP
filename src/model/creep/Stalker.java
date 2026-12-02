@@ -1,6 +1,8 @@
 
 package model.creep;
 
+import audio.SoundId;
+import audio.SoundService;
 import map.Room;
 import model.Combatant;
 import model.player.Player;
@@ -49,8 +51,11 @@ public class Stalker extends Creep {
 
         super.takeDamage(damage);
 
-        if (!isDead()) {
+        if (!isDead() && !aggressive) {
             aggressive = true;
+            SoundService.play(SoundId.ENEMY_CREEP_AGGRO);
+        } else if (isDead()) {
+            SoundService.play(SoundId.ENEMY_DEATH);
         }
     }
 

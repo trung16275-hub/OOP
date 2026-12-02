@@ -1,6 +1,8 @@
 
 package model.boss.boss2;
 
+import audio.SoundId;
+import audio.SoundService;
 import model.boss.Boss;
 import model.Projectile;
 import model.player.Player;
@@ -137,6 +139,7 @@ public class Boss2 extends Boss {
             lastExplosion = now;
 
             moving = false;
+            SoundService.play(SoundId.BOSS2_ACID_EXPLOSION);
 
             if (distance <= EXPLOSION_RADIUS) {
         player.takeDamage(EXPLOSION_DAMAGE, this);
@@ -168,6 +171,7 @@ public class Boss2 extends Boss {
                 double dx = player.getCenterX() - getCenterX();
                 double dy = player.getCenterY() - getCenterY();
                 if (dx != 0 || dy != 0) {
+                    SoundService.play(SoundId.ENEMY_ACID_SPIT);
                     spawnProjectile.accept(new Projectile(getCenterX(), getCenterY(), dx, dy,
                             ACID_PROJECTILE_SPEED, getAcidDamage(), ACID_PROJECTILE_SIZE, Projectile.Kind.ACID));
                 }
@@ -196,6 +200,7 @@ public class Boss2 extends Boss {
 
         if (isDead()) {
             moving = false;
+            SoundService.play(SoundId.BOSS_DEATH_ROAR);
             return;
         }
 
@@ -206,6 +211,8 @@ public class Boss2 extends Boss {
             splitRequested = true;
 
             moving = false;
+            SoundService.play(SoundId.ENEMY_SPLIT);
+            SoundService.play(SoundId.BOSS2_ROAR);
 
             splitAnimationEnd =
                     System.nanoTime() + SPLIT_ANIMATION_DURATION;
@@ -279,6 +286,13 @@ public class Boss2 extends Boss {
 
     public static final double ACID_PROJECTILE_SPEED = 5.5;
     public static final int ACID_PROJECTILE_SIZE = 12;
+
+    @Override
+    public void onRoomEntered() {
+        if (!isDead()) {
+            SoundService.play(SoundId.BOSS2_ROAR);
+        }
+    }
 
     @Override
     public String getSpriteKey() {

@@ -1,5 +1,7 @@
 package model.weapon; // Đổi lại theo đúng package chứa Weapon của bạn
 
+import audio.SoundId;
+import audio.SoundService;
 import java.util.List;
 
 import model.Enemy;
@@ -24,6 +26,7 @@ public class AlmondWater extends Weapon {
         }
 
         usesLeft--;
+        SoundService.play(SoundId.WEAPON_ALMOND_WATER);
 
         double centerX = player.getX() + player.getWidth() / 2.0;
         double centerY = player.getY() + player.getHeight() / 2.0;

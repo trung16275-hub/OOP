@@ -1,5 +1,8 @@
 package screens.panels;
 
+import audio.SoundEngine;
+import audio.SoundId;
+import audio.SoundService;
 import game.MainGame;
 import screens.AssetLoader;
 
@@ -46,8 +49,18 @@ public class IntroPanel extends JPanel {
             {"Q", "Dash"},
             {"T", "Switch Weapon"},
             {"F", "Pick Up / Interact"},
+            {"M", "Mute / Unmute Audio"},
             {"F11 / ALT+ENTER", "Toggle Fullscreen"}
     };
+
+    private static final int OPT_FULLSCREEN = 0;
+    private static final int OPT_MASTER_VOL = 1;
+    private static final int OPT_AMBIENT_VOL = 2;
+    private static final int OPT_SFX_VOL = 3;
+    private static final int OPT_MUTE = 4;
+    private static final int OPT_BACK = 5;
+    private static final int OPT_COUNT = 6;
+    private static final float VOLUME_STEP = 0.05f;
 
     private static BufferedImage cachedBackgroundImage;
     private static boolean backgroundLoadAttempted;
@@ -63,13 +76,17 @@ public class IntroPanel extends JPanel {
     private int selectedMenuIndex = -1;
 
     private boolean optionsOpen;
-    private int hoveredOptionIndex = -1;   // 0 = fullscreen toggle, 1 = back
+    private int hoveredOptionIndex = -1;   // 0=fullscreen, 1=master, 2=ambient, 3=sfx, 4=mute, 5=back
     private int pressedOptionIndex = -1;
+    private int draggingSliderIndex = -1;
 
     private Rectangle imageBounds = new Rectangle();
     private final Rectangle[] menuButtonBounds = {new Rectangle(), new Rectangle(), new Rectangle()};
     private Rectangle optionsModalBounds = new Rectangle();
     private Rectangle fullscreenButtonBounds = new Rectangle();
+    private final Rectangle[] sliderRowBounds = {new Rectangle(), new Rectangle(), new Rectangle()};
+    private final Rectangle[] sliderTrackBounds = {new Rectangle(), new Rectangle(), new Rectangle()};
+    private Rectangle muteButtonBounds = new Rectangle();
     private Rectangle backButtonBounds = new Rectangle();
 
     public IntroPanel(MainGame mainFrame) {
@@ -123,6 +140,14 @@ public class IntroPanel extends JPanel {
                 Point p = e.getPoint();
 
                 if (optionsOpen) {
+                    int sliderIdx = findSliderAt(p);
+                    if (sliderIdx != -1) {
+                        draggingSliderIndex = sliderIdx;
+                        hoveredOptionIndex = OPT_MASTER_VOL + sliderIdx;
+                        applySliderFromMouse(sliderIdx, p.x);
+                        repaint();
+                        return;
+                    }
                     pressedOptionIndex = findOptionButtonAt(p);
                     if (pressedOptionIndex == -1 && !optionsModalBounds.contains(p)) {
                         closeOptions();
@@ -147,6 +172,16 @@ public class IntroPanel extends JPanel {
                 Point p = e.getPoint();
 
                 if (optionsOpen) {
+                    if (draggingSliderIndex != -1) {
+                        int releasedSlider = draggingSliderIndex;
+                        draggingSliderIndex = -1;
+                        if (releasedSlider != 1) {
+                            SoundService.play(SoundId.UI_CLICK);
+                        }
+                        updateHoverState(p);
+                        repaint();
+                        return;
+                    }
                     int released = findOptionButtonAt(p);
                     int pressed = pressedOptionIndex;
                     pressedOptionIndex = -1;
@@ -169,6 +204,12 @@ public class IntroPanel extends JPanel {
 
             @Override
             public void mouseDragged(MouseEvent e) {
+                if (optionsOpen && draggingSliderIndex != -1) {
+                    updateLayoutBounds(getWidth(), getHeight());
+                    applySliderFromMouse(draggingSliderIndex, e.getX());
+                    repaint();
+                    return;
+                }
                 updateHoverState(e.getPoint());
             }
         };
@@ -185,6 +226,11 @@ public class IntroPanel extends JPanel {
         bindKey(inputMap, actionMap, KeyEvent.VK_W, "menuUpW", () -> moveSelection(-1));
         bindKey(inputMap, actionMap, KeyEvent.VK_DOWN, "menuDown", () -> moveSelection(1));
         bindKey(inputMap, actionMap, KeyEvent.VK_S, "menuDownS", () -> moveSelection(1));
+        bindKey(inputMap, actionMap, KeyEvent.VK_LEFT, "optionLeft", () -> adjustFocusedVolume(-VOLUME_STEP));
+        bindKey(inputMap, actionMap, KeyEvent.VK_A, "optionLeftA", () -> adjustFocusedVolume(-VOLUME_STEP));
+        bindKey(inputMap, actionMap, KeyEvent.VK_RIGHT, "optionRight", () -> adjustFocusedVolume(VOLUME_STEP));
+        bindKey(inputMap, actionMap, KeyEvent.VK_D, "optionRightD", () -> adjustFocusedVolume(VOLUME_STEP));
+        bindKey(inputMap, actionMap, KeyEvent.VK_M, "toggleMute", this::toggleAudioMute);
         bindKey(inputMap, actionMap, KeyEvent.VK_ENTER, "menuConfirm", this::confirmSelection);
         bindKey(inputMap, actionMap, KeyEvent.VK_SPACE, "menuConfirmSpace", this::confirmSelection);
         bindKey(inputMap, actionMap, KeyEvent.VK_ESCAPE, "menuEscape", () -> {
@@ -206,7 +252,12 @@ public class IntroPanel extends JPanel {
 
     private void moveSelection(int delta) {
         if (optionsOpen) {
-            hoveredOptionIndex = hoveredOptionIndex == 0 ? 1 : 0;
+            if (hoveredOptionIndex < 0) {
+                hoveredOptionIndex = delta > 0 ? OPT_FULLSCREEN : OPT_BACK;
+            } else {
+                hoveredOptionIndex = (hoveredOptionIndex + delta + OPT_COUNT) % OPT_COUNT;
+            }
+            SoundService.play(SoundId.UI_HOVER);
             repaint();
             return;
         }
@@ -216,12 +267,60 @@ public class IntroPanel extends JPanel {
             selectedMenuIndex = (selectedMenuIndex + delta + MENU_BUTTON_LABELS.length) % MENU_BUTTON_LABELS.length;
         }
         hoveredMenuIndex = selectedMenuIndex;
+        SoundService.play(SoundId.UI_HOVER);
         repaint();
+    }
+
+    private void adjustFocusedVolume(float delta) {
+        if (!optionsOpen) {
+            return;
+        }
+        int sliderIdx = hoveredOptionIndex - OPT_MASTER_VOL;
+        if (sliderIdx < 0 || sliderIdx > 2) {
+            return;
+        }
+        SoundEngine audio = SoundService.get();
+        switch (sliderIdx) {
+            case 0 -> audio.setMasterVolume(audio.getMasterVolume() + delta);
+            case 1 -> audio.setAmbientVolume(audio.getAmbientVolume() + delta);
+            case 2 -> audio.setSfxVolume(audio.getSfxVolume() + delta);
+            default -> {
+            }
+        }
+        if (sliderIdx != 1) {
+            SoundService.play(SoundId.UI_CLICK);
+        }
+        repaint();
+    }
+
+    private void toggleAudioMute() {
+        boolean nowMuted = SoundService.get().toggleMute();
+        if (!nowMuted) {
+            SoundService.play(SoundId.UI_CLICK);
+        }
+        repaint();
+    }
+
+    private void applySliderFromMouse(int sliderIdx, int mouseX) {
+        Rectangle track = sliderTrackBounds[sliderIdx];
+        if (track.width <= 0) {
+            return;
+        }
+        float ratio = (float) (mouseX - track.x) / track.width;
+        float clamped = Math.max(0f, Math.min(1f, ratio));
+        SoundEngine audio = SoundService.get();
+        switch (sliderIdx) {
+            case 0 -> audio.setMasterVolume(clamped);
+            case 1 -> audio.setAmbientVolume(clamped);
+            case 2 -> audio.setSfxVolume(clamped);
+            default -> {
+            }
+        }
     }
 
     private void confirmSelection() {
         if (optionsOpen) {
-            int target = hoveredOptionIndex >= 0 ? hoveredOptionIndex : 1;
+            int target = hoveredOptionIndex >= 0 ? hoveredOptionIndex : OPT_BACK;
             activateOptionButton(target);
             return;
         }
@@ -230,30 +329,40 @@ public class IntroPanel extends JPanel {
     }
 
     private void activateMenuButton(int index) {
+        SoundService.play(SoundId.UI_CLICK);
         switch (index) {
             case BTN_PLAY -> mainFrame.startGame();
             case BTN_OPTIONS -> openOptions();
-            case BTN_QUIT -> System.exit(0);
+            case BTN_QUIT -> {
+                SoundService.get().close();
+                System.exit(0);
+            }
             default -> {
             }
         }
     }
 
     private void activateOptionButton(int index) {
-        if (index == 0) {
+        if (index == OPT_FULLSCREEN) {
+            SoundService.play(SoundId.UI_CLICK);
             mainFrame.toggleFullscreen();
             updateFullscreenButtonText();
-        } else if (index == 1) {
+        } else if (index == OPT_MUTE) {
+            toggleAudioMute();
+        } else if (index == OPT_BACK) {
+            SoundService.play(SoundId.UI_CLICK);
             closeOptions();
         }
     }
 
-    private void openOptions() {
+    /** Opens the Options modal overlay (also exposed for UI verification). */
+    public void openOptions() {
         optionsOpen = true;
         hoveredMenuIndex = -1;
         pressedMenuIndex = -1;
         hoveredOptionIndex = -1;
         pressedOptionIndex = -1;
+        draggingSliderIndex = -1;
         setCursor(Cursor.getDefaultCursor());
         repaint();
     }
@@ -262,6 +371,7 @@ public class IntroPanel extends JPanel {
         optionsOpen = false;
         hoveredOptionIndex = -1;
         pressedOptionIndex = -1;
+        draggingSliderIndex = -1;
         setCursor(Cursor.getDefaultCursor());
         repaint();
     }
@@ -270,8 +380,17 @@ public class IntroPanel extends JPanel {
         updateLayoutBounds(getWidth(), getHeight());
         if (optionsOpen) {
             int nextHover = findOptionButtonAt(p);
+            if (nextHover == -1) {
+                int sliderIdx = findSliderAt(p);
+                if (sliderIdx != -1) {
+                    nextHover = OPT_MASTER_VOL + sliderIdx;
+                }
+            }
             if (nextHover != hoveredOptionIndex) {
                 hoveredOptionIndex = nextHover;
+                if (nextHover != -1) {
+                    SoundService.play(SoundId.UI_HOVER);
+                }
                 setCursor(nextHover != -1 ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
                 repaint();
             }
@@ -281,6 +400,7 @@ public class IntroPanel extends JPanel {
                 hoveredMenuIndex = nextHover;
                 if (nextHover != -1) {
                     selectedMenuIndex = nextHover;
+                    SoundService.play(SoundId.UI_HOVER);
                 }
                 setCursor(nextHover != -1 ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
                 repaint();
@@ -299,10 +419,22 @@ public class IntroPanel extends JPanel {
 
     private int findOptionButtonAt(Point p) {
         if (fullscreenButtonBounds.contains(p)) {
-            return 0;
+            return OPT_FULLSCREEN;
+        }
+        if (muteButtonBounds.contains(p)) {
+            return OPT_MUTE;
         }
         if (backButtonBounds.contains(p)) {
-            return 1;
+            return OPT_BACK;
+        }
+        return -1;
+    }
+
+    private int findSliderAt(Point p) {
+        for (int i = 0; i < sliderRowBounds.length; i++) {
+            if (sliderTrackBounds[i].contains(p) || sliderRowBounds[i].contains(p)) {
+                return i;
+            }
         }
         return -1;
     }
@@ -336,22 +468,45 @@ public class IntroPanel extends JPanel {
         }
 
         double uiScale = Math.min(panelW / (double) MainGame.WINDOW_WIDTH, panelH / (double) MainGame.WINDOW_HEIGHT);
-        int modalW = (int) Math.round(520 * uiScale);
-        int modalH = (int) Math.round(410 * uiScale);
+        int modalW = (int) Math.round(560 * uiScale);
+        int modalH = (int) Math.round(524 * uiScale);
         int modalX = (panelW - modalW) / 2;
         int modalY = (panelH - modalH) / 2;
         optionsModalBounds.setBounds(modalX, modalY, modalW, modalH);
 
-        int btnW = (int) Math.round(360 * uiScale);
-        int btnH = (int) Math.round(46 * uiScale);
+        int btnW = (int) Math.round(420 * uiScale);
+        int btnH = (int) Math.round(38 * uiScale);
         int btnX = modalX + (modalW - btnW) / 2;
-        fullscreenButtonBounds.setBounds(btnX, modalY + (int) Math.round(82 * uiScale), btnW, btnH);
+        fullscreenButtonBounds.setBounds(btnX, modalY + (int) Math.round(60 * uiScale), btnW, btnH);
+
+        int rowX = modalX + (int) Math.round(48 * uiScale);
+        int rowW = modalW - (int) Math.round(96 * uiScale);
+        int rowH = (int) Math.round(24 * uiScale);
+        int trackX = modalX + (int) Math.round(166 * uiScale);
+        int trackW = (int) Math.round(272 * uiScale);
+        int trackH = Math.max(10, (int) Math.round(12 * uiScale));
+        int firstSliderY = modalY + (int) Math.round(142 * uiScale);
+        int sliderStep = (int) Math.round(28 * uiScale);
+        for (int i = 0; i < 3; i++) {
+            int sy = firstSliderY + i * sliderStep;
+            sliderRowBounds[i].setBounds(rowX, sy, rowW, rowH);
+            sliderTrackBounds[i].setBounds(trackX, sy + (rowH - trackH) / 2, trackW, trackH);
+        }
+
+        int muteW = (int) Math.round(260 * uiScale);
+        int muteH = (int) Math.round(34 * uiScale);
+        muteButtonBounds.setBounds(
+                modalX + (modalW - muteW) / 2,
+                firstSliderY + 3 * sliderStep + (int) Math.round(6 * uiScale),
+                muteW,
+                muteH
+        );
 
         int backW = (int) Math.round(180 * uiScale);
-        int backH = (int) Math.round(44 * uiScale);
+        int backH = (int) Math.round(38 * uiScale);
         backButtonBounds.setBounds(
                 modalX + (modalW - backW) / 2,
-                modalY + modalH - backH - (int) Math.round(24 * uiScale),
+                modalY + modalH - backH - (int) Math.round(18 * uiScale),
                 backW,
                 backH
         );
@@ -527,12 +682,12 @@ public class IntroPanel extends JPanel {
         g2.setStroke(new BasicStroke(Math.max(1.5f, (float) (2.0 * uiScale))));
         g2.drawRoundRect(m.x + 4, m.y + 4, m.width - 8, m.height - 8, 9, 9);
 
-        Font titleFont = new Font("Monospaced", Font.BOLD, Math.max(20, (int) Math.round(30 * uiScale)));
+        Font titleFont = new Font("Monospaced", Font.BOLD, Math.max(18, (int) Math.round(26 * uiScale)));
         g2.setFont(titleFont);
         FontMetrics titleFm = g2.getFontMetrics();
         String title = "OPTIONS";
         int titleX = m.x + (m.width - titleFm.stringWidth(title)) / 2;
-        int titleY = m.y + (int) Math.round(52 * uiScale);
+        int titleY = m.y + (int) Math.round(42 * uiScale);
         g2.setColor(Color.BLACK);
         g2.drawString(title, titleX + 2, titleY + 2);
         g2.setColor(TITLE_CRIMSON);
@@ -546,31 +701,63 @@ public class IntroPanel extends JPanel {
                 g2,
                 fullscreenButtonBounds,
                 fsLabel,
-                hoveredOptionIndex == 0,
-                pressedOptionIndex == 0 && hoveredOptionIndex == 0,
+                hoveredOptionIndex == OPT_FULLSCREEN,
+                pressedOptionIndex == OPT_FULLSCREEN && hoveredOptionIndex == OPT_FULLSCREEN,
+                uiScale
+        );
+
+        // Audio section divider + header
+        int audioDividerY = fullscreenButtonBounds.y + fullscreenButtonBounds.height + (int) Math.round(12 * uiScale);
+        g2.setColor(new Color(120, 96, 66, 150));
+        g2.fillRect(m.x + (int) Math.round(36 * uiScale), audioDividerY, m.width - (int) Math.round(72 * uiScale), 1);
+
+        Font sectionFont = new Font("Monospaced", Font.BOLD, Math.max(12, (int) Math.round(14 * uiScale)));
+        g2.setFont(sectionFont);
+        g2.setColor(BUTTON_BORDER_LIGHT);
+        String audioTitle = "AUDIO";
+        int audioTitleX = m.x + (m.width - g2.getFontMetrics().stringWidth(audioTitle)) / 2;
+        int audioTitleY = audioDividerY + (int) Math.round(20 * uiScale);
+        g2.drawString(audioTitle, audioTitleX, audioTitleY);
+
+        SoundEngine audio = SoundService.get();
+        boolean isMuted = audio.isMuted();
+        String[] sliderLabels = {"MASTER", "AMBIENT", "SFX"};
+        float[] sliderValues = {audio.getMasterVolume(), audio.getAmbientVolume(), audio.getSfxVolume()};
+        for (int i = 0; i < 3; i++) {
+            boolean focused = hoveredOptionIndex == (OPT_MASTER_VOL + i) || draggingSliderIndex == i;
+            drawVolumeSlider(g2, sliderRowBounds[i], sliderTrackBounds[i], sliderLabels[i],
+                    sliderValues[i], focused, isMuted, uiScale);
+        }
+
+        String muteLabel = isMuted ? "AUDIO: MUTED (M)" : "AUDIO: ON (M)";
+        drawStyledButton(
+                g2,
+                muteButtonBounds,
+                muteLabel,
+                hoveredOptionIndex == OPT_MUTE,
+                pressedOptionIndex == OPT_MUTE && hoveredOptionIndex == OPT_MUTE,
                 uiScale
         );
 
         // Divider + Controls header
-        int dividerY = fullscreenButtonBounds.y + fullscreenButtonBounds.height + (int) Math.round(22 * uiScale);
+        int dividerY = muteButtonBounds.y + muteButtonBounds.height + (int) Math.round(14 * uiScale);
         g2.setColor(new Color(120, 96, 66, 150));
         g2.fillRect(m.x + (int) Math.round(36 * uiScale), dividerY, m.width - (int) Math.round(72 * uiScale), 1);
 
-        Font sectionFont = new Font("Monospaced", Font.BOLD, Math.max(13, (int) Math.round(16 * uiScale)));
         g2.setFont(sectionFont);
         g2.setColor(BUTTON_BORDER_LIGHT);
         String controlsTitle = "CONTROLS";
         int controlsTitleX = m.x + (m.width - g2.getFontMetrics().stringWidth(controlsTitle)) / 2;
-        int controlsTitleY = dividerY + (int) Math.round(26 * uiScale);
+        int controlsTitleY = dividerY + (int) Math.round(20 * uiScale);
         g2.drawString(controlsTitle, controlsTitleX, controlsTitleY);
 
         // Control rows
-        Font keyFont = new Font("Monospaced", Font.BOLD, Math.max(11, (int) Math.round(14 * uiScale)));
-        Font descFont = new Font("Monospaced", Font.PLAIN, Math.max(11, (int) Math.round(14 * uiScale)));
-        int rowStartY = controlsTitleY + (int) Math.round(24 * uiScale);
-        int rowStep = Math.max(18, (int) Math.round(24 * uiScale));
-        int leftColX = m.x + (int) Math.round(54 * uiScale);
-        int rightColX = m.x + m.width - (int) Math.round(54 * uiScale);
+        Font keyFont = new Font("Monospaced", Font.BOLD, Math.max(11, (int) Math.round(13 * uiScale)));
+        Font descFont = new Font("Monospaced", Font.PLAIN, Math.max(11, (int) Math.round(13 * uiScale)));
+        int rowStartY = controlsTitleY + (int) Math.round(20 * uiScale);
+        int rowStep = Math.max(16, (int) Math.round(20 * uiScale));
+        int leftColX = m.x + (int) Math.round(52 * uiScale);
+        int rightColX = m.x + m.width - (int) Math.round(52 * uiScale);
 
         for (int i = 0; i < CONTROL_ROWS.length; i++) {
             int ry = rowStartY + i * rowStep;
@@ -589,10 +776,55 @@ public class IntroPanel extends JPanel {
                 g2,
                 backButtonBounds,
                 "BACK",
-                hoveredOptionIndex == 1,
-                pressedOptionIndex == 1 && hoveredOptionIndex == 1,
+                hoveredOptionIndex == OPT_BACK,
+                pressedOptionIndex == OPT_BACK && hoveredOptionIndex == OPT_BACK,
                 uiScale
         );
+    }
+
+    private void drawVolumeSlider(Graphics2D g2, Rectangle row, Rectangle track, String label,
+                                  float value, boolean focused, boolean muted, double uiScale) {
+        if (focused) {
+            g2.setColor(new Color(255, 226, 135, 28));
+            g2.fillRoundRect(row.x - 6, row.y, row.width + 12, row.height, 6, 6);
+        }
+
+        Font labelFont = new Font("Monospaced", Font.BOLD, Math.max(11, (int) Math.round(13 * uiScale)));
+        g2.setFont(labelFont);
+        FontMetrics fm = g2.getFontMetrics();
+        int textY = row.y + (row.height - fm.getHeight()) / 2 + fm.getAscent();
+
+        g2.setColor(focused ? HOVER_FRAME : new Color(224, 214, 192));
+        g2.drawString(label, row.x, textY);
+
+        int arc = Math.max(4, (int) Math.round(5 * uiScale));
+        g2.setColor(new Color(16, 13, 9));
+        g2.fillRoundRect(track.x, track.y, track.width, track.height, arc, arc);
+
+        int fillW = Math.round(track.width * Math.max(0f, Math.min(1f, value)));
+        if (fillW > 0) {
+            g2.setColor(muted ? new Color(110, 96, 82) : (focused ? HOVER_FRAME : BUTTON_FILL));
+            g2.fillRoundRect(track.x, track.y, fillW, track.height, arc, arc);
+        }
+
+        g2.setColor(focused ? HOVER_FRAME : BUTTON_BORDER_LIGHT);
+        g2.setStroke(new BasicStroke(Math.max(1.2f, (float) (1.5 * uiScale))));
+        g2.drawRoundRect(track.x, track.y, track.width, track.height, arc, arc);
+
+        // Knob marker
+        int knobW = Math.max(6, (int) Math.round(8 * uiScale));
+        int knobH = track.height + Math.max(4, (int) Math.round(6 * uiScale));
+        int knobX = track.x + fillW - knobW / 2;
+        int knobY = track.y - (knobH - track.height) / 2;
+        g2.setColor(muted ? new Color(145, 130, 112) : HOVER_FRAME);
+        g2.fillRoundRect(knobX, knobY, knobW, knobH, 3, 3);
+        g2.setColor(BUTTON_BORDER_DARK);
+        g2.drawRoundRect(knobX, knobY, knobW, knobH, 3, 3);
+
+        String pct = Math.round(value * 100f) + "%";
+        g2.setColor(muted ? new Color(150, 138, 120) : (focused ? HOVER_FRAME : BUTTON_BORDER_LIGHT));
+        int pctW = fm.stringWidth(pct);
+        g2.drawString(pct, row.x + row.width - pctW, textY);
     }
 
     private void drawStyledButton(Graphics2D g2, Rectangle r, String text,

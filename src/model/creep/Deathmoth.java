@@ -1,5 +1,7 @@
 package model.creep;
 
+import audio.SoundId;
+import audio.SoundService;
 import map.Room;
 import model.Projectile;
 import model.player.Player;
@@ -126,6 +128,7 @@ public class Deathmoth extends Creep {
         );
 
         nextPoisonTime = now + POISON_COOLDOWN;
+        SoundService.play(SoundId.ENEMY_ACID_SPIT);
 
         attackAnimationEndTime =
                 System.currentTimeMillis()
@@ -137,6 +140,17 @@ public class Deathmoth extends Creep {
         Projectile projectile = pendingProjectile;
         pendingProjectile = null;
         return projectile;
+    }
+
+    @Override
+    public void takeDamage(int damage) {
+        if (damage <= 0 || isDead()) {
+            return;
+        }
+        super.takeDamage(damage);
+        if (isDead()) {
+            SoundService.play(SoundId.ENEMY_DEATH);
+        }
     }
 
     @Override

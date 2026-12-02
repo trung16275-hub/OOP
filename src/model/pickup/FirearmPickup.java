@@ -1,5 +1,7 @@
 package model.pickup;
 
+import audio.SoundId;
+import audio.SoundService;
 import java.util.List;
 import model.player.Player;
 import model.prop.RoomProp;
@@ -17,6 +19,7 @@ public record FirearmPickup(RoomProp prop, Firearm firearm) implements Pickup {
         weapons.add(firearm);
         player.equip(firearm);
         player.stopAttackAnimation();
+        SoundService.play(SoundId.WEAPON_SWAP);
         return null;
     }
 }

@@ -1,5 +1,7 @@
 package screens.panels;
 
+import audio.SoundId;
+import audio.SoundService;
 import game.MainGame;
 import screens.AssetLoader;
 
@@ -147,6 +149,7 @@ abstract class EndScreenPanel extends JPanel {
     }
 
     private void returnToMainMenu() {
+        SoundService.play(SoundId.UI_CLICK);
         if (mainFrame != null) {
             mainFrame.showIntro();
         }
@@ -157,6 +160,9 @@ abstract class EndScreenPanel extends JPanel {
         boolean nextHover = mainMenuButtonBounds.contains(p);
         if (nextHover != buttonHovered) {
             buttonHovered = nextHover;
+            if (nextHover) {
+                SoundService.play(SoundId.UI_HOVER);
+            }
             setCursor(nextHover ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
             repaint();
         }

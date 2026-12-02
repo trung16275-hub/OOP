@@ -1,10 +1,14 @@
 package game;
 
+import audio.SoundId;
+import audio.SoundService;
 import java.awt.Container;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import javax.swing.AbstractAction;
 import javax.swing.ActionMap;
 import javax.swing.InputMap;
@@ -32,6 +36,13 @@ public class MainGame extends JFrame {
         setLocationRelativeTo(null); // Căn giữa màn hình
         setResizable(false);
         registerFullscreenShortcuts();
+        SoundService.get().preloadAsync();
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                SoundService.get().close();
+            }
+        });
 
         // Mặc định khi bật game lên sẽ nạp màn hình Intro
         showIntro();
@@ -117,6 +128,9 @@ public class MainGame extends JFrame {
 
     // Hàm gọi màn hình Intro (Thành viên 1 & 2 dùng)
     public void showIntro() {
+        SoundService.stopAllSfxLoops();
+        SoundService.setOverlayAmbient(null);
+        SoundService.setAmbient(SoundId.AMBIENT_MENU);
         setScreen(new IntroPanel(this), false);
     }
 
@@ -130,10 +144,18 @@ public class MainGame extends JFrame {
     }
 
     public void showGameOver() {
+        SoundService.stopAllSfxLoops();
+        SoundService.setOverlayAmbient(null);
+        SoundService.setAmbient(null);
+        SoundService.play(SoundId.STINGER_GAME_OVER);
         setScreen(new GameOverPanel(this), false);
     }
 
     public void showGameWin() {
+        SoundService.stopAllSfxLoops();
+        SoundService.setOverlayAmbient(null);
+        SoundService.setAmbient(null);
+        SoundService.play(SoundId.STINGER_GAME_WIN);
         setScreen(new GameWinPanel(this), false);
     }
 

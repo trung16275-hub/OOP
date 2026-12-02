@@ -1,6 +1,8 @@
 
 package model.creep;
 
+import audio.SoundId;
+import audio.SoundService;
 import map.Room;
 import model.Combatant;
 import model.Enemy;
@@ -43,6 +45,7 @@ public class Wretch extends Enemy {
     private void updateEnrageState() {
         if (!enraged && getHp() <= getMaxHp() / 2) {
             enraged = true;
+            SoundService.play(SoundId.ENEMY_WRETCH_ENRAGE);
         }
     }
 
@@ -81,6 +84,8 @@ public class Wretch extends Enemy {
             hurtAnimationEndTime =
                     System.currentTimeMillis()
                             + HURT_ANIMATION_DURATION;
+        } else {
+            SoundService.play(SoundId.ENEMY_DEATH);
         }
     }
 
@@ -134,6 +139,7 @@ public class Wretch extends Enemy {
         }
 
         attack(player);
+        SoundService.play(SoundId.BOSS_SWISH, 0.8f);
 
         long cooldown = enraged
                 ? ENRAGED_ATTACK_COOLDOWN

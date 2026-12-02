@@ -11,8 +11,14 @@ public class KeyHandler implements KeyListener {
     private boolean weaponSwitchDown;
     private boolean weaponSwitchPressed;
     private boolean pickupDown;
+    private boolean muteDown;
     private final AtomicBoolean pickupPressed = new AtomicBoolean();
     private final AtomicBoolean closeNotePressed = new AtomicBoolean();
+    private final AtomicBoolean mutePressed = new AtomicBoolean();
+
+    public boolean consumeMutePress() {
+        return mutePressed.getAndSet(false);
+    }
 
     public boolean consumeCloseNotePress() {
         return closeNotePressed.getAndSet(false);
@@ -55,6 +61,10 @@ public class KeyHandler implements KeyListener {
             pickupDown = true;
             pickupPressed.set(true);
         }
+        if (code == KeyEvent.VK_M && !muteDown) {
+            muteDown = true;
+            mutePressed.set(true);
+        }
     }
     @Override
     public void keyReleased(KeyEvent e) {
@@ -67,6 +77,7 @@ public class KeyHandler implements KeyListener {
         if (code == KeyEvent.VK_Q) dashDown = false;
         if (code == KeyEvent.VK_T) weaponSwitchDown = false;
         if (code == KeyEvent.VK_F) pickupDown = false;
+        if (code == KeyEvent.VK_M) muteDown = false;
     }
     @Override
     public void keyTyped(KeyEvent e) {} // Not needed

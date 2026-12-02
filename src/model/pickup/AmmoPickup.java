@@ -1,5 +1,7 @@
 package model.pickup;
 
+import audio.SoundId;
+import audio.SoundService;
 import map.FloorTheme;
 import model.prop.RoomProp;
 
@@ -47,6 +49,7 @@ public record AmmoPickup(RoomProp prop, int rounds, Kind kind) implements Pickup
         for (var weapon : weapons) {
             int added = weapon.addAmmo(kind, rounds);
             if (added > 0) {
+                SoundService.play(SoundId.INTERACT_PICKUP);
                 return added == rounds ? null : new AmmoPickup(prop, rounds - added, kind);
             }
         }

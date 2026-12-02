@@ -1,5 +1,7 @@
 package model.pickup;
 
+import audio.SoundId;
+import audio.SoundService;
 import model.prop.RoomProp;
 
 import java.util.List;
@@ -22,6 +24,7 @@ public record LiquidPain(RoomProp prop) implements Pickup {
 
     @Override
     public Pickup collect(Player player, List<Weapon> weapons) {
+        SoundService.play(SoundId.INTERACT_LIQUID_PAIN);
         player.takeDirectDamage(HP_COST);
         return null;
     }
