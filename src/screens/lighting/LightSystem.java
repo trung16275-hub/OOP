@@ -1,6 +1,7 @@
 package screens.lighting;
 
 import game.MainGame;
+import map.FloorTheme;
 import map.Room;
 import model.player.Player;
 import screens.AssetLoader;
@@ -18,13 +19,20 @@ public class LightSystem {
 
     private final BufferedImage lightMap;
     private BufferedImage lampFixtureImage;
-    private final BufferedImage tubeLightMask;
-    private final BufferedImage overheadLightMask;
+    private final BufferedImage bulkheadAmberImage;
+    private final BufferedImage bulkheadRedImage;
+    private final BufferedImage tubeLightMaskWarm;
+    private final BufferedImage tubeLightMaskAmber;
+    private final BufferedImage tubeLightMaskRed;
+    private final BufferedImage tubeLightMaskCool;
+    private final BufferedImage overheadMaskWarm;
+    private final BufferedImage overheadMaskAmber;
+    private final BufferedImage overheadMaskCool;
     private final BufferedImage flashlightMask;
     private final BufferedImage playerHaloMask;
     private final Graphics2D lightG;
 
-
+    private FloorTheme currentTheme = FloorTheme.LEVEL_0_LOBBY;
     private Color ambientDarkness = new Color(5, 5, 10, 190);
     private double elapsedTime = 0;
 
@@ -37,9 +45,16 @@ public class LightSystem {
         this.lightG = lightMap.createGraphics();
         this.lightG.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         this.lightG.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-        lampFixtureImage = AssetLoader.loadImage("/floor1/props/lamp_fixture.png");
-        this.tubeLightMask = createTubeLightMask(440, 120, 36.0, 205.0);
-        this.overheadLightMask = createOverheadLightMask(320, 210);
+        this.lampFixtureImage = AssetLoader.loadImage("/floor3/props/lamp_fixture.png");
+        this.bulkheadAmberImage = AssetLoader.loadImage("/floor2/props/prop_bulkhead_lamp_amber.png");
+        this.bulkheadRedImage = AssetLoader.loadImage("/floor2/props/prop_bulkhead_lamp_red.png");
+        this.tubeLightMaskWarm = createTubeLightMask(440, 120, 36.0, 205.0, 0x00FFF2C8);
+        this.tubeLightMaskAmber = createTubeLightMask(380, 130, 26.0, 175.0, 0x00FFBE74);
+        this.tubeLightMaskRed = createTubeLightMask(380, 130, 26.0, 175.0, 0x00FF5848);
+        this.tubeLightMaskCool = createTubeLightMask(440, 120, 36.0, 205.0, 0x00DCEEFF);
+        this.overheadMaskWarm = createOverheadLightMask(320, 210, 0x00FFF2C8);
+        this.overheadMaskAmber = createOverheadLightMask(320, 210, 0x00FFC27A);
+        this.overheadMaskCool = createOverheadLightMask(320, 210, 0x00DCEEFF);
         this.flashlightMask = createFlashlightMask(FLASHLIGHT_MASK_W, FLASHLIGHT_MASK_H, FLASHLIGHT_ORIGIN_X);
         this.playerHaloMask = createPlayerHaloMask(160);
     }
@@ -127,20 +142,34 @@ public class LightSystem {
             Composite oldComp = lightG.getComposite();
             lightG.setComposite(AlphaComposite.getInstance(AlphaComposite.DST_OUT, intensity));
 
-            int drawX = Math.round(sx - tubeLightMask.getWidth() / 2.0f);
+            BufferedImage mask = getTubeMaskForCurrentTheme();
+            int drawX = Math.round(sx - mask.getWidth() / 2.0f);
             int drawY = Math.round(sy - 10); // Bottom edge of lampFixtureImage (sy - 20 + 12)
-            lightG.drawImage(tubeLightMask, drawX, drawY, null);
+            lightG.drawImage(mask, drawX, drawY, null);
+
+            lightG.setComposite(oldComp);
+        } else if (light.getType() == LightSource.Type.BULKHEAD_AMBER
+                || light.getType() == LightSource.Type.BULKHEAD_RED) {
+            Composite oldComp = lightG.getComposite();
+            lightG.setComposite(AlphaComposite.getInstance(AlphaComposite.DST_OUT, intensity));
+
+            BufferedImage mask = light.getType() == LightSource.Type.BULKHEAD_RED
+                    ? tubeLightMaskRed : tubeLightMaskAmber;
+            int drawX = Math.round(sx - mask.getWidth() / 2.0f);
+            int drawY = Math.round(sy - 6);
+            lightG.drawImage(mask, drawX, drawY, null);
 
             lightG.setComposite(oldComp);
         } else if (light.getType() == LightSource.Type.OVERHEAD_PANEL) {
             Composite oldComp = lightG.getComposite();
             lightG.setComposite(AlphaComposite.getInstance(AlphaComposite.DST_OUT, intensity));
 
+            BufferedImage overheadMask = getOverheadMaskForCurrentTheme();
             int drawW = Math.round(light.getRadius() * 2.0f);
             int drawH = Math.round(light.getRadius() * 1.32f); // Oblique foreshortening on floor
             int drawX = Math.round(sx - drawW / 2.0f);
             int drawY = Math.round(sy - drawH / 2.0f);
-            lightG.drawImage(overheadLightMask, drawX, drawY, drawW, drawH, null);
+            lightG.drawImage(overheadMask, drawX, drawY, drawW, drawH, null);
 
             lightG.setComposite(oldComp);
         } else if (light.getType() == LightSource.Type.FLASHLIGHT) {
@@ -224,12 +253,13 @@ public class LightSystem {
                     int sx = (int) (light.getWorldX() - camX);
                     int sy = (int) (light.getWorldY() - camY);
                     float intensity = light.getCurrentIntensity();
+                    BufferedImage tubeMask = getTubeMaskForCurrentTheme();
 
-                    // 1. Subtle warm tint across the flared cone
-                    int maskX = Math.round(sx - tubeLightMask.getWidth() / 2.0f);
+                    // 1. Subtle floor-themed tint across the flared cone
+                    int maskX = Math.round(sx - tubeMask.getWidth() / 2.0f);
                     int maskY = Math.round(sy - 10);
                     screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.14f * intensity));
-                    screenG2.drawImage(tubeLightMask, maskX, maskY, null);
+                    screenG2.drawImage(tubeMask, maskX, maskY, null);
 
                     // 2. Draw the fixture sprite at full opacity, then dim it if flickering
                     screenG2.setComposite(oldComp);
@@ -244,25 +274,68 @@ public class LightSystem {
                             screenG2.fillRect(fx, fy, 72, 12);
                         }
                     }
+                } else if (light.getType() == LightSource.Type.BULKHEAD_AMBER
+                        || light.getType() == LightSource.Type.BULKHEAD_RED) {
+                    int sx = (int) (light.getWorldX() - camX);
+                    int sy = (int) (light.getWorldY() - camY);
+                    float intensity = light.getCurrentIntensity();
+                    boolean red = light.getType() == LightSource.Type.BULKHEAD_RED;
+                    BufferedImage mask = red ? tubeLightMaskRed : tubeLightMaskAmber;
+                    BufferedImage fixture = red ? bulkheadRedImage : bulkheadAmberImage;
+
+                    int maskX = Math.round(sx - mask.getWidth() / 2.0f);
+                    int maskY = Math.round(sy - 6);
+                    float tintAlpha = (red ? 0.24f : 0.18f) * intensity;
+                    screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,
+                            Math.min(1f, tintAlpha)));
+                    screenG2.drawImage(mask, maskX, maskY, null);
+
+                    screenG2.setComposite(oldComp);
+                    if (fixture != null) {
+                        screenG2.drawImage(fixture, sx - 10, sy - 22, 20, 32, null);
+                    }
                 } else if (light.getType() == LightSource.Type.OVERHEAD_PANEL) {
                     int sx = (int) (light.getWorldX() - camX);
                     int sy = (int) (light.getWorldY() - camY);
                     float intensity = light.getCurrentIntensity();
+                    BufferedImage overheadMask = getOverheadMaskForCurrentTheme();
 
                     int drawW = Math.round(light.getRadius() * 2.0f);
                     int drawH = Math.round(light.getRadius() * 1.32f);
                     int drawX = Math.round(sx - drawW / 2.0f);
                     int drawY = Math.round(sy - drawH / 2.0f);
 
-                    // Warm fluorescent cast on the floor below an unseen ceiling troffer
+                    // Floor-themed fluorescent/industrial cast on the floor below ceiling lights
                     screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.12f * intensity));
-                    screenG2.drawImage(overheadLightMask, drawX, drawY, drawW, drawH, null);
+                    screenG2.drawImage(overheadMask, drawX, drawY, drawW, drawH, null);
 
                     // Subtle brighter hotspot at the center of the light pool
                     int coreW = Math.round(drawW * 0.55f);
                     int coreH = Math.round(drawH * 0.55f);
                     screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.06f * intensity));
-                    screenG2.drawImage(overheadLightMask, sx - coreW / 2, sy - coreH / 2, coreW, coreH, null);
+                    screenG2.drawImage(overheadMask, sx - coreW / 2, sy - coreH / 2, coreW, coreH, null);
+                } else if (light.getType() == LightSource.Type.POINT) {
+                    float sx = (float) (light.getWorldX() - camX);
+                    float sy = (float) (light.getWorldY() - camY);
+                    float radius = light.getRadius();
+                    float intensity = light.getCurrentIntensity();
+                    Color c = light.getTint() != null ? light.getTint() : new Color(255, 235, 190);
+                    if (radius > 0 && intensity > 0) {
+                        int alpha = Math.min(85, Math.round(62 * intensity));
+                        RadialGradientPaint paint = new RadialGradientPaint(
+                                sx, sy, radius,
+                                new float[]{0f, 0.5f, 1f},
+                                new Color[]{
+                                        new Color(c.getRed(), c.getGreen(), c.getBlue(), alpha),
+                                        new Color(c.getRed(), c.getGreen(), c.getBlue(), alpha / 3),
+                                        new Color(c.getRed(), c.getGreen(), c.getBlue(), 0)
+                                }
+                        );
+                        screenG2.setComposite(oldComp);
+                        screenG2.setPaint(paint);
+                        screenG2.fillOval(Math.round(sx - radius), Math.round(sy - radius),
+                                Math.round(radius * 2), Math.round(radius * 2));
+                    }
                 } else if (light.getType() == LightSource.Type.FLASHLIGHT) {
                     drawFlashlightTint(screenG2, light, camX, camY);
                 }
@@ -353,8 +426,8 @@ public class LightSystem {
         return mask;
     }
 
-    /** Pre-bakes a soft, oblique elliptical warm light mask for overhead ceiling panels. */
-    private BufferedImage createOverheadLightMask(int w, int h) {
+    /** Pre-bakes a soft, oblique elliptical tinted light mask for overhead ceiling panels. */
+    private BufferedImage createOverheadLightMask(int w, int h, int rgbHex) {
         BufferedImage mask = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         double rx = w / 2.0;
         double ry = h / 2.0;
@@ -370,13 +443,13 @@ public class LightSystem {
                 double t = 1.0 - dist;
                 double falloff = t * t * (3.0 - 2.0 * t); // smoothstep
                 int alpha = (int) Math.round(255.0 * Math.pow(falloff, 1.15));
-                mask.setRGB(x, y, (alpha << 24) | 0x00FFF2C8);
+                mask.setRGB(x, y, (alpha << 24) | rgbHex);
             }
         }
         return mask;
     }
 
-    private BufferedImage createTubeLightMask(int w, int h, double topHalfW, double botHalfW) {
+    private BufferedImage createTubeLightMask(int w, int h, double topHalfW, double botHalfW, int rgbHex) {
         BufferedImage mask = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         double cx = w / 2.0;
 
@@ -393,10 +466,29 @@ public class LightSystem {
                 double hFade = edge * edge * (3.0 - 2.0 * edge);
 
                 int alpha = (int) Math.round(255.0 * vFade * hFade);
-                mask.setRGB(x, y, (alpha << 24) | 0x00FFF2C8);
+                mask.setRGB(x, y, (alpha << 24) | rgbHex);
             }
         }
         return mask;
+    }
+
+    private BufferedImage getTubeMaskForCurrentTheme() {
+        return currentTheme == FloorTheme.LEVEL_3_OFFICE ? tubeLightMaskCool : tubeLightMaskWarm;
+    }
+
+    private BufferedImage getOverheadMaskForCurrentTheme() {
+        return switch (currentTheme) {
+            case LEVEL_2_PIPEDREAM -> overheadMaskAmber;
+            case LEVEL_3_OFFICE -> overheadMaskCool;
+            default -> overheadMaskWarm;
+        };
+    }
+
+    /** Updates the active floor lighting theme. */
+    public void setTheme(FloorTheme theme) {
+        if (theme != null) {
+            this.currentTheme = theme;
+        }
     }
 
     public void setAmbientDarkness(Color color) {

@@ -20,7 +20,7 @@ public record AmmoPickup(RoomProp prop, int rounds, Kind kind) implements Pickup
         }
 
         public static Kind forFloor(int floorLevel) {
-            return floorLevel == FloorTheme.LEVEL_52_SCHOOL.getFloorLevel() ? AK47 : PISTOL;
+            return floorLevel == FloorTheme.LEVEL_3_OFFICE.getFloorLevel() ? AK47 : PISTOL;
         }
     }
 

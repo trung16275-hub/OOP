@@ -22,8 +22,8 @@ public class WorldMap {
     public WorldMap(int floorLevel) {
         switch (floorLevel) {
             case 2 -> theme = FloorTheme.LEVEL_2_PIPEDREAM;
-            case 3 -> theme = FloorTheme.LEVEL_52_SCHOOL;
-            default -> theme = FloorTheme.LEVEL_0_OFFICE;
+            case 3 -> theme = FloorTheme.LEVEL_3_OFFICE;
+            default -> theme = FloorTheme.LEVEL_0_LOBBY;
 
         }
         this.keysCollected = 0;
