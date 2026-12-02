@@ -4,4 +4,4 @@ out/
 *.class
 `n.idea/`n*.iml
 .idea/
-.vscode
+.vscode/
