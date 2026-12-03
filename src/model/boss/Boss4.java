@@ -27,6 +27,7 @@ public class Boss4 extends Boss {
     }
 // Các pha của chiêu 1: Wall Snatch
     private enum SnatchPhase {
+        TELEGRAPH,  // Cảnh báo vết nứt trước khi thò tay
         EXTENDING,  // Thò tay xuyên tường vươn tới Player
         GRABBED,    // Đã chộp được và đang kéo về tường
         RETRACTING  // Thu tay lại
@@ -56,6 +57,10 @@ private double wallPerimeterPos = 0.0;
     private int struggleProgress = 0;
     private static final int STRUGGLE_TO_ESCAPE = 6;
     private static final int SNATCH_HEAVY_DAMAGE = 45;
+    private static final long SNATCH_TELEGRAPH_NANOS = 380_000_000L;
+    private static final long SNATCH_COOLDOWN_NANOS = 1_800_000_000L;
+    private long snatchTelegraphStartTime = 0L;
+    private long nextSnatchTime = 0L;
 
     // --- Chiêu 2: Panic Sprint ---
     private static final double SPRINT_MULTIPLIER = 2.4;
@@ -143,6 +148,13 @@ private double wallPerimeterPos = 0.0;
         double playerCenterY = player.getY() + player.getHeight() / 2.0;
 
         switch (snatchPhase) {
+            case TELEGRAPH:
+                if (now - snatchTelegraphStartTime >= SNATCH_TELEGRAPH_NANOS) {
+                    snatchPhase = SnatchPhase.EXTENDING;
+                    SoundService.play(SoundId.BOSS_SWISH);
+                }
+                break;
+
             case EXTENDING:
                 armProgress += 0.06; // Tốc độ phóng tay
                 if (armProgress > 1.0) armProgress = 1.0;
@@ -301,7 +313,7 @@ private void handleInWall(Player player, Room room, long now) {
     boolean canStrike = (now - wallEnterTime) >= MIN_WALL_HIDE_BEFORE_SNATCH_NANOS;
     boolean playerProtected = (now < safeZoneEndTime) && isInsideSafeZone(playerCenterX, playerCenterY);
 
-    if (canStrike && Math.abs(diff) <= 30.0 && distToPlayer <= 190.0 && !playerProtected) {
+    if (canStrike && now >= nextSnatchTime && Math.abs(diff) <= 30.0 && distToPlayer <= 190.0 && !playerProtected) {
         startWallSnatch(player, room);
         return;
     }
@@ -364,7 +376,7 @@ private void handleInWall(Player player, Room room, long now) {
         return;
     }
 
-    if (dist <= AMBUSH_LUNGE_RANGE || ambushCharge >= 1.0) {
+    if ((dist <= AMBUSH_LUNGE_RANGE || ambushCharge >= 1.0) && now >= nextSnatchTime) {
         startWallSnatch(player, room);
     }
 }
@@ -553,11 +565,13 @@ private void moveTowardNearestWall(Room room) {
     }
 }
    private void startWallSnatch(Player player, Room room) {
+    long now = System.nanoTime();
     state = State.WALL_SNATCH;
-    snatchPhase = SnatchPhase.EXTENDING;
+    snatchPhase = SnatchPhase.TELEGRAPH;
+    snatchTelegraphStartTime = now;
+    nextSnatchTime = now + SNATCH_COOLDOWN_NANOS;
     isArmActive = true;
     armProgress = 0.0;
-    SoundService.play(SoundId.BOSS_SWISH);
 
     double startX = getCenterX();
     double startY = getCenterY();
@@ -610,6 +624,38 @@ private boolean hasWallBetween(double x1, double y1, double x2, double y2, Room 
     return false;
 }
     
+    public boolean isSnatchTelegraphing() {
+        return state == State.WALL_SNATCH && snatchPhase == SnatchPhase.TELEGRAPH;
+    }
+
+    public double getSnatchTelegraphProgress() {
+        if (!isSnatchTelegraphing()) {
+            return 0.0;
+        }
+        return Math.min(1.0, Math.max(0.0,
+                (System.nanoTime() - snatchTelegraphStartTime) / (double) SNATCH_TELEGRAPH_NANOS));
+    }
+
+    public double getTargetX() {
+        return targetX;
+    }
+
+    public double getTargetY() {
+        return targetY;
+    }
+
+    public int getStruggleProgress() {
+        return struggleProgress;
+    }
+
+    public int getStruggleRequired() {
+        return STRUGGLE_TO_ESCAPE;
+    }
+
+    public boolean isGrabbingPlayer() {
+        return isGrabbingPlayer;
+    }
+
 @Override
 public void onRoomEntered() {
     if (!isDead()) {

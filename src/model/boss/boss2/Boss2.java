@@ -15,7 +15,7 @@ public class Boss2 extends Boss {
     // CHỈ SỐ CƠ BẢN
     // =========================
 
-    private static final String DEFAULT_NAME = "Boss 2";
+    private static final String DEFAULT_NAME = "The Boiler Cathedral";
     private static final int DEFAULT_MAX_HP = 240;
     private static final int DEFAULT_SPEED = 2;
     private static final int DEFAULT_BASE_DAMAGE = 10;
@@ -30,9 +30,13 @@ public class Boss2 extends Boss {
 
     private static final int ACID_DAMAGE = 12;
     private static final long ACID_COOLDOWN = 2_800_000_000L;
+    private static final double PHASE2_HP_THRESHOLD = 0.60;
+    private static final double ACID_FAN_ANGLE_RAD = Math.toRadians(18.0);
 
     private static final long ATTACK_ANIMATION_DURATION = 450_000_000L;
+    private long attackAnimationStart;
     private long attackAnimationEnd;
+    private int acidShotCount;
 
     // =========================
     // KỸ NĂNG NỔ AXIT
@@ -43,10 +47,13 @@ public class Boss2 extends Boss {
     private static final double EXPLOSION_RADIUS = 110;
 
     private static final long EXPLOSION_COOLDOWN = 5_000_000_000L;
+    private static final long EXPLOSION_CHARGE_DURATION = 550_000_000L;
     private static final long EXPLOSION_DURATION = 500_000_000L;
 
     private long lastExplosion;
+    private long explosionChargeStart;
     private long explosionStart;
+    private boolean explosionCharging;
     private boolean exploding;
 
     // =========================
@@ -55,10 +62,14 @@ public class Boss2 extends Boss {
 
     private static final double SPLIT_HP_THRESHOLD = 0.30;
     private static final long SPLIT_ANIMATION_DURATION = 700_000_000L;
+    private static final long STRAFE_FLIP_INTERVAL_NANOS = 2_200_000_000L;
 
     private boolean splitTriggered;
     private boolean splitRequested;
+    private long splitAnimationStart;
     private long splitAnimationEnd;
+    private int strafeSign = 1;
+    private long nextStrafeFlipTime;
 
     // =========================
     // TRẠNG THÁI ANIMATION
@@ -103,22 +114,27 @@ public class Boss2 extends Boss {
         }
 
         if (isDead()) {
+            explosionCharging = false;
+            exploding = false;
             moving = false;
             return;
         }
 
         if (player == null) {
+            explosionCharging = false;
             moving = false;
             return;
         }
 
         // Đang thực hiện tách đôi
         if (splitTriggered) {
+            explosionCharging = false;
             moving = false;
             return;
         }
 
         if (!canDetect(player)) {
+            explosionCharging = false;
             moving = false;
             return;
         }
@@ -128,23 +144,32 @@ public class Boss2 extends Boss {
         double distance = distanceTo(player);
 
         // =========================
-        // KỸ NĂNG NỔ AXIT
+        // KỸ NĂNG NỔ AXIT (CÓ TELEGRAPH)
         // =========================
 
+        if (explosionCharging) {
+            moving = false;
+            if (now - explosionChargeStart >= EXPLOSION_CHARGE_DURATION) {
+                explosionCharging = false;
+                exploding = true;
+                explosionStart = now;
+                lastExplosion = now;
+                SoundService.play(SoundId.BOSS2_ACID_EXPLOSION);
+
+                if (distance <= EXPLOSION_RADIUS) {
+                    player.takeDamage(EXPLOSION_DAMAGE, this);
+                }
+            }
+            return;
+        }
+
         if (distance <= EXPLOSION_TRIGGER_RANGE
+                && !exploding
                 && now - lastExplosion >= EXPLOSION_COOLDOWN) {
 
-            exploding = true;
-            explosionStart = now;
-            lastExplosion = now;
-
+            explosionCharging = true;
+            explosionChargeStart = now;
             moving = false;
-            SoundService.play(SoundId.BOSS2_ACID_EXPLOSION);
-
-            if (distance <= EXPLOSION_RADIUS) {
-        player.takeDamage(EXPLOSION_DAMAGE, this);
-            }
-
             return;
         }
 
@@ -152,36 +177,75 @@ public class Boss2 extends Boss {
         // DI CHUYỂN VÀ PHUN AXIT
         // =========================
 
-        if (distance > EXPLOSION_TRIGGER_RANGE) {
-
-            if (distance > 140) {
-
+        if (distance > 190) {
+            double oldX = getX();
+            double oldY = getY();
+            chase(player, room);
+            moving = getX() != oldX || getY() != oldY;
+        } else if (distance >= 95) {
+            if (now >= nextStrafeFlipTime) {
+                strafeSign = -strafeSign;
+                nextStrafeFlipTime = now + STRAFE_FLIP_INTERVAL_NANOS;
+            }
+            double dx = player.getCenterX() - getCenterX();
+            double dy = player.getCenterY() - getCenterY();
+            double len = Math.hypot(dx, dy);
+            if (len > 0.001) {
+                double sx = (-dy / len) * strafeSign * 0.85;
+                double sy = (dx / len) * strafeSign * 0.85;
                 double oldX = getX();
                 double oldY = getY();
-
-                chase(player, room);
-
-                moving = getX() != oldX || getY() != oldY;
-
+                move(sx, sy, room);
+                if (Math.hypot(getX() - oldX, getY() - oldY) < 0.2) {
+                    strafeSign = -strafeSign;
+                }
+                moving = Math.hypot(getX() - oldX, getY() - oldY) > 0.05;
             } else {
                 moving = false;
             }
+        } else if (now - lastExplosion < EXPLOSION_COOLDOWN) {
+            double dx = getCenterX() - player.getCenterX();
+            double dy = getCenterY() - player.getCenterY();
+            double len = Math.hypot(dx, dy);
+            if (len > 0.001) {
+                double oldX = getX();
+                double oldY = getY();
+                move((dx / len) * 0.75, (dy / len) * 0.75, room);
+                moving = Math.hypot(getX() - oldX, getY() - oldY) > 0.05;
+            } else {
+                moving = false;
+            }
+        } else {
+            moving = false;
+        }
 
+        if (distance > EXPLOSION_TRIGGER_RANGE || now - lastExplosion < EXPLOSION_COOLDOWN) {
             if (requestAction(ACID_COOLDOWN, (currentRoom, spawnProjectile) -> {
                 double dx = player.getCenterX() - getCenterX();
                 double dy = player.getCenterY() - getCenterY();
                 if (dx != 0 || dy != 0) {
                     SoundService.play(SoundId.ENEMY_ACID_SPIT);
-                    spawnProjectile.accept(new Projectile(getCenterX(), getCenterY(), dx, dy,
-                            ACID_PROJECTILE_SPEED, getAcidDamage(), ACID_PROJECTILE_SIZE, Projectile.Kind.ACID));
+                    acidShotCount++;
+                    boolean fanShot = getHp() <= DEFAULT_MAX_HP * PHASE2_HP_THRESHOLD && (acidShotCount % 2 == 0);
+                    if (fanShot) {
+                        double baseAngle = Math.atan2(dy, dx);
+                        for (int offset = -1; offset <= 1; offset++) {
+                            double angle = baseAngle + offset * ACID_FAN_ANGLE_RAD;
+                            spawnProjectile.accept(new Projectile(
+                                    getCenterX(), getCenterY(),
+                                    Math.cos(angle), Math.sin(angle),
+                                    ACID_PROJECTILE_SPEED, getAcidDamage(), ACID_PROJECTILE_SIZE, Projectile.Kind.ACID));
+                        }
+                    } else {
+                        spawnProjectile.accept(new Projectile(getCenterX(), getCenterY(), dx, dy,
+                                ACID_PROJECTILE_SPEED, getAcidDamage(), ACID_PROJECTILE_SIZE, Projectile.Kind.ACID));
+                    }
                 }
                 return true;
             })) {
+                attackAnimationStart = now;
                 attackAnimationEnd = now + ATTACK_ANIMATION_DURATION;
             }
-
-        } else {
-            moving = false;
         }
     }
 
@@ -214,8 +278,9 @@ public class Boss2 extends Boss {
             SoundService.play(SoundId.ENEMY_SPLIT);
             SoundService.play(SoundId.BOSS2_ROAR);
 
+            splitAnimationStart = System.nanoTime();
             splitAnimationEnd =
-                    System.nanoTime() + SPLIT_ANIMATION_DURATION;
+                    splitAnimationStart + SPLIT_ANIMATION_DURATION;
         }
     }
 
@@ -233,6 +298,22 @@ public class Boss2 extends Boss {
 
     public boolean isExploding() {
         return exploding;
+    }
+
+    public boolean isExplosionCharging() {
+        return !isDead() && !splitTriggered && explosionCharging;
+    }
+
+    public double getExplosionChargeProgress() {
+        if (!explosionCharging) {
+            return 0.0;
+        }
+        return Math.min(1.0, Math.max(0.0,
+                (System.nanoTime() - explosionChargeStart) / (double) EXPLOSION_CHARGE_DURATION));
+    }
+
+    public double getSplitHpThreshold() {
+        return SPLIT_HP_THRESHOLD;
     }
 
     public boolean consumeSplitRequest() {
@@ -312,6 +393,25 @@ public class Boss2 extends Boss {
     }
 
     @Override
+    public int resolveAnimFrameIndex(String state, int frameCount) {
+        if (frameCount <= 1) {
+            return 0;
+        }
+        long startNanos = switch (state) {
+            case "attack" -> attackAnimationStart;
+            case "back_burst" -> exploding ? explosionStart : explosionChargeStart;
+            case "split" -> splitAnimationStart;
+            default -> 0L;
+        };
+        if (startNanos > 0L) {
+            long elapsedMs = Math.max(0L, (System.nanoTime() - startNanos) / 1_000_000L);
+            int frame = (int) (elapsedMs / Math.max(1, getAnimFrameDurationMs(state)));
+            return Math.min(frame, frameCount - 1);
+        }
+        return super.resolveAnimFrameIndex(state, frameCount);
+    }
+
+    @Override
     public String getAnimState() {
 
         long now = System.nanoTime();
@@ -320,7 +420,7 @@ public class Boss2 extends Boss {
             return "split";
         }
 
-        if (exploding) {
+        if (exploding || explosionCharging) {
             return "back_burst";
         }
 
