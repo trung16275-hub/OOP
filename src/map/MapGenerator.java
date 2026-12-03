@@ -9,6 +9,7 @@ import model.creep.Deathmoth;
 import model.creep.Duck;
 import model.creep.Wretch;
 import model.pickup.AmmoPickup;
+import model.pickup.FloorKeyPickup;
 import model.prop.RoomProp;
 import screens.lighting.LightSource;
 
@@ -42,6 +43,7 @@ public class MapGenerator {
      * Sinh toàn bộ tầng hầm ngục với số lượng phòng mục tiêu.
      */
     public WorldMap generateFloor(int floorLevel, int targetRooms) {
+        if (floorLevel == 1) targetRooms = Math.max(5, targetRooms);
         WorldMap map = new WorldMap(floorLevel);
         int spawnX = 3;
         int spawnY = 3;
@@ -100,11 +102,40 @@ public class MapGenerator {
 
         // Sinh quái vật vào các phòng
         populateEnemies(map, floorLevel);
+        if (floorLevel == 1) placeFloorKeys(map);
 
         // Thêm đèn
         populateLights(map);
 
         return map;
+    }
+
+    private void placeFloorKeys(WorldMap map) {
+        List<Room> candidates = new ArrayList<>();
+        for (Room room : map.getRooms()) {
+            if (room.getRoomType() == Room.RoomType.NORMAL) candidates.add(room);
+        }
+        Collections.shuffle(candidates, rand);
+        int placed = 0;
+        for (Room room : candidates) {
+            List<Point> spots = new ArrayList<>();
+            for (int y = 1; y < room.getHeight() - 1; y++) {
+                for (int x = 1; x < room.getWidth() - 1; x++) {
+                    int px = x * Room.TILE_SIZE, py = y * Room.TILE_SIZE;
+                    Rectangle clearance = new Rectangle(px - 8, py - 8, 48, 48);
+                    if (room.getTile(x, y) == TileType.FLOOR && !room.isInDoorCorridor(x, y)
+                            && !room.checkCollision(clearance) && room.findNearestPickup(clearance) == null) {
+                        spots.add(new Point(px + 4, py + 8));
+                    }
+                }
+            }
+            if (!spots.isEmpty()) {
+                Point spot = spots.get(rand.nextInt(spots.size()));
+                room.getPickups().add(new FloorKeyPickup(spot.x, spot.y, map));
+                if (++placed == map.getKeysRequired()) return;
+            }
+        }
+        throw new IllegalStateException("Không đủ chỗ đặt ba thẻ khóa Floor 1");
     }
 
     private int countAdjacentRooms(WorldMap map, int gx, int gy) {

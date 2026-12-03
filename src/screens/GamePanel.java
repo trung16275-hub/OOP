@@ -3,6 +3,8 @@ package screens;
 import audio.SoundId;
 import audio.SoundService;
 import game.MainGame;
+import game.DarknessController;
+import game.DarknessState;
 import game.StartingLoadout;
 import map.Direction;
 import map.FloorTheme;
@@ -55,6 +57,8 @@ public class GamePanel extends JPanel implements Runnable {
     // Renderer
     private GameRenderer renderer;
     private EnemyNote openNote;
+    private final DarknessController darkness = new DarknessController();
+    private long lastUpdateNanos;
 
     public GamePanel(MainGame mainFrame) {
         setPreferredSize(new Dimension(MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT));
@@ -69,6 +73,7 @@ public class GamePanel extends JPanel implements Runnable {
     }
 
     public void initNewGame() {
+        lastUpdateNanos = 0;
         SoundService.stopAllSfxLoops();
         clearRoomProjectilesAndEffects();
         renderer.clearRoomTransitionVfx();
@@ -119,6 +124,13 @@ public class GamePanel extends JPanel implements Runnable {
 
     private void update() {
         synchronized (stateLock) {
+            long now = System.nanoTime();
+            double seconds = lastUpdateNanos == 0 ? 0 : (now - lastUpdateNanos) / 1_000_000_000.0;
+            lastUpdateNanos = now;
+            if (darkness.isJumpscare()) {
+                if (darkness.updateJumpscare(seconds)) endGame();
+                return;
+            }
             if (keyH.consumeMutePress()) {
                 if (!SoundService.get().toggleMute()) {
                     SoundService.play(SoundId.UI_CLICK);
@@ -139,7 +151,11 @@ public class GamePanel extends JPanel implements Runnable {
             }
             renderer.updateVfx(0.016);
             if (!player.isDead()) {
+                DarknessState previous = darkness.getState();
+                darkness.update(currentFloor, room, player, seconds);
+                if (previous != DarknessState.DARKNESS && stopForDarknessDeath()) return;
                 updateState();
+                if (darkness.isJumpscare()) return;
             }
             if (player.isDead()) {
                 SoundService.stopAllSfxLoops();
@@ -151,6 +167,12 @@ public class GamePanel extends JPanel implements Runnable {
                 }
             }
         }
+    }
+
+    private boolean stopForDarknessDeath() {
+        if (!darkness.checkDarknessDeath(currentFloor, room, player)) return false;
+        SoundService.stopAllSfxLoops();
+        return true;
     }
 
     private long getPlayerDeathElapsedMs() {
@@ -193,6 +215,7 @@ public class GamePanel extends JPanel implements Runnable {
         double previousX = player.getX();
         double previousY = player.getY();
         player.updateMovement(moveX, moveY, room);
+        if (stopForDarknessDeath()) return;
         if (keyH.consumePickupPress()) {
             String noteId = room.findNearbyEnemyNote(player.getMovementBounds());
             if (noteId != null) {
@@ -244,7 +267,15 @@ public class GamePanel extends JPanel implements Runnable {
         // 2. Kiểm tra chuyển phòng
         Direction doorDir = room.checkDoorTrigger(player.getMovementBounds());
         if (doorDir != null) {
-            Room nextRoom = worldMap.moveTo(doorDir);
+            Room destination = worldMap.getRoom(room.getGridX() + doorDir.getDx(), room.getGridY() + doorDir.getDy());
+            boolean canEnter = destination != null
+                    && (currentFloor != 1 || darkness.canEnter(destination, doorDir, player));
+            if (!canEnter) {
+                player.setX(previousX);
+                player.setY(previousY);
+                player.syncFlashlightPosition();
+            }
+            Room nextRoom = canEnter ? worldMap.moveTo(doorDir) : room;
             if (nextRoom != room) {
                 this.room = nextRoom;
                 this.room.setPlayer(player);
@@ -300,6 +331,7 @@ if (e instanceof Deathmoth deathmoth) {
         updateEnemyProjectiles();
         updateRoomEffects();
         player.applyKnockback(room);
+        if (stopForDarknessDeath()) return;
 
         //4. Cap nhat phong
         if (room != null) {
@@ -348,6 +380,7 @@ if (e instanceof Deathmoth deathmoth) {
     }
 
     private void createFloor() {
+        darkness.reset();
         clearRoomProjectilesAndEffects();
         worldMap = mapGenerator.generateFloor(currentFloor, 8);
         room = worldMap.getSpawnRoom();
@@ -506,8 +539,12 @@ if (e instanceof Deathmoth deathmoth) {
                         RenderingHints.VALUE_INTERPOLATION_BILINEAR);
             }
             synchronized (stateLock) {
+                if (darkness.isJumpscare()) {
+                    renderer.renderDarknessJumpscare(g2, darkness.getJumpscareProgress());
+                    return;
+                }
                 renderer.render(g2, player, room, worldMap, projectiles, getPlayerDeathElapsedMs(),
-                        enemyProjectiles, roomEffects);
+                        enemyProjectiles, roomEffects, darkness);
                 if (openNote != null) {
                     renderer.renderEnemyNote(g2, openNote);
                 }

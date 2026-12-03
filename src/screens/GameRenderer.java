@@ -1,6 +1,9 @@
 package screens;
 
 import game.MainGame;
+import game.DarknessController;
+import game.DarknessState;
+import game.SafeZone;
 import map.*;
 import model.Combatant;
 import model.Enemy;
@@ -34,6 +37,7 @@ import java.util.List;
 
 
 public class GameRenderer {
+    private final SmilerRenderer smilerRenderer = new SmilerRenderer();
     private static final boolean SHOW_COMBAT_DEBUG = true;
 
     // Thời gian hiển thị mỗi frame; tăng giá trị để animation chậm hơn.
@@ -119,12 +123,12 @@ public class GameRenderer {
 
     void render(Graphics2D g2, Player player, Room room, WorldMap worldMap,
                 List<Projectile> projectiles, long playerDeathElapsedMs) {
-        render(g2, player, room, worldMap, projectiles, playerDeathElapsedMs, List.of(), List.of());
+        render(g2, player, room, worldMap, projectiles, playerDeathElapsedMs, List.of(), List.of(), null);
     }
 
     void render(Graphics2D g2, Player player, Room room, WorldMap worldMap,
                 List<Projectile> projectiles, long playerDeathElapsedMs,
-                List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects) {
+                List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects, DarknessController darkness) {
         // 1. Fill entire screen with the abyss/void color BEFORE camera translation
         g2.setColor(Color.BLACK);
         g2.fillRect(0, 0, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
@@ -161,9 +165,22 @@ public class GameRenderer {
 
         g2.translate(camX, camY); // reset before rendering HUD/minimap
 
-        lightSystem.render(g2, player, room, camX, camY);
+        boolean cycle = darkness != null && worldMap != null && darkness.isActive()
+                && darkness.applies(worldMap.getFloorLevel(), room);
+        boolean blackout = cycle && darkness.getState() == DarknessState.DARKNESS;
+        float power = cycle ? darkness.getRoomPower() : 1f;
+        SafeZone zone = cycle ? darkness.getSafeZone(room) : null;
+        lightSystem.render(g2, player, room, camX, camY, power, zone, blackout);
         g2.translate(-camX, -camY);
-        if (SHOW_COMBAT_DEBUG) {
+        if (blackout) {
+            for (Point point : darkness.getSmilers(room)) {
+                renderApparition(g2, room, player, point, 0.88f);
+            }
+        }
+        if (cycle && darkness.showDoorWarning() && player != null) {
+            renderDoorWarning(g2, player, camX, camY);
+        }
+        if (SHOW_COMBAT_DEBUG && !blackout) {
             for (Enemy enemy : room.getEnemies()) {
                 if (enemy != null && !enemy.isDead()
                         && !(enemy instanceof Boss4 boss4 && boss4.isSubmergedInWall())) {
@@ -197,7 +214,15 @@ public class GameRenderer {
         }
 
         if (worldMap != null) {
-            renderMiniMap(g2, worldMap);
+            if (worldMap.getFloorLevel() == 1) {
+                g2.setColor(new Color(35, 28, 22, 185));
+                g2.fillRoundRect(10, 94, 142, 24, 7, 7);
+                g2.setColor(new Color(245, 229, 183));
+                g2.setFont(new Font("SansSerif", Font.BOLD, 13));
+                g2.drawString("Thẻ khóa " + worldMap.getKeysCollected() + "/" + worldMap.getKeysRequired(), 20, 111);
+            } else {
+                renderMiniMap(g2, worldMap);
+            }
         }
         if (player != null) {
             renderPlayerStats(g2, player);
@@ -205,6 +230,36 @@ public class GameRenderer {
 
         renderRoomTransitionVfx(g2);
 
+    }
+
+    private void renderDoorWarning(Graphics2D g, Player player, int camX, int camY) {
+        String text = "Lối đi tạm thời bị chặn";
+        g.setFont(new Font("SansSerif", Font.BOLD, 13));
+        int width = g.getFontMetrics().stringWidth(text);
+        int x = Math.max(camX + 12, Math.min(camX + MainGame.WINDOW_WIDTH - width - 12,
+                (int) player.getCenterX() - width / 2));
+        int y = Math.max(camY + 24, (int) player.getY() - 10);
+        g.setColor(new Color(22, 15, 12, 220));
+        g.fillRoundRect(x - 6, y - 15, width + 12, 20, 6, 6);
+        g.setColor(new Color(255, 217, 155));
+        g.drawString(text, x, y);
+    }
+
+    private void renderApparition(Graphics2D g, Room room, Player player, Point point, float opacity) {
+        if (point == null || player == null || opacity <= 0f) return;
+        Rectangle feet = player.getMovementBounds();
+        double x = feet.getCenterX(), y = feet.getCenterY();
+        int steps = Math.max(1, (int) Math.ceil(point.distance(x, y) / 3));
+        for (int step = 1; step <= steps; step++) {
+            int sampleX = (int) (x + (point.x - x) * step / steps);
+            int sampleY = (int) (y + (point.y - y) * step / steps);
+            if (room.checkCollision(new Rectangle(sampleX, sampleY, 1, 1))) return;
+        }
+        smilerRenderer.render(g, point.x, point.y, 0.63, opacity);
+    }
+
+    public void renderDarknessJumpscare(Graphics2D g, float progress) {
+        smilerRenderer.renderJumpscare(g, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT, progress);
     }
 
     //Load theme refer to floor
