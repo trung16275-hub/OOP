@@ -52,7 +52,9 @@ public class GamePanel extends JPanel implements Runnable {
     private int currentFloor;
     private static final long INFECTION_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(2);
     private long lastInfectionTickNanos;
+    private static final long STEAM_SCREEN_RECOVERY_NANOS = TimeUnit.SECONDS.toNanos(3);
     private long lastSteamUpdateNanos;
+    private long lastSteamExposureNanos;
 
     // Key Handling
     private KeyHandler keyH = new KeyHandler();
@@ -185,13 +187,21 @@ public class GamePanel extends JPanel implements Runnable {
             Player occupant = floorRoom == room ? player : null;
             for (SteamHazard hazard : floorRoom.getSteamHazards()) {
                 SteamState previous = hazard.getState();
-                hazard.update(seconds, worldMap.getKeysCollected(), occupant);
+                if (hazard.update(seconds, occupant)) {
+                    lastSteamExposureNanos = now;
+                }
                 if (occupant != null && previous == SteamState.NORMAL && hazard.getState() == SteamState.WARNING) {
                     SoundService.play(SoundId.ENEMY_ACID_SIZZLE);
                 }
             }
         }
         if (player.isDead()) openNote = null;
+    }
+
+    private float getSteamBlurStrength(long now) {
+        if (lastSteamExposureNanos == 0) return 0;
+        float elapsed = (float) (now - lastSteamExposureNanos) / STEAM_SCREEN_RECOVERY_NANOS;
+        return Math.max(0, 1 - elapsed);
     }
 
     private long getPlayerDeathElapsedMs() {
@@ -391,6 +401,7 @@ if (e instanceof Deathmoth deathmoth) {
     private void createFloor() {
         lastInfectionTickNanos = 0;
         lastSteamUpdateNanos = 0;
+        lastSteamExposureNanos = 0;
         clearRoomProjectilesAndEffects();
         worldMap = mapGenerator.generateFloor(currentFloor, 8);
         room = worldMap.getSpawnRoom();
@@ -550,7 +561,7 @@ if (e instanceof Deathmoth deathmoth) {
             }
             synchronized (stateLock) {
                 renderer.render(g2, player, room, worldMap, projectiles, getPlayerDeathElapsedMs(),
-                        enemyProjectiles, roomEffects);
+                        enemyProjectiles, roomEffects, getSteamBlurStrength(System.nanoTime()));
                 if (openNote != null) {
                     renderer.renderEnemyNote(g2, openNote);
                 }

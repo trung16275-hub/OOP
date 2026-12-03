@@ -5,92 +5,103 @@ import model.player.Player;
 
 import java.awt.Rectangle;
 import java.awt.geom.RoundRectangle2D;
+import java.util.Random;
 
 public final class SteamHazard {
-    private static final int BASE_REST_SECONDS = 12;
+    private static final int PLUME_WIDTH = 30;
     private static final int WARNING_SECONDS = 2;
     private static final int ACTIVE_SECONDS = 4;
     private static final int DAMAGE_PER_SECOND = 5;
     private static final double TIME_EPSILON = 1e-9;
-    private static final int PLUME_WIDTH = 32;
-    public static final String PIPE_SPRITE = "/floor2/props/prop_leaking_pipe_0.png";
 
-    private final Direction direction;
-    private final Rectangle pipeBounds;
     private final int nozzleX;
     private final int nozzleY;
-    private final int roomSpan;
+    private final Direction direction;
+    private final Random random;
+    private final RoundRectangle2D warningPlume;
+    private final RoundRectangle2D activePlume;
     private SteamState state = SteamState.NORMAL;
+    private double duration;
     private double elapsed;
-    private double exposure;
+    private double pendingDamage;
 
-    public SteamHazard(int x, int y, Direction direction, int roomSpan, double initialElapsed) {
+    public SteamHazard(int nozzleX, int nozzleY, Direction direction, int length, long seed) {
+        this.nozzleX = nozzleX;
+        this.nozzleY = nozzleY;
         this.direction = direction;
-        nozzleX = x;
-        nozzleY = y;
-        this.roomSpan = roomSpan;
-        pipeBounds = new Rectangle(x - (direction == Direction.EAST ? 28 : 6), y - 17, 34, 34);
-        elapsed = initialElapsed;
+        random = new Random(seed);
+        warningPlume = plume(24, 16);
+        activePlume = plume(length, PLUME_WIDTH);
+        startRest();
     }
 
     public SteamState getState() { return state; }
     public Direction getDirection() { return direction; }
+    public int getNozzleX() { return nozzleX; }
+    public int getNozzleY() { return nozzleY; }
     public double getElapsed() { return elapsed; }
-    public Rectangle getPipeBounds() { return new Rectangle(pipeBounds); }
+
     public RoundRectangle2D getPlume() {
         return switch (state) {
             case NORMAL -> plume(0, PLUME_WIDTH);
-            case WARNING -> plume(24, 16);
-            case ACTIVE -> plume(roomSpan, PLUME_WIDTH);
+            case WARNING -> warningPlume;
+            case ACTIVE -> activePlume;
         };
     }
 
-    private RoundRectangle2D plume(double length, int width) {
-        double x = direction == Direction.WEST ? nozzleX - length : nozzleX;
-        return new RoundRectangle2D.Double(x, nozzleY - width / 2.0, length, width, 20, width);
-    }
-
     public Rectangle getMaxPlumeBounds() {
-        return plume(roomSpan, PLUME_WIDTH).getBounds();
+        return activePlume.getBounds();
     }
 
-    public Rectangle getPlacementBounds() {
-        return pipeBounds.union(getMaxPlumeBounds());
+    public boolean isActiveAt(Rectangle bounds) {
+        return state == SteamState.ACTIVE && activePlume.intersects(bounds);
     }
 
-    public void update(double seconds, int keysCollected, Player player) {
+    private RoundRectangle2D plume(int length, int width) {
+        boolean horizontal = direction.getDx() != 0;
+        int x = horizontal ? nozzleX + Math.min(0, direction.getDx() * length) : nozzleX - width / 2;
+        int y = horizontal ? nozzleY - width / 2 : nozzleY + Math.min(0, direction.getDy() * length);
+        return new RoundRectangle2D.Double(x, y, horizontal ? length : width,
+                horizontal ? width : length, 16, 16);
+    }
+
+    /** Returns whether the player was exposed to active steam during this update. */
+    public boolean update(double seconds, Player player) {
+        boolean exposed = false;
         while (seconds > 0) {
-            double duration = switch (state) {
-                case NORMAL -> BASE_REST_SECONDS - 2 * Math.min(3, keysCollected);
-                case WARNING -> WARNING_SECONDS;
-                case ACTIVE -> ACTIVE_SECONDS;
-            };
-            double step = Math.min(seconds, Math.max(0, duration - elapsed));
+            double step = Math.min(seconds, duration - elapsed);
+            if (step > 0 && player != null && !player.isDead()
+                    && isActiveAt(player.getMovementBounds())) {
+                exposed = true;
+                pendingDamage += step * DAMAGE_PER_SECOND;
+                int damage = (int) (pendingDamage + TIME_EPSILON);
+                if (damage > 0) {
+                    player.takeDirectDamage(damage);
+                    pendingDamage -= damage;
+                }
+            }
             elapsed += step;
-            if (state == SteamState.ACTIVE) applySteamDamage(player, step);
             seconds -= step;
-            if (elapsed + TIME_EPSILON < duration) return;
+            if (elapsed + TIME_EPSILON < duration) return exposed;
 
-            // Chia thời gian tại ranh giới trạng thái để chỉ tính sát thương khi phun mạnh.
-            state = switch (state) {
-                case NORMAL -> SteamState.WARNING;
-                case WARNING -> SteamState.ACTIVE;
-                case ACTIVE -> SteamState.NORMAL;
-            };
             elapsed = 0;
-            exposure = 0;
+            switch (state) {
+                case NORMAL -> {
+                    state = SteamState.WARNING;
+                    duration = WARNING_SECONDS;
+                }
+                case WARNING -> {
+                    state = SteamState.ACTIVE;
+                    duration = ACTIVE_SECONDS;
+                }
+                case ACTIVE -> startRest();
+            }
         }
+        return exposed;
     }
 
-    private void applySteamDamage(Player player, double seconds) {
-        if (player == null || player.isDead() || !getPlume().intersects(player.getMovementBounds())) {
-            exposure = 0;
-            return;
-        }
-        exposure += seconds;
-        while (exposure + TIME_EPSILON >= 1 && !player.isDead()) {
-            player.takeDirectDamage(DAMAGE_PER_SECOND);
-            exposure = Math.max(0, exposure - 1);
-        }
+    private void startRest() {
+        state = SteamState.NORMAL;
+        duration = 6 + random.nextDouble() * 6;
     }
 }

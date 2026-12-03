@@ -90,6 +90,7 @@ public class GameRenderer {
 
     //Light System
     private final LightSystem lightSystem = new LightSystem();
+    private SteamScreenEffect steamScreenEffect;
 
     // Room-change VHS grain transition VFX
     private final BufferedImage[] vhsGrainFrames;
@@ -121,12 +122,51 @@ public class GameRenderer {
 
     void render(Graphics2D g2, Player player, Room room, WorldMap worldMap,
                 List<Projectile> projectiles, long playerDeathElapsedMs) {
-        render(g2, player, room, worldMap, projectiles, playerDeathElapsedMs, List.of(), List.of());
+        render(g2, player, room, worldMap, projectiles, playerDeathElapsedMs, List.of(), List.of(), 0);
     }
 
     void render(Graphics2D g2, Player player, Room room, WorldMap worldMap,
                 List<Projectile> projectiles, long playerDeathElapsedMs,
-                List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects) {
+                List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects, float steamBlurStrength) {
+        if (steamBlurStrength > 0) {
+            if (steamScreenEffect == null) steamScreenEffect = new SteamScreenEffect();
+            steamScreenEffect.render(g2, steamBlurStrength, scene -> renderWorld(scene, player, room,
+                    projectiles, playerDeathElapsedMs, enemyProjectiles, roomEffects));
+        } else {
+            renderWorld(g2, player, room, projectiles, playerDeathElapsedMs, enemyProjectiles, roomEffects);
+        }
+
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        if (player != null && !player.isDead()) {
+            Rectangle playerBounds = player.getMovementBounds();
+            String noteId = room.findNearbyEnemyNote(playerBounds);
+            if (noteId != null && EnemyNote.find(noteId) != null) {
+                renderPickupPrompt(g2, "Đọc hồ sơ");
+            } else {
+                Pickup pickup = room.findNearestPickup(playerBounds);
+                if (pickup != null) {
+                    renderPickupPrompt(g2, pickup.prompt());
+                }
+            }
+        }
+
+        if (worldMap != null) {
+            renderMiniMap(g2, worldMap);
+        }
+        if (player != null) {
+            renderPlayerStats(g2, player);
+            if (worldMap != null && worldMap.getTheme() == FloorTheme.LEVEL_2_PIPEDREAM) {
+                renderInfection(g2, player, worldMap);
+            }
+        }
+
+        renderRoomTransitionVfx(g2);
+
+    }
+
+    private void renderWorld(Graphics2D g2, Player player, Room room,
+                             List<Projectile> projectiles, long playerDeathElapsedMs,
+                             List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects) {
         // 1. Fill entire screen with the abyss/void color BEFORE camera translation
         g2.setColor(Color.BLACK);
         g2.fillRect(0, 0, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
@@ -157,10 +197,10 @@ public class GameRenderer {
         renderWallAmbientOcclusion(g2, room);
 
         renderEntitiesAndPropsYSorted(g2, room, player, playerDeathElapsedMs);
-        renderSteamHazards(g2, room);
         renderProjectiles(g2, projectiles);
         renderEnemyProjectiles(g2, enemyProjectiles);
         renderForegroundLowerWalls(g2, room);
+        renderSteamHazards(g2, room);
 
         g2.translate(camX, camY); // reset before rendering HUD/minimap
 
@@ -186,31 +226,6 @@ public class GameRenderer {
             }
         }
         g2.translate(camX, camY);
-        if (player != null && !player.isDead()) {
-            Rectangle playerBounds = player.getMovementBounds();
-            String noteId = room.findNearbyEnemyNote(playerBounds);
-            if (noteId != null && EnemyNote.find(noteId) != null) {
-                renderPickupPrompt(g2, "Đọc hồ sơ");
-            } else {
-                Pickup pickup = room.findNearestPickup(playerBounds);
-                if (pickup != null) {
-                    renderPickupPrompt(g2, pickup.prompt());
-                }
-            }
-        }
-
-        if (worldMap != null) {
-            renderMiniMap(g2, worldMap);
-        }
-        if (player != null) {
-            renderPlayerStats(g2, player);
-            if (worldMap != null && worldMap.getTheme() == FloorTheme.LEVEL_2_PIPEDREAM) {
-                renderInfection(g2, player, worldMap);
-            }
-        }
-
-        renderRoomTransitionVfx(g2);
-
     }
 
     private void renderInfection(Graphics2D g2, Player player, WorldMap worldMap) {
@@ -269,48 +284,55 @@ public class GameRenderer {
     }
 
     private void renderSteamHazards(Graphics2D g2, Room room) {
+        if (room.getSteamHazards().isEmpty()) return;
+        BufferedImage vent = getCachedImage("/floor2/tiles/tile_steam_vent_idle.png");
         for (SteamHazard hazard : room.getSteamHazards()) {
-            Rectangle pipe = hazard.getPipeBounds();
-            boolean east = hazard.getDirection() == Direction.EAST;
             SteamState state = hazard.getState();
             double elapsed = hazard.getElapsed();
-            int shake = state == SteamState.WARNING ? (int) Math.round(1.5 * Math.sin(elapsed * 42)) : 0;
-            BufferedImage sprite = getCachedImage(SteamHazard.PIPE_SPRITE);
-            if (sprite != null) {
-                int originX = pipe.x + shake + (east ? 0 : pipe.width);
-                g2.drawImage(sprite, originX, pipe.y, east ? pipe.width : -pipe.width, pipe.height, null);
-            }
-            if (state == SteamState.NORMAL) continue;
-
+            double angle = Math.atan2(hazard.getDirection().getDy(), hazard.getDirection().getDx());
             Graphics2D steam = (Graphics2D) g2.create();
             try {
+                if (vent != null) renderSteamVent(g2, vent, hazard, angle);
+                if (state == SteamState.NORMAL) continue;
+
                 Shape plume = hazard.getPlume();
                 Rectangle bounds = plume.getBounds();
                 boolean active = state == SteamState.ACTIVE;
-                double origin = east ? bounds.getMinX() : bounds.getMaxX();
-                int direction = east ? 1 : -1;
-
-                // Vẽ và cắt hơi theo đúng hình dùng để tính sát thương.
+                // Clip the animated puffs to the shape used for collision.
                 steam.clip(plume);
                 if (active) {
-                    steam.setColor(new Color(217, 222, 225, 105));
+                    steam.setColor(new Color(217, 222, 225, 135));
                     steam.fill(plume);
                 }
-                int puffs = active ? Math.max(12, bounds.width / 22) : 4;
-                double reach = bounds.width;
+                steam.translate(hazard.getNozzleX(), hazard.getNozzleY());
+                steam.rotate(angle);
+                int reach = hazard.getDirection().getDx() != 0 ? bounds.width : bounds.height;
+                int puffs = active ? Math.max(12, reach / 13) : 4;
                 for (int i = 0; i < puffs; i++) {
                     double progress = (elapsed * (active ? 1.9 : 1.15) + (double) i / puffs) % 1.0;
-                    double x = origin + direction * progress * reach;
-                    double y = bounds.getCenterY() + Math.sin(i * 2.4 + elapsed * 5) * (active ? 8 : 4);
+                    double x = progress * reach;
+                    double y = Math.sin(i * 2.4 + elapsed * 5) * (active ? 10 : 4);
                     double width = (active ? 16 : 6) + progress * (active ? 24 : 8);
                     double height = width * 0.58;
-                    int alpha = (int) ((active ? 147 : 93) * (1 - 0.55 * progress));
+                    int alpha = (int) ((active ? 175 : 93) * (1 - 0.55 * progress));
                     steam.setColor(new Color(237, 240, 242, alpha));
                     steam.fill(new Ellipse2D.Double(x - width / 2, y - height / 2, width, height));
                 }
             } finally {
                 steam.dispose();
             }
+        }
+    }
+
+    private void renderSteamVent(Graphics2D g2, BufferedImage sprite, SteamHazard hazard, double angle) {
+        Graphics2D vent = (Graphics2D) g2.create();
+        try {
+            vent.translate(hazard.getNozzleX(), hazard.getNozzleY());
+            vent.rotate(angle);
+            // Draw only the grille, leaving the room's wall texture around it.
+            vent.drawImage(sprite, -16, -12, 1, 12, 57, 57, 189, 189, null);
+        } finally {
+            vent.dispose();
         }
     }
 
@@ -1356,7 +1378,22 @@ public class GameRenderer {
 
         if (player != null) {
             int sortY = (int) Math.round(player.getY() + player.getHeight());
-            entries.add(new RenderEntry(sortY, () -> renderPlayer(g2, player, playerDeathElapsedMs)));
+            Rectangle playerBounds = player.getMovementBounds();
+            boolean obscuredBySteam = room.getSteamHazards().stream().anyMatch(pipe -> pipe.isActiveAt(playerBounds));
+            entries.add(new RenderEntry(sortY, () -> {
+                if (!obscuredBySteam) {
+                    renderPlayer(g2, player, playerDeathElapsedMs);
+                    return;
+                }
+
+                Graphics2D obscured = (Graphics2D) g2.create();
+                try {
+                    obscured.setComposite(AlphaComposite.SrcOver.derive(0.45f));
+                    renderPlayer(obscured, player, playerDeathElapsedMs);
+                } finally {
+                    obscured.dispose();
+                }
+            }));
         }
 
         entries.sort(Comparator.comparingInt(RenderEntry::sortY));

@@ -13,6 +13,7 @@ import model.pickup.AmmoPickup;
 import model.pickup.AntidotePickup;
 import model.pickup.Floor2KeyPickup;
 import model.pickup.NotePickup;
+import model.player.Player;
 import model.prop.RoomProp;
 import screens.lighting.LightSource;
 
@@ -148,56 +149,113 @@ public class MapGenerator {
     }
 
     private void placeSteamHazards(WorldMap map) {
-        List<Room> candidates = new ArrayList<>();
         for (Room room : map.getRooms()) {
-            if (room.getRoomType() == Room.RoomType.NORMAL) candidates.add(room);
-        }
-        Collections.shuffle(candidates, rand);
-        int remaining = (int) Math.round(candidates.size() * 0.35);
-        for (Room room : candidates) {
-            if (remaining == 0) return;
-            List<SteamHazard> spots = findSteamHazardSpots(room);
-            if (spots.isEmpty()) continue;
-
-            SteamHazard first = spots.get(rand.nextInt(spots.size()));
-            room.getSteamHazards().add(first);
-            remaining--;
-            if (rand.nextBoolean()) {
-                spots.removeIf(spot -> spot.getPlacementBounds().intersects(first.getPlacementBounds()));
-                if (!spots.isEmpty()) room.getSteamHazards().add(spots.get(rand.nextInt(spots.size())));
+            boolean hasKey = room.getPickups().stream().anyMatch(Floor2KeyPickup.class::isInstance);
+            int ventsPerWall = hasKey ? 3 : 2;
+            List<Rectangle> safeAreas = steamSafeAreas(room);
+            for (Direction wall : List.of(Direction.NORTH, Direction.WEST)) {
+                placeOppositeSteamVents(room, wall, safeAreas, ventsPerWall);
             }
         }
     }
 
-    private List<SteamHazard> findSteamHazardSpots(Room room) {
-        List<SteamHazard> spots = new ArrayList<>();
-        int westFloorX = room.getPadX() + 2;
-        int eastFloorX = room.getWidth() - room.getPadX() - 3;
-        int roomSpan = (eastFloorX - westFloorX + 1) * Room.TILE_SIZE;
-        for (Direction wall : List.of(Direction.WEST, Direction.EAST)) {
-            Direction direction = wall.opposite();
-            int floorX = wall == Direction.WEST ? westFloorX : eastFloorX;
-            int nozzleX = (floorX + (wall == Direction.EAST ? 1 : 0)) * Room.TILE_SIZE;
-            for (int y = room.getPadY() + 5; y <= room.getHeight() - room.getPadY() - 4; y++) {
-                if (room.hasDoor(wall) && Math.abs(y - room.getDoorOffset(wall)) <= 2) continue;
-                if (room.hasDoor(direction) && Math.abs(y - room.getDoorOffset(direction)) <= 2) continue;
-                if (room.getTile(floorX, y) != TileType.FLOOR
-                        || room.getTile(floorX + wall.getDx(), y) != TileType.WALL) continue;
+    private void placeOppositeSteamVents(Room room, Direction wall, List<Rectangle> safeAreas, int count) {
+        List<SteamHazard> firstSpots = findSteamVentSpots(room, wall, safeAreas);
+        List<SteamHazard> oppositeSpots = findSteamVentSpots(room, wall.opposite(), safeAreas);
+        List<SteamHazard> firstVents = new ArrayList<>();
+        List<SteamHazard> oppositeVents = new ArrayList<>();
 
-                // Thân ống nằm trên tường, kiểm tra va chạm ở phần hơi vươn vào sàn.
-                SteamHazard hazard = new SteamHazard(nozzleX, y * Room.TILE_SIZE + Room.TILE_SIZE / 2,
-                        direction, roomSpan, rand.nextDouble() * 8);
-                if (!room.checkCollision(hazard.getMaxPlumeBounds()) && !overlapsPickup(room, hazard)) {
-                    spots.add(hazard);
-                }
+        // Facing vents can share a lane, leaving more room to wait between jets.
+        for (SteamHazard spot : firstSpots) {
+            if (firstVents.size() == count) break;
+            if (distanceToNearestVent(spot, firstVents) < 3 * Room.TILE_SIZE) continue;
+            for (SteamHazard opposite : oppositeSpots) {
+                if (steamLane(spot) != steamLane(opposite)) continue;
+                firstVents.add(spot);
+                oppositeVents.add(opposite);
+                break;
             }
         }
+
+        fillSteamWall(room, firstSpots, firstVents, count);
+        fillSteamWall(room, oppositeSpots, oppositeVents, count);
+    }
+
+    private void fillSteamWall(Room room, List<SteamHazard> spots, List<SteamHazard> vents, int count) {
+        while (vents.size() < count) {
+            SteamHazard next = spots.stream()
+                    .filter(spot -> !vents.contains(spot))
+                    .max(Comparator.comparingInt(spot -> distanceToNearestVent(spot, vents)))
+                    .orElseThrow(() -> new IllegalStateException("Not enough safe steam vent positions"));
+            vents.add(next);
+        }
+        room.getSteamHazards().addAll(vents);
+    }
+
+    private int distanceToNearestVent(SteamHazard spot, List<SteamHazard> vents) {
+        return vents.stream().mapToInt(vent -> Math.abs(steamLane(spot) - steamLane(vent)))
+                .min().orElse(Integer.MAX_VALUE);
+    }
+
+    private int steamLane(SteamHazard vent) {
+        return vent.getDirection().getDx() == 0 ? vent.getNozzleX() : vent.getNozzleY();
+    }
+
+    private List<SteamHazard> findSteamVentSpots(Room room, Direction wall, List<Rectangle> safeAreas) {
+        List<SteamHazard> spots = new ArrayList<>();
+        int left = room.getPadX() + 2;
+        int right = room.getWidth() - room.getPadX() - 3;
+        int top = room.getPadY() + 4;
+        int bottom = room.getHeight() - room.getPadY() - 3;
+        int tile = Room.TILE_SIZE;
+
+        boolean sideWall = wall.getDx() != 0;
+        int first = sideWall ? top : left;
+        int last = sideWall ? bottom : right;
+        int length = (sideWall ? right - left + 1 : bottom - top + 1) * tile;
+        for (int offset = first; offset <= last; offset++) {
+            int x = sideWall ? (wall == Direction.WEST ? left : right) : offset;
+            int y = sideWall ? offset : (wall == Direction.NORTH ? top : bottom);
+            if (room.getTile(x + wall.getDx(), y + wall.getDy()) != TileType.WALL) continue;
+
+            int nozzleX = x * tile + (wall.getDx() + 1) * tile / 2;
+            int nozzleY = y * tile + (wall.getDy() + 1) * tile / 2;
+            SteamHazard hazard = new SteamHazard(nozzleX, nozzleY, wall.opposite(), length, rand.nextLong());
+            Rectangle plume = hazard.getMaxPlumeBounds();
+            if (safeAreas.stream().noneMatch(plume::intersects)) spots.add(hazard);
+        }
+        Collections.shuffle(spots, rand);
         return spots;
     }
 
-    private boolean overlapsPickup(Room room, SteamHazard hazard) {
-        Rectangle bounds = hazard.getPlacementBounds();
-        return room.getPickups().stream().anyMatch(pickup -> bounds.intersects(pickup.prop().getBounds()));
+    private List<Rectangle> steamSafeAreas(Room room) {
+        List<Rectangle> areas = new ArrayList<>();
+        Player player = new Player();
+        for (Direction door : Direction.values()) {
+            if (!room.hasDoor(door)) continue;
+            Point spawn = room.getDoorSpawnPosition(door.opposite());
+            player.setX(spawn.x);
+            player.setY(spawn.y);
+            Rectangle spawnBounds = player.getMovementBounds();
+            spawnBounds.grow(2, 0); // The movement hitbox moves slightly when the player turns.
+            areas.add(spawnBounds);
+        }
+        if (room.getRoomType() == Room.RoomType.SPAWN) {
+            Point spawn = room.getCenterSpawnPosition(player.getWidth(), player.getHeight());
+            player.setX(spawn.x);
+            player.setY(spawn.y);
+            Rectangle spawnBounds = player.getMovementBounds();
+            spawnBounds.grow(2, 0); // The movement hitbox moves slightly when the player turns.
+            areas.add(spawnBounds);
+        }
+        for (var pickup : room.getPickups()) {
+            if (pickup instanceof Floor2KeyPickup) {
+                Rectangle keyArea = pickup.prop().getBounds();
+                keyArea.grow(Room.TILE_SIZE / 4, Room.TILE_SIZE / 4);
+                areas.add(keyArea);
+            }
+        }
+        return areas;
     }
 
     private Point chooseFloor2PickupSpot(Room room) {
