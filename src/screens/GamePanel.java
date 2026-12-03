@@ -84,11 +84,6 @@ public class GamePanel extends JPanel implements Runnable {
         this.playerDeathStartNanos = 0;
         this.weapons = StartingLoadout.createWeapons();
         createFloor();
-
-        if (room != null) {
-            room.getPickups().addAll(StartingLoadout.createSpawnPickups(player));
-        }
-
     }
 
     private void toggleWeapon() {
@@ -137,6 +132,20 @@ public class GamePanel extends JPanel implements Runnable {
                 }
             }
             boolean closeNote = keyH.consumeCloseNotePress();
+            if (!player.isDead()) {
+                DarknessState previous = darkness.getState();
+                darkness.update(worldMap, player, seconds);
+                // Đóng note ngay khi đèn bắt đầu nhấp nháy để người chơi kịp chạy.
+                if (openNote != null && previous != DarknessState.WARNING
+                        && darkness.getState() == DarknessState.WARNING) {
+                    keyH.consumePickupPress();
+                    openNote = null;
+                }
+                if (previous != DarknessState.DARKNESS && stopForDarknessDeath()) {
+                    openNote = null;
+                    return;
+                }
+            }
             if (openNote != null) {
                 SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
                 boolean toggleNote = keyH.consumePickupPress();
@@ -151,9 +160,6 @@ public class GamePanel extends JPanel implements Runnable {
             }
             renderer.updateVfx(0.016);
             if (!player.isDead()) {
-                DarknessState previous = darkness.getState();
-                darkness.update(currentFloor, room, player, seconds);
-                if (previous != DarknessState.DARKNESS && stopForDarknessDeath()) return;
                 updateState();
                 if (darkness.isJumpscare()) return;
             }
@@ -398,7 +404,7 @@ if (e instanceof Deathmoth deathmoth) {
             player.setX(spawnCenter.x);
             player.setY(spawnCenter.y);
             player.syncFlashlightPosition();
-            if (weapons.size() == 1) {
+            if (currentFloor > 1 && weapons.size() == 1) {
                 room.getPickups().addAll(StartingLoadout.createFirearmPickups(player, currentFloor));
             }
 

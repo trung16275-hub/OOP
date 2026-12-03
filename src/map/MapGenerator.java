@@ -10,6 +10,7 @@ import model.creep.Duck;
 import model.creep.Wretch;
 import model.pickup.AmmoPickup;
 import model.pickup.FloorKeyPickup;
+import model.pickup.NotePickup;
 import model.prop.RoomProp;
 import screens.lighting.LightSource;
 
@@ -106,6 +107,7 @@ public class MapGenerator {
 
         // Thêm đèn
         populateLights(map);
+        if (floorLevel == 1) placeFloor1Notes(map);
 
         return map;
     }
@@ -118,17 +120,7 @@ public class MapGenerator {
         Collections.shuffle(candidates, rand);
         int placed = 0;
         for (Room room : candidates) {
-            List<Point> spots = new ArrayList<>();
-            for (int y = 1; y < room.getHeight() - 1; y++) {
-                for (int x = 1; x < room.getWidth() - 1; x++) {
-                    int px = x * Room.TILE_SIZE, py = y * Room.TILE_SIZE;
-                    Rectangle clearance = new Rectangle(px - 8, py - 8, 48, 48);
-                    if (room.getTile(x, y) == TileType.FLOOR && !room.isInDoorCorridor(x, y)
-                            && !room.checkCollision(clearance) && room.findNearestPickup(clearance) == null) {
-                        spots.add(new Point(px + 4, py + 8));
-                    }
-                }
-            }
+            List<Point> spots = room.findFloorPickupSpots();
             if (!spots.isEmpty()) {
                 Point spot = spots.get(rand.nextInt(spots.size()));
                 room.getPickups().add(new FloorKeyPickup(spot.x, spot.y, map));
@@ -136,6 +128,33 @@ public class MapGenerator {
             }
         }
         throw new IllegalStateException("Không đủ chỗ đặt ba thẻ khóa Floor 1");
+    }
+
+    private void placeFloor1Notes(WorldMap map) {
+        List<String> noteIds = new ArrayList<>(List.of("lobby_steady_light", "lobby_flashlight",
+                "lobby_shifting_key", "lobby_key_warning", "lobby_landmarks", "lobby_three_keys"));
+        Collections.shuffle(noteIds, rand);
+        List<Room> candidates = new ArrayList<>();
+        for (Room room : map.getRooms()) {
+            if (room.getRoomType() == Room.RoomType.NORMAL || room.getRoomType() == Room.RoomType.SPAWN) {
+                candidates.add(room);
+            }
+        }
+
+        int placed = 0;
+        // Mỗi lượt đặt tối đa một note trong mỗi phòng.
+        for (int pass = 0; pass < 2; pass++) {
+            Collections.shuffle(candidates, rand);
+            for (Room room : candidates) {
+                List<Point> spots = room.findFloorPickupSpots();
+                if (spots.isEmpty()) continue;
+
+                Point spot = spots.get(rand.nextInt(spots.size()));
+                room.getPickups().add(new NotePickup(spot.x, spot.y, noteIds.get(placed), "Đọc mẩu giấy"));
+                if (++placed == noteIds.size()) return;
+            }
+        }
+        throw new IllegalStateException("Không đủ chỗ đặt sáu note Floor 1");
     }
 
     private int countAdjacentRooms(WorldMap map, int gx, int gy) {
@@ -218,9 +237,7 @@ private void populateEnemies(WorldMap map, int floorLevel) {
         } else if (r.getRoomType() == Room.RoomType.NORMAL) {
             Enemy creep = null;
 
-            if (floorLevel == 1 && creepSpawned == 0) {
-                creep = new AttackCreep();
-            } else if (floorLevel == 2) {
+            if (floorLevel == 2) {
                 if (creepSpawned == 0) {
                     creep = new Wretch();
                 } else if (creepSpawned == 1) {

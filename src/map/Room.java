@@ -4,6 +4,7 @@ import model.Enemy;
 import model.Combatant;
 import model.prop.RoomProp;
 import model.pickup.ContainerPickup;
+import model.pickup.NotePickup;
 import model.pickup.Pickup;
 import model.player.Player;
 import model.weapon.Weapon;
@@ -464,6 +465,10 @@ public class Room {
         return doors.containsKey(dir);
     }
 
+    boolean isDoorLocked(Direction dir) {
+        return lockedDoors.contains(dir);
+    }
+
     public List<Enemy> getEnemies() {
         return enemies;
     }
@@ -503,12 +508,27 @@ public class Room {
         return pickups;
     }
 
+    public List<Point> findFloorPickupSpots() {
+        List<Point> spots = new ArrayList<>();
+        for (int y = 1; y < height - 1; y++) {
+            for (int x = 1; x < width - 1; x++) {
+                int px = x * TILE_SIZE, py = y * TILE_SIZE;
+                Rectangle clearance = new Rectangle(px - 8, py - 8, 48, 48);
+                if (getTile(x, y) == TileType.FLOOR && !isInDoorCorridor(x, y)
+                        && !checkCollision(clearance) && findNearestPickup(clearance) == null) {
+                    spots.add(new Point(px + 4, py + 8));
+                }
+            }
+        }
+        return spots;
+    }
+
     public Pickup findNearestPickup(Rectangle playerBounds) {
         int index = findNearestPickupIndex(playerBounds);
         return index < 0 ? null : pickups.get(index);
     }
 
-    /** Returns the collected item when fully taken, including the contents of furniture. */
+    /** Returns a note to read or an item that was fully collected. */
     public Pickup collectNearestPickup(Player player, List<Weapon> weapons) {
         int index = findNearestPickupIndex(player.getMovementBounds());
         if (index < 0) {
@@ -517,6 +537,11 @@ public class Room {
         Pickup pickup = pickups.get(index);
         Pickup remaining = pickup.collect(player, weapons);
         if (remaining == pickup) {
+            // Đọc note tại chỗ, kể cả note trong đồ đạc.
+            if (pickup instanceof NotePickup) return pickup;
+            if (pickup instanceof ContainerPickup container && container.contents() instanceof NotePickup note) {
+                return note;
+            }
             return null;
         }
         player.startPickupAnimation();

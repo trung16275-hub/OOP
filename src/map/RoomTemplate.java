@@ -253,16 +253,6 @@ public final class RoomTemplate {
     // FLOOR 1: LEVEL_0_LOBBY ("The Lobby")
     // =========================================================================
 
-    /** Keeps the Floor 1 introductory note as a pickup in the spawn room. */
-    public static void applyFloor1SpawnLayout(Room room) {
-        if (room == null || room.getRoomType() != Room.RoomType.SPAWN) {
-            return;
-        }
-        int x = (room.getWidth() / 2 - 3) * Room.TILE_SIZE;
-        int y = (room.getPadY() + 4) * Room.TILE_SIZE;
-        room.getPickups().add(new NotePickup(x, y, "boss1", "Đọc hồ sơ"));
-    }
-
     /**
      * Applies Floor 1 ("The Lobby") liminal architecture: 2.5D structural interior pillars,
      * floor drains &amp; expansion seams, damp carpet decals, and weathered yellow wallpaper.
@@ -274,7 +264,6 @@ public final class RoomTemplate {
 
         Room.RoomType type = room.getRoomType();
         if (type == Room.RoomType.SPAWN) {
-            applyFloor1SpawnLayout(room);
             decorateFloor1Room(room, rand, worldMap, true);
             return;
         }

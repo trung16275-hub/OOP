@@ -3,6 +3,9 @@ package game;
 import map.Direction;
 import map.Room;
 import map.TileType;
+import map.WorldMap;
+import model.pickup.FloorKeyPickup;
+import model.pickup.Pickup;
 import model.player.Player;
 import screens.lighting.LightSource;
 
@@ -12,9 +15,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
 public final class DarknessController {
     private static final int FIRST_NORMAL_MIN = 3;
@@ -28,11 +33,13 @@ public final class DarknessController {
     private static final double REACTION_MARGIN_SECONDS = 0.5;
     private static final int WALK_UPDATES_PER_SECOND = 50;
     private static final int STEP = 8;
-    private static final int SAFE_RADIUS = 86;
+    private static final int SAFE_RADIUS = 64;
     private static final int MAX_SMILERS = 36;
     private static final int SMILER_SPACING = 52;
+    private static final int KEY_RELOCATION_RANGE = 2;
 
     private final Random random;
+    private final Random keyRandom = new Random();
     private final Map<Room, SafeZone> zones = new HashMap<>();
     private final Map<Room, List<Point>> smilers = new HashMap<>();
     private DarknessState state;
@@ -57,8 +64,9 @@ public final class DarknessController {
         return floor == 1 && room.getRoomType() == Room.RoomType.NORMAL;
     }
 
-    public void update(int floor, Room room, Player player, double seconds) {
-        if (!applies(floor, room) || player.isDead()) return;
+    public void update(WorldMap world, Player player, double seconds) {
+        Room room = world.getCurrentRoom();
+        if (!applies(world.getFloorLevel(), room) || player.isDead()) return;
         elapsed += seconds;
         doorWarning = Math.max(0, doorWarning - seconds);
         if (elapsed < duration) return;
@@ -75,6 +83,7 @@ public final class DarknessController {
                 // Ảo ảnh chỉ được đặt sau khi các đèn thường tắt.
                 smilers.put(room, chooseSmilers(room, zones.get(room)));
                 enter(DarknessState.DARKNESS, DARKNESS_SECONDS);
+                relocateKey(world, room, player);
             }
             case DARKNESS -> {
                 zones.clear();
@@ -85,12 +94,80 @@ public final class DarknessController {
         }
     }
 
+    private void relocateKey(WorldMap world, Room room, Player player) {
+        FloorKeyPickup key = findFloorKey(room);
+        if (key == null || !key.canRelocate()) return;
+
+        Map<Room, Set<Direction>> nearby = findNearbyRooms(world, room);
+        List<Room> destinations = new ArrayList<>(nearby.keySet());
+        Collections.shuffle(destinations, keyRandom);
+        for (Room target : destinations) {
+            if (target.getRoomType() != Room.RoomType.NORMAL || findFloorKey(target) != null) continue;
+            Point spot = findKeyPosition(target, nearby.get(target), player);
+            if (spot == null) continue;
+
+            // Chỉ chuyển thẻ sau khi đã tìm được phòng và ô sàn phù hợp.
+            room.getPickups().remove(key);
+            target.getPickups().add(key);
+            key.relocateTo(spot.x, spot.y);
+            return;
+        }
+    }
+
+    private FloorKeyPickup findFloorKey(Room room) {
+        for (Pickup pickup : room.getPickups()) {
+            if (pickup instanceof FloorKeyPickup key) return key;
+        }
+        return null;
+    }
+
+    private Map<Room, Set<Direction>> findNearbyRooms(WorldMap world, Room origin) {
+        Map<Room, Set<Direction>> entrances = new HashMap<>();
+        ArrayDeque<Room> queue = new ArrayDeque<>();
+        queue.add(origin);
+        // BFS theo từng lớp cửa, bỏ qua phòng boss kể cả khi dùng làm lối đi.
+        for (int depth = 0; depth < KEY_RELOCATION_RANGE && !queue.isEmpty(); depth++) {
+            int roomsAtDepth = queue.size();
+            for (int i = 0; i < roomsAtDepth; i++) {
+                Room current = queue.remove();
+                for (Direction direction : Direction.values()) {
+                    Room next = world.getUnlockedNeighbor(current, direction);
+                    if (next == null || next == origin || next.getRoomType() == Room.RoomType.BOSS) continue;
+                    if (!entrances.containsKey(next)) {
+                        entrances.put(next, new HashSet<>());
+                        queue.add(next);
+                    }
+                    entrances.get(next).add(direction);
+                }
+            }
+        }
+        return entrances;
+    }
+
+    private Point findKeyPosition(Room room, Set<Direction> entrances, Player player) {
+        List<Point> spots = room.findFloorPickupSpots();
+        if (spots.isEmpty()) return null;
+
+        Set<Point> reachableTiles = new HashSet<>();
+        // Dùng hitbox chân để kiểm tra đường đi từ cửa đến ô đặt thẻ.
+        for (Direction direction : entrances) {
+            Rectangle feet = getDoorMovementBounds(room, direction, player);
+            for (Point point : walkablePoints(room, feet, Integer.MAX_VALUE).keySet()) {
+                reachableTiles.add(toTile(point));
+            }
+        }
+        spots.removeIf(spot -> !reachableTiles.contains(toTile(spot)));
+        return spots.isEmpty() ? null : spots.get(keyRandom.nextInt(spots.size()));
+    }
+
+    private Point toTile(Point point) {
+        return new Point(point.x / Room.TILE_SIZE, point.y / Room.TILE_SIZE);
+    }
+
     public boolean canEnter(Room destination, Direction direction, Player player) {
         if (state == DarknessState.DARKNESS) return blockDoor();
         if (state != DarknessState.WARNING || !applies(1, destination)) return true;
-        Point spawn = destination.getDoorSpawnPosition(direction);
-        Rectangle feet = player.getMovementBounds();
-        feet.translate(spawn.x - (int) Math.round(player.getX()), spawn.y - (int) Math.round(player.getY()));
+        Rectangle feet = getDoorMovementBounds(destination, direction, player);
         double budget = duration - elapsed - REACTION_MARGIN_SECONDS;
         SafeZone zone = zones.get(destination);
         if (zone != null && zone.contains(feet.getCenterX(), feet.getCenterY())) return true;
@@ -103,6 +180,13 @@ public final class DarknessController {
             }
         }
         return blockDoor();
+    }
+
+    private Rectangle getDoorMovementBounds(Room room, Direction direction, Player player) {
+        Point spawn = room.getDoorSpawnPosition(direction);
+        Rectangle feet = player.getMovementBounds();
+        feet.translate(spawn.x - (int) Math.round(player.getX()), spawn.y - (int) Math.round(player.getY()));
+        return feet;
     }
 
     private boolean blockDoor() {

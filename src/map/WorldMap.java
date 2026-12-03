@@ -94,6 +94,15 @@ public class WorldMap {
         return grid[gx][gy];
     }
 
+    public Room getUnlockedNeighbor(Room room, Direction direction) {
+        // Cửa phòng chưa ghé có thể đang đóng dù không bị khóa.
+        if (!room.hasDoor(direction) || room.isDoorLocked(direction)) return null;
+        Room neighbor = getRoom(room.getGridX() + direction.getDx(), room.getGridY() + direction.getDy());
+        Direction reverse = direction.opposite();
+        if (neighbor == null || !neighbor.hasDoor(reverse) || neighbor.isDoorLocked(reverse)) return null;
+        return neighbor;
+    }
+
     public int getFloorLevel() {
         return theme.getFloorLevel();
     }

@@ -16,6 +16,6 @@ public record NotePickup(RoomProp prop, String noteId, String prompt) implements
     @Override
     public Pickup collect(Player player, List<Weapon> weapons) {
         SoundService.play(SoundId.INTERACT_NOTE_OPEN);
-        return null;
+        return this;
     }
 }
