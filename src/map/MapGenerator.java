@@ -9,6 +9,9 @@ import model.creep.Deathmoth;
 import model.creep.Duck;
 import model.creep.Wretch;
 import model.pickup.AmmoPickup;
+import model.pickup.AntidotePickup;
+import model.pickup.Floor2KeyPickup;
+import model.pickup.NotePickup;
 import model.prop.RoomProp;
 import screens.lighting.LightSource;
 
@@ -42,6 +45,7 @@ public class MapGenerator {
      * Sinh toàn bộ tầng hầm ngục với số lượng phòng mục tiêu.
      */
     public WorldMap generateFloor(int floorLevel, int targetRooms) {
+        if (floorLevel == 2) targetRooms = Math.max(5, targetRooms);
         WorldMap map = new WorldMap(floorLevel);
         int spawnX = 3;
         int spawnY = 3;
@@ -104,7 +108,55 @@ public class MapGenerator {
         // Thêm đèn
         populateLights(map);
 
+        if (floorLevel == 2) placeFloor2Pickups(map);
         return map;
+    }
+
+    private void placeFloor2Pickups(WorldMap map) {
+        List<Room> rooms = new ArrayList<>();
+        for (Room room : map.getRooms()) {
+            if (room.getRoomType() == Room.RoomType.NORMAL) rooms.add(room);
+        }
+        Collections.shuffle(rooms, rand);
+        for (int i = 0; i < map.getKeysRequired(); i++) {
+            Room room = rooms.get(i);
+            Point keySpot = chooseFloor2PickupSpot(room);
+            room.getPickups().add(new Floor2KeyPickup(keySpot.x, keySpot.y, map));
+            Point antidoteSpot = chooseFloor2PickupSpot(room);
+            room.getPickups().add(new AntidotePickup(antidoteSpot.x, antidoteSpot.y));
+        }
+
+        List<String> notes = new ArrayList<>(List.of("pipedream_air", "pipedream_pipes",
+                "pipedream_antidote", "pipedream_key", "pipedream_entities", "pipedream_three_keys"));
+        Collections.shuffle(notes, rand);
+        rooms.add(map.getSpawnRoom());
+        int placed = 0;
+        // Mỗi lượt chỉ đặt một note trong mỗi phòng.
+        for (int pass = 0; pass < 2; pass++) {
+            Collections.shuffle(rooms, rand);
+            for (Room room : rooms) {
+                Point spot = chooseFloor2PickupSpot(room);
+                room.getPickups().add(new NotePickup(spot.x, spot.y, notes.get(placed++), "Đọc mẩu giấy", true));
+                if (placed == notes.size()) return;
+            }
+        }
+    }
+
+    private Point chooseFloor2PickupSpot(Room room) {
+        List<Point> spots = new ArrayList<>();
+        for (int y = 1; y < room.getHeight() - 1; y++) {
+            for (int x = 1; x < room.getWidth() - 1; x++) {
+                if (room.getTile(x, y) != TileType.FLOOR || room.isInDoorCorridor(x, y)) continue;
+                int px = x * Room.TILE_SIZE;
+                int py = y * Room.TILE_SIZE;
+                Rectangle clearance = new Rectangle(px - 8, py - 8, 48, 48);
+                if (!room.checkCollision(clearance) && room.findNearestPickup(clearance) == null) {
+                    spots.add(new Point(px + 4, py + 8));
+                }
+            }
+        }
+        if (spots.isEmpty()) throw new IllegalStateException("Không đủ chỗ đặt vật phẩm Floor 2");
+        return spots.get(rand.nextInt(spots.size()));
     }
 
     private int countAdjacentRooms(WorldMap map, int gx, int gy) {

@@ -572,7 +572,7 @@ public final class RoomTemplate {
             if (prop != null && canPlaceSolidProp(room, prop)) {
                 room.addProp(prop);
                 if (ch == 'K' || ch == 'T') {
-                    addContainerPickup(room, prop, prop.spriteKey(), rand, ammoKind);
+                    addContainerPickup(room, prop, prop.spriteKey(), rand, ammoKind, false);
                 }
             }
         });
@@ -590,7 +590,7 @@ public final class RoomTemplate {
                 (floorMinX + 2) * Room.TILE_SIZE, (floorMinY + 2) * Room.TILE_SIZE, 34, 40, true);
         if (canPlaceSolidProp(room, crate)) {
             room.addProp(crate);
-            addContainerPickup(room, crate, crate.spriteKey(), rand, ammoKind);
+            addContainerPickup(room, crate, crate.spriteKey(), rand, ammoKind, false);
         }
 
         RoomProp barrel = new RoomProp("/floor2/props/prop_oil_barrel_intact.png",
@@ -1275,13 +1275,21 @@ public final class RoomTemplate {
 
     private static void addContainerPickup(Room room, RoomProp prop, String openSpritePath,
                                            Random rand, AmmoPickup.Kind ammoKind) {
+        addContainerPickup(room, prop, openSpritePath, rand, ammoKind, true);
+    }
+
+    private static void addContainerPickup(Room room, RoomProp prop, String openSpritePath,
+                                           Random rand, AmmoPickup.Kind ammoKind, boolean allowNotes) {
         Pickup contents = switch (rand.nextInt(4)) {
             case 0 -> new AmmoPickup(prop.x(), prop.y(), ammoKind);
             case 1 -> new BandagePickup(prop.x(), prop.y());
             case 2 -> new KevlarArmorPickup(prop.x(), prop.y());
-            default -> rand.nextBoolean()
-                    ? new NotePickup(prop.x(), prop.y(), "shift_log", "Ghi chép ca trực")
-                    : new NotePickup(prop.x(), prop.y(), "lost_memo", "Tờ nhắn để lại");
+            default -> {
+                if (!allowNotes) yield new AmmoPickup(prop.x(), prop.y(), ammoKind);
+                yield rand.nextBoolean()
+                        ? new NotePickup(prop.x(), prop.y(), "shift_log", "Ghi chép ca trực")
+                        : new NotePickup(prop.x(), prop.y(), "lost_memo", "Tờ nhắn để lại");
+            }
         };
         room.getPickups().add(new ContainerPickup(prop, openSpritePath, contents));
     }

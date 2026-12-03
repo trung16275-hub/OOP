@@ -140,6 +140,10 @@ public class WorldMap {
         keysCollected ++;
     }
 
+    public int getKeysCollected() { return keysCollected; }
+
+    public int getKeysRequired() { return keysRequired; }
+
     public boolean isBossRoomUnlocked() {
         return bossRoomUnlocked;
     }

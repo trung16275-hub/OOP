@@ -48,6 +48,8 @@ public class GamePanel extends JPanel implements Runnable {
     private WorldMap worldMap;
     private Room room;
     private int currentFloor;
+    private static final long INFECTION_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(2);
+    private long lastInfectionTickNanos;
 
     // Key Handling
     private KeyHandler keyH = new KeyHandler();
@@ -72,7 +74,7 @@ public class GamePanel extends JPanel implements Runnable {
         SoundService.stopAllSfxLoops();
         clearRoomProjectilesAndEffects();
         renderer.clearRoomTransitionVfx();
-        this.currentFloor = 1;
+        this.currentFloor = FloorTheme.LEVEL_2_PIPEDREAM.getFloorLevel();
         this.openNote = null;
 
         this.player = new Player();
@@ -119,6 +121,7 @@ public class GamePanel extends JPanel implements Runnable {
 
     private void update() {
         synchronized (stateLock) {
+            updateFloorInfection(System.nanoTime());
             if (keyH.consumeMutePress()) {
                 if (!SoundService.get().toggleMute()) {
                     SoundService.play(SoundId.UI_CLICK);
@@ -150,6 +153,21 @@ public class GamePanel extends JPanel implements Runnable {
                     endGame();
                 }
             }
+        }
+    }
+
+    private void updateFloorInfection(long now) {
+        if (currentFloor != FloorTheme.LEVEL_2_PIPEDREAM.getFloorLevel() || player.isDead()) return;
+        if (lastInfectionTickNanos == 0) {
+            lastInfectionTickNanos = now;
+            return;
+        }
+
+        // Tính theo thời gian ở tầng, kể cả khi đang đứng yên hoặc đọc note.
+        long ticks = (now - lastInfectionTickNanos) / INFECTION_INTERVAL_NANOS;
+        if (ticks > 0) {
+            player.changeInfection((int) Math.min(100, ticks));
+            lastInfectionTickNanos += ticks * INFECTION_INTERVAL_NANOS;
         }
     }
 
@@ -348,6 +366,7 @@ if (e instanceof Deathmoth deathmoth) {
     }
 
     private void createFloor() {
+        lastInfectionTickNanos = 0;
         clearRoomProjectilesAndEffects();
         worldMap = mapGenerator.generateFloor(currentFloor, 8);
         room = worldMap.getSpawnRoom();

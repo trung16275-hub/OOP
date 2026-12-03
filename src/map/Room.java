@@ -4,6 +4,7 @@ import model.Enemy;
 import model.Combatant;
 import model.prop.RoomProp;
 import model.pickup.ContainerPickup;
+import model.pickup.NotePickup;
 import model.pickup.Pickup;
 import model.player.Player;
 import model.weapon.Weapon;
@@ -508,7 +509,7 @@ public class Room {
         return index < 0 ? null : pickups.get(index);
     }
 
-    /** Returns the collected item when fully taken, including the contents of furniture. */
+    /** Returns the collected item or a note to read in place. */
     public Pickup collectNearestPickup(Player player, List<Weapon> weapons) {
         int index = findNearestPickupIndex(player.getMovementBounds());
         if (index < 0) {
@@ -517,7 +518,7 @@ public class Room {
         Pickup pickup = pickups.get(index);
         Pickup remaining = pickup.collect(player, weapons);
         if (remaining == pickup) {
-            return null;
+            return pickup instanceof NotePickup ? pickup : null;
         }
         player.startPickupAnimation();
         if (remaining == null) {

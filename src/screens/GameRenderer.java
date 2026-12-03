@@ -201,10 +201,28 @@ public class GameRenderer {
         }
         if (player != null) {
             renderPlayerStats(g2, player);
+            if (worldMap != null && worldMap.getTheme() == FloorTheme.LEVEL_2_PIPEDREAM) {
+                renderInfection(g2, player, worldMap);
+            }
         }
 
         renderRoomTransitionVfx(g2);
 
+    }
+
+    private void renderInfection(Graphics2D g2, Player player, WorldMap worldMap) {
+        Graphics2D hud = (Graphics2D) g2.create();
+        try {
+            hud.setColor(new Color(20, 26, 18, 200));
+            hud.fillRoundRect(10, 94, 150, 40, 8, 8);
+            hud.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+            hud.setColor(new Color(190, 230, 147));
+            hud.drawString("Infection " + player.getInfection() + "%", 20, 110);
+            hud.setColor(Color.WHITE);
+            hud.drawString("Chìa khóa " + worldMap.getKeysCollected() + "/" + worldMap.getKeysRequired(), 20, 126);
+        } finally {
+            hud.dispose();
+        }
     }
 
     //Load theme refer to floor
