@@ -20,9 +20,9 @@ public class Boss2 extends Boss {
     private static final int DEFAULT_SPEED = 2;
     private static final int DEFAULT_BASE_DAMAGE = 10;
     private static final double DEFAULT_DETECTION_RANGE = 300;
-    private static final double DEFAULT_HITBOX_RADIUS = 35;
-    private static final int DEFAULT_WIDTH = 70;
-    private static final int DEFAULT_HEIGHT = 70;
+    private static final double DEFAULT_HITBOX_RADIUS = 50;
+    private static final int DEFAULT_WIDTH = 160;
+    private static final int DEFAULT_HEIGHT = 160;
 
     // =========================
     // KỸ NĂNG PHUN AXIT
@@ -263,8 +263,8 @@ public class Boss2 extends Boss {
     @Override
     public List<Boss2Minion> createReplacements(Room room) {
         return List.of(
-                createMinionAt(room, getX() - 20, getY() + 15),
-                createMinionAt(room, getX() + 55, getY() + 15)
+                createMinionAt(room, getX() - 10, getY() + 28),
+                createMinionAt(room, getX() + 65, getY() + 28)
         );
     }
 
@@ -303,8 +303,11 @@ public class Boss2 extends Boss {
     public int getAnimFrameDurationMs(String state) {
         return switch (state) {
             case "run" -> 110;
-            case "attack", "back_burst" -> 90;
-            default -> 220;
+            case "attack" -> 75;
+            case "back_burst" -> 62;
+            case "split" -> 100;
+            case "hurt" -> 100;
+            default -> 160;
         };
     }
 

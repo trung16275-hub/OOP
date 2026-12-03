@@ -17,10 +17,10 @@ public class Boss2Minion extends Creep {
     private static final int DAMAGE = 5;
 
     private static final double DETECTION_RANGE = 500;
-    private static final double HITBOX_RADIUS = 17.5;
+    private static final double HITBOX_RADIUS = 25.0;
 
-    private static final int WIDTH = 35;
-    private static final int HEIGHT = 35;
+    private static final int WIDTH = 55;
+    private static final int HEIGHT = 55;
 
     private boolean moving;
     private Point2D.Double lastTrailPosition;
