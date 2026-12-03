@@ -1,5 +1,6 @@
 package map;
 
+import game.SteamHazard;
 import model.Enemy;
 import model.boss.Boss1;
 import model.boss.Boss4;
@@ -108,7 +109,10 @@ public class MapGenerator {
         // Thêm đèn
         populateLights(map);
 
-        if (floorLevel == 2) placeFloor2Pickups(map);
+        if (floorLevel == 2) {
+            placeFloor2Pickups(map);
+            placeSteamHazards(map);
+        }
         return map;
     }
 
@@ -127,7 +131,8 @@ public class MapGenerator {
         }
 
         List<String> notes = new ArrayList<>(List.of("pipedream_air", "pipedream_pipes",
-                "pipedream_antidote", "pipedream_key", "pipedream_entities", "pipedream_three_keys"));
+                "pipedream_antidote", "pipedream_key", "pipedream_entities", "pipedream_three_keys",
+                "pipedream_steam", "pipedream_steam_keys"));
         Collections.shuffle(notes, rand);
         rooms.add(map.getSpawnRoom());
         int placed = 0;
@@ -140,6 +145,59 @@ public class MapGenerator {
                 if (placed == notes.size()) return;
             }
         }
+    }
+
+    private void placeSteamHazards(WorldMap map) {
+        List<Room> candidates = new ArrayList<>();
+        for (Room room : map.getRooms()) {
+            if (room.getRoomType() == Room.RoomType.NORMAL) candidates.add(room);
+        }
+        Collections.shuffle(candidates, rand);
+        int remaining = (int) Math.round(candidates.size() * 0.35);
+        for (Room room : candidates) {
+            if (remaining == 0) return;
+            List<SteamHazard> spots = findSteamHazardSpots(room);
+            if (spots.isEmpty()) continue;
+
+            SteamHazard first = spots.get(rand.nextInt(spots.size()));
+            room.getSteamHazards().add(first);
+            remaining--;
+            if (rand.nextBoolean()) {
+                spots.removeIf(spot -> spot.getPlacementBounds().intersects(first.getPlacementBounds()));
+                if (!spots.isEmpty()) room.getSteamHazards().add(spots.get(rand.nextInt(spots.size())));
+            }
+        }
+    }
+
+    private List<SteamHazard> findSteamHazardSpots(Room room) {
+        List<SteamHazard> spots = new ArrayList<>();
+        int westFloorX = room.getPadX() + 2;
+        int eastFloorX = room.getWidth() - room.getPadX() - 3;
+        int roomSpan = (eastFloorX - westFloorX + 1) * Room.TILE_SIZE;
+        for (Direction wall : List.of(Direction.WEST, Direction.EAST)) {
+            Direction direction = wall.opposite();
+            int floorX = wall == Direction.WEST ? westFloorX : eastFloorX;
+            int nozzleX = (floorX + (wall == Direction.EAST ? 1 : 0)) * Room.TILE_SIZE;
+            for (int y = room.getPadY() + 5; y <= room.getHeight() - room.getPadY() - 4; y++) {
+                if (room.hasDoor(wall) && Math.abs(y - room.getDoorOffset(wall)) <= 2) continue;
+                if (room.hasDoor(direction) && Math.abs(y - room.getDoorOffset(direction)) <= 2) continue;
+                if (room.getTile(floorX, y) != TileType.FLOOR
+                        || room.getTile(floorX + wall.getDx(), y) != TileType.WALL) continue;
+
+                // Thân ống nằm trên tường, kiểm tra va chạm ở phần hơi vươn vào sàn.
+                SteamHazard hazard = new SteamHazard(nozzleX, y * Room.TILE_SIZE + Room.TILE_SIZE / 2,
+                        direction, roomSpan, rand.nextDouble() * 8);
+                if (!room.checkCollision(hazard.getMaxPlumeBounds()) && !overlapsPickup(room, hazard)) {
+                    spots.add(hazard);
+                }
+            }
+        }
+        return spots;
+    }
+
+    private boolean overlapsPickup(Room room, SteamHazard hazard) {
+        Rectangle bounds = hazard.getPlacementBounds();
+        return room.getPickups().stream().anyMatch(pickup -> bounds.intersects(pickup.prop().getBounds()));
     }
 
     private Point chooseFloor2PickupSpot(Room room) {

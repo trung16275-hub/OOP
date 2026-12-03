@@ -1,6 +1,8 @@
 package screens;
 
 import game.MainGame;
+import game.SteamHazard;
+import game.SteamState;
 import map.*;
 import model.Combatant;
 import model.Enemy;
@@ -155,6 +157,7 @@ public class GameRenderer {
         renderWallAmbientOcclusion(g2, room);
 
         renderEntitiesAndPropsYSorted(g2, room, player, playerDeathElapsedMs);
+        renderSteamHazards(g2, room);
         renderProjectiles(g2, projectiles);
         renderEnemyProjectiles(g2, enemyProjectiles);
         renderForegroundLowerWalls(g2, room);
@@ -262,6 +265,52 @@ public class GameRenderer {
         BufferedImage sprite = getCachedImage(prop.spriteKey());
         if (sprite != null) {
             g2.drawImage(sprite, prop.x(), prop.y(), prop.width(), prop.height(), null);
+        }
+    }
+
+    private void renderSteamHazards(Graphics2D g2, Room room) {
+        for (SteamHazard hazard : room.getSteamHazards()) {
+            Rectangle pipe = hazard.getPipeBounds();
+            boolean east = hazard.getDirection() == Direction.EAST;
+            SteamState state = hazard.getState();
+            double elapsed = hazard.getElapsed();
+            int shake = state == SteamState.WARNING ? (int) Math.round(1.5 * Math.sin(elapsed * 42)) : 0;
+            BufferedImage sprite = getCachedImage(SteamHazard.PIPE_SPRITE);
+            if (sprite != null) {
+                int originX = pipe.x + shake + (east ? 0 : pipe.width);
+                g2.drawImage(sprite, originX, pipe.y, east ? pipe.width : -pipe.width, pipe.height, null);
+            }
+            if (state == SteamState.NORMAL) continue;
+
+            Graphics2D steam = (Graphics2D) g2.create();
+            try {
+                Shape plume = hazard.getPlume();
+                Rectangle bounds = plume.getBounds();
+                boolean active = state == SteamState.ACTIVE;
+                double origin = east ? bounds.getMinX() : bounds.getMaxX();
+                int direction = east ? 1 : -1;
+
+                // Vẽ và cắt hơi theo đúng hình dùng để tính sát thương.
+                steam.clip(plume);
+                if (active) {
+                    steam.setColor(new Color(217, 222, 225, 105));
+                    steam.fill(plume);
+                }
+                int puffs = active ? Math.max(12, bounds.width / 22) : 4;
+                double reach = bounds.width;
+                for (int i = 0; i < puffs; i++) {
+                    double progress = (elapsed * (active ? 1.9 : 1.15) + (double) i / puffs) % 1.0;
+                    double x = origin + direction * progress * reach;
+                    double y = bounds.getCenterY() + Math.sin(i * 2.4 + elapsed * 5) * (active ? 8 : 4);
+                    double width = (active ? 16 : 6) + progress * (active ? 24 : 8);
+                    double height = width * 0.58;
+                    int alpha = (int) ((active ? 147 : 93) * (1 - 0.55 * progress));
+                    steam.setColor(new Color(237, 240, 242, alpha));
+                    steam.fill(new Ellipse2D.Double(x - width / 2, y - height / 2, width, height));
+                }
+            } finally {
+                steam.dispose();
+            }
         }
     }
 

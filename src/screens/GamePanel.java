@@ -4,6 +4,8 @@ import audio.SoundId;
 import audio.SoundService;
 import game.MainGame;
 import game.StartingLoadout;
+import game.SteamHazard;
+import game.SteamState;
 import map.Direction;
 import map.FloorTheme;
 import map.MapGenerator;
@@ -50,6 +52,7 @@ public class GamePanel extends JPanel implements Runnable {
     private int currentFloor;
     private static final long INFECTION_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(2);
     private long lastInfectionTickNanos;
+    private long lastSteamUpdateNanos;
 
     // Key Handling
     private KeyHandler keyH = new KeyHandler();
@@ -121,7 +124,9 @@ public class GamePanel extends JPanel implements Runnable {
 
     private void update() {
         synchronized (stateLock) {
-            updateFloorInfection(System.nanoTime());
+            long now = System.nanoTime();
+            updateFloorInfection(now);
+            updateSteamHazards(now);
             if (keyH.consumeMutePress()) {
                 if (!SoundService.get().toggleMute()) {
                     SoundService.play(SoundId.UI_CLICK);
@@ -169,6 +174,24 @@ public class GamePanel extends JPanel implements Runnable {
             player.changeInfection((int) Math.min(100, ticks));
             lastInfectionTickNanos += ticks * INFECTION_INTERVAL_NANOS;
         }
+    }
+
+    private void updateSteamHazards(long now) {
+        if (currentFloor != FloorTheme.LEVEL_2_PIPEDREAM.getFloorLevel() || player.isDead()) return;
+        double seconds = lastSteamUpdateNanos == 0 ? 0 : (now - lastSteamUpdateNanos) / 1_000_000_000.0;
+        lastSteamUpdateNanos = now;
+        // Các phòng khác vẫn chạy chu kỳ, nhưng chỉ phòng hiện tại có thể gây sát thương.
+        for (Room floorRoom : worldMap.getRooms()) {
+            Player occupant = floorRoom == room ? player : null;
+            for (SteamHazard hazard : floorRoom.getSteamHazards()) {
+                SteamState previous = hazard.getState();
+                hazard.update(seconds, worldMap.getKeysCollected(), occupant);
+                if (occupant != null && previous == SteamState.NORMAL && hazard.getState() == SteamState.WARNING) {
+                    SoundService.play(SoundId.ENEMY_ACID_SIZZLE);
+                }
+            }
+        }
+        if (player.isDead()) openNote = null;
     }
 
     private long getPlayerDeathElapsedMs() {
@@ -367,6 +390,7 @@ if (e instanceof Deathmoth deathmoth) {
 
     private void createFloor() {
         lastInfectionTickNanos = 0;
+        lastSteamUpdateNanos = 0;
         clearRoomProjectilesAndEffects();
         worldMap = mapGenerator.generateFloor(currentFloor, 8);
         room = worldMap.getSpawnRoom();

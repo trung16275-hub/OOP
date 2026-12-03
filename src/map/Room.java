@@ -1,5 +1,6 @@
 package map;
 
+import game.SteamHazard;
 import model.Enemy;
 import model.Combatant;
 import model.prop.RoomProp;
@@ -67,6 +68,7 @@ public class Room {
     private final List<Enemy> enemies = new ArrayList<>();
     private Player player;
     private final List<Pickup> pickups = new ArrayList<>();
+    private final List<SteamHazard> steamHazards = new ArrayList<>();
     private final Map<Direction, Boolean> doors = new EnumMap<>(Direction.class);
     private final Set<Direction> lockedDoors = EnumSet.noneOf(Direction.class);
 
@@ -502,6 +504,10 @@ public class Room {
 
     public List<Pickup> getPickups() {
         return pickups;
+    }
+
+    public List<SteamHazard> getSteamHazards() {
+        return steamHazards;
     }
 
     public Pickup findNearestPickup(Rectangle playerBounds) {
