@@ -3,7 +3,7 @@ package model.puzzle;
 import java.util.Random;
 
 public final class BlackoutController {
-    public enum State { NORMAL, DIMMING, BLACKOUT, RECOVERY }
+    public enum State { NORMAL, WARNING, BLACKOUT, RECOVERY }
 
     private final Random random;
     private State state;
@@ -27,8 +27,8 @@ public final class BlackoutController {
             if (state == State.BLACKOUT) blackoutTime += duration - previousElapsed;
             double overflow = elapsed - duration;
             enter(switch (state) {
-                case NORMAL -> State.DIMMING;
-                case DIMMING -> State.BLACKOUT;
+                case NORMAL -> State.WARNING;
+                case WARNING -> State.BLACKOUT;
                 case BLACKOUT -> State.RECOVERY;
                 case RECOVERY -> State.NORMAL;
             }, corrupted);
@@ -44,11 +44,13 @@ public final class BlackoutController {
         elapsed = 0;
         duration = switch (next) {
             case NORMAL -> corrupted ? random.nextDouble(10, 15) : random.nextDouble(15, 25);
-            case DIMMING -> corrupted ? 4 : 6;
+            case WARNING -> 5;
             case BLACKOUT -> corrupted ? random.nextDouble(12, 15) : random.nextDouble(8, 12);
             case RECOVERY -> 2;
         };
     }
+
+    public double remaining() { return duration - elapsed; }
 
     public State state() { return state; }
 
@@ -57,7 +59,7 @@ public final class BlackoutController {
         float smooth = t * t * (3 - 2 * t);
         return switch (state) {
             case NORMAL -> 0;
-            case DIMMING -> smooth;
+            case WARNING -> smooth;
             case BLACKOUT -> 1;
             case RECOVERY -> 1 - smooth;
         };

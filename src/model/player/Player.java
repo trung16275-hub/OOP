@@ -233,13 +233,19 @@ public class Player extends Combatant {
     }
 
     public void updateMovement(double moveX, double moveY, Room room) {
+        updateMovement(moveX, moveY, room, 1);
+    }
+
+    public void cancelDash() { dashEndTime = 0; }
+
+    public void updateMovement(double moveX, double moveY, Room room, double roomMultiplier) {
         if (isMovementLocked()) {
             move(0, 0, room);
         } else if (isDashing()) {
             move(getDashDirectionX() * DASH_SPEED_MULTIPLIER,
                     getDashDirectionY() * DASH_SPEED_MULTIPLIER, room);
         } else {
-            double multiplier = movementEffects.getSpeedMultiplier();
+            double multiplier = movementEffects.getSpeedMultiplier() * roomMultiplier;
             move(moveX * multiplier, moveY * multiplier, room);
         }
     }
@@ -299,7 +305,7 @@ public class Player extends Combatant {
 
     public void equip(Weapon weapon) {
         this.currentWeapon = weapon;
-        System.out.println("Đã trang bị: " + weapon.getName());
+        if (weapon != null) System.out.println("Đã trang bị: " + weapon.getName());
     }
 
     public MovementEffects getMovementEffects() {

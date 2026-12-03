@@ -43,7 +43,7 @@ public class MapGenerator {
      * Sinh toàn bộ tầng hầm ngục với số lượng phòng mục tiêu.
      */
     public WorldMap generateFloor(int floorLevel, int targetRooms) {
-        if (floorLevel == 1) targetRooms = Math.max(4, targetRooms);
+        if (floorLevel == 1) targetRooms = Math.max(5, targetRooms);
         WorldMap map = new WorldMap(floorLevel);
         int spawnX = 3;
         int spawnY = 3;
@@ -98,9 +98,17 @@ public class MapGenerator {
                     .filter(room -> room.getRoomType() == Room.RoomType.NORMAL).toList();
             // Leave the first combat room in place.
             Room slot = normalRooms.get(rand.nextInt(1, normalRooms.size()));
-            Room puzzle = new Room(Room.RoomSize.SCREEN, Room.RoomType.PASSWORD_PUZZLE);
+            Room puzzle = new Room(Room.RoomSize.BIG, Room.RoomType.PASSWORD_PUZZLE);
             puzzle.setCleared(true);
             map.addRoom(slot.getGridX(), slot.getGridY(), puzzle);
+            List<Room> puppetSlots = normalRooms.subList(1, normalRooms.size()).stream()
+                    .filter(room -> room != slot).toList();
+            Room puppetSlot = puppetSlots.get(rand.nextInt(puppetSlots.size()));
+            Room puppet = new Room(Room.RoomSize.BIG, Room.RoomType.PUPPET_PUZZLE);
+            for (Direction dir : Direction.values()) {
+                puppet.setDoorOffset(dir, dir.getDx() == 0 ? 24 : 14);
+            }
+            map.addRoom(puppetSlot.getGridX(), puppetSlot.getGridY(), puppet);
         }
 
         // Đục cửa đối xứng giữa các phòng kề nhau
@@ -111,13 +119,7 @@ public class MapGenerator {
 
         // Sinh quái vật vào các phòng
         populateEnemies(map, floorLevel);
-        if (floorLevel == 1) {
-            addFloorKey(map.getSpawnRoom(), map);
-            Room combatRoom = map.getRooms().stream()
-                    .filter(room -> room.getRoomType() == Room.RoomType.NORMAL && !room.getEnemies().isEmpty())
-                    .findFirst().orElseThrow();
-            addFloorKey(combatRoom, map);
-        }
+        if (floorLevel == 1) addFloorKey(map.getSpawnRoom(), map);
 
         // Thêm đèn
         populateLights(map);
@@ -163,7 +165,7 @@ public class MapGenerator {
 
                 if (map.hasRoom(nx, ny)) {
                     // Determine door position using the seed if not already set
-                    if (!r.getDoors().containsKey(dir)) {
+                    if (r.getRoomType() != Room.RoomType.PUPPET_PUZZLE && !r.getDoors().containsKey(dir)) {
                         int offset;
 
                         if (dir == Direction.NORTH || dir == Direction.SOUTH) {
@@ -249,7 +251,7 @@ private void populateEnemies(WorldMap map, int floorLevel) {
                 r.setCleared(true);
             }
 
-        } else {
+        } else if (r.getRoomType() != Room.RoomType.PUPPET_PUZZLE) {
             r.setCleared(true);
         }
     }

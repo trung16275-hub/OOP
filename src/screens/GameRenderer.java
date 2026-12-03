@@ -13,6 +13,9 @@ import model.pickup.Pickup;
 import model.player.Player;
 import model.prop.RoomProp;
 import model.puzzle.PasswordPuzzle;
+import model.puppet.PuppetPuzzle;
+import model.puppet.MindSmiler;
+import model.puppet.PlayerIllusion;
 import model.weapon.melee.Bat;
 import model.weapon.firearm.Firearm;
 import model.weapon.firearm.Pistol;
@@ -35,6 +38,7 @@ import java.util.List;
 
 
 public class GameRenderer {
+    private final PuppetRoomRenderer puppetRenderer = new PuppetRoomRenderer();
     private final PuzzleRenderer puzzleRenderer = new PuzzleRenderer();
     private static final Color DECAYED_WALL_TINT = new Color(83, 72, 32, 91);
     private static final Color DECAYED_FLOOR_TINT = new Color(39, 31, 14, 100);
@@ -130,24 +134,24 @@ public class GameRenderer {
     void render(Graphics2D g2, Player player, Room room, WorldMap worldMap,
                 List<Projectile> projectiles, long playerDeathElapsedMs,
                 List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects) {
+        PuppetPuzzle activePuppet = room.getPuppetPuzzle();
+        if (activePuppet != null && activePuppet.mindSmiler() != null) {
+            renderMind(g2, player, activePuppet);
+            return;
+        }
         // 1. Fill entire screen with the abyss/void color BEFORE camera translation
         g2.setColor(Color.BLACK);
         g2.fillRect(0, 0, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
 
-        int roomPxWidth = room.getWidth() * Room.TILE_SIZE;
-        int roomPxHeight = room.getHeight() * Room.TILE_SIZE;
-
-        int camX = roomPxWidth <= MainGame.WINDOW_WIDTH
-                ? -(MainGame.WINDOW_WIDTH - roomPxWidth) / 2
-                : (int) Math.max(0, Math.min(player.getX() - MainGame.WINDOW_WIDTH / 2, roomPxWidth - MainGame.WINDOW_WIDTH));
-        int camY = roomPxHeight <= MainGame.WINDOW_HEIGHT
-                ? -(MainGame.WINDOW_HEIGHT - roomPxHeight) / 2
-                : (int) Math.max(0, Math.min(player.getY() - MainGame.WINDOW_HEIGHT / 2, roomPxHeight - MainGame.WINDOW_HEIGHT));
+        Rectangle viewport = room.viewport(player, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
+        int camX = viewport.x;
+        int camY = viewport.y;
         // 2. Translate world
         g2.translate(-camX, -camY);
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         // 3. Render room & entities
         PasswordPuzzle puzzle = room.getPasswordPuzzle();
+        PuppetPuzzle puppet = room.getPuppetPuzzle();
         renderRoom(g2, room);
         if (puzzle != null) puzzleRenderer.renderRoomDetails(g2, puzzle);
         renderDecals(g2, room.getFloorDecals());
@@ -165,12 +169,16 @@ public class GameRenderer {
         renderProjectiles(g2, projectiles);
         renderEnemyProjectiles(g2, enemyProjectiles);
         renderForegroundLowerWalls(g2, room);
+        if (puppet != null) {
+            puppetRenderer.renderStations(g2, puppet);
+            if (player != null) puppetRenderer.renderStrings(g2, puppet, player);
+        }
 
         g2.translate(camX, camY); // reset before rendering HUD/minimap
 
         lightSystem.render(g2, player, room, camX, camY);
         g2.translate(-camX, -camY);
-        if (SHOW_COMBAT_DEBUG && puzzle == null) {
+        if (SHOW_COMBAT_DEBUG && puzzle == null && puppet == null) {
             for (Enemy enemy : room.getEnemies()) {
                 if (enemy != null && !enemy.isDead()
                         && !(enemy instanceof Boss4 boss4 && boss4.isSubmergedInWall())) {
@@ -193,7 +201,15 @@ public class GameRenderer {
         if (player != null && !player.isDead()) {
             Rectangle playerBounds = player.getMovementBounds();
             String noteId = room.findNearbyEnemyNote(playerBounds);
-            if (puzzle != null && puzzle.canUseTerminal(playerBounds) && !puzzle.corruption().transitioning()) {
+            PuppetPuzzle.Station station = puppet == null ? null : puppet.nearby(playerBounds);
+            if (station != null && puppet.canOpenOverlay()) {
+                String prompt = switch (station.kind()) {
+                    case HINT -> "Read hint";
+                    case ALTAR -> "Approach the pillar";
+                    case TERMINAL -> "Use access terminal";
+                };
+                renderPickupPrompt(g2, prompt);
+            } else if (puzzle != null && puzzle.canUseTerminal(playerBounds) && !puzzle.corruption().transitioning()) {
                 renderPickupPrompt(g2, "Use access terminal");
             } else if (noteId != null && EnemyNote.find(noteId) != null) {
                 renderPickupPrompt(g2, "Đọc hồ sơ");
@@ -213,11 +229,30 @@ public class GameRenderer {
         }
 
         renderRoomTransitionVfx(g2);
+        if (puppet != null) puppetRenderer.renderSequence(g2, puppet, vhsGrainFrames);
         if (puzzle != null) {
             if (player != null) puzzleRenderer.renderEntity(g2, puzzle, player, camX, camY);
             puzzleRenderer.renderScreenEffects(g2, puzzle, vhsGrainFrames);
         }
 
+    }
+
+    private void renderMind(Graphics2D g, Player player, PuppetPuzzle puppet) {
+        MindSmiler mind = puppet.mindSmiler();
+        g.setColor(Color.BLACK);
+        g.fillRect(0, 0, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        if (mind.phase() != MindSmiler.Phase.BLACKOUT && mind.phase() != MindSmiler.Phase.REVEAL) {
+            renderRoom(g, mind.room());
+            renderWallAmbientOcclusion(g, mind.room());
+            puppetRenderer.renderWakeDoor(g, mind);
+            renderPlayer(g, player, 0);
+            puppetRenderer.renderStrings(g, puppet, player);
+            renderForegroundLowerWalls(g, mind.room());
+            lightSystem.render(g, player, mind.room(), 0, 0);
+        }
+        puppetRenderer.renderMindEffects(g, mind, player, vhsGrainFrames);
+        if (mind.nearDoor(player)) renderPickupPrompt(g, "WAKE UP");
     }
 
     //Load theme refer to floor
@@ -608,6 +643,30 @@ public class GameRenderer {
         }
     }
 
+    private void renderIllusion(Graphics2D g, Player player, PlayerIllusion illusion) {
+        var pose = illusion.pose();
+        String sprite = getPlayerSpriteKey(player);
+        String state = pose.moving() ? "walk" : "idle";
+        BufferedImage[] frames = animations.getFrames(illusion.interacting() ? "player.interact" : sprite + "." + state);
+        if (frames == null || frames.length == 0) return;
+        int frameDuration = pose.moving() ? PLAYER_WALK_FRAME_DURATION_MS : PLAYER_IDLE_FRAME_DURATION_MS;
+        int frameIndex = (int) (System.currentTimeMillis() / frameDuration % frames.length);
+        BufferedImage frame = frames[frameIndex];
+        int height = player.getHeight();
+        int width = Math.round(frame.getWidth() * (float) height / frame.getHeight());
+        int x = (int) pose.x() + (player.getWidth() - width) / 2;
+        if (sprite.equals("player_bat") && !illusion.interacting()) {
+            float[] offsets = pose.moving() ? BAT_WALK_BODY_OFFSETS : BAT_IDLE_BODY_OFFSETS;
+            if (frameIndex < offsets.length) {
+                int bodyX = (int) pose.x() + (pose.left() ? 43 : 17);
+                x = Math.round(bodyX - width / 2f + (pose.left() ? 1 : -1) * offsets[frameIndex] * height);
+            }
+        }
+        int shadowX = (int) pose.x() + (pose.left() ? 43 : 17);
+        renderContactShadow(g, shadowX, (int) pose.y() + height + 2, 40, 14);
+        g.drawImage(frame, pose.left() ? x + width : x, (int) pose.y(), pose.left() ? -width : width, height, null);
+    }
+
     private void renderProjectiles(Graphics2D g2, List<Projectile> projectiles) {
         g2.setColor(new Color(255, 220, 90));
         for (Projectile projectile : projectiles) {
@@ -819,6 +878,8 @@ public class GameRenderer {
     private void renderRoom(Graphics2D g2, Room room) {
         int tileSize = Room.TILE_SIZE;
         BufferedImage portalImg = getCachedImage(portalSpritePath);
+        int stage = room.getPuppetPuzzle() == null ? 0 : room.getPuppetPuzzle().wearStage();
+        Color puppetFloorTint = stage == 0 ? null : new Color(35, 26, 15, stage * 17);
         boolean decayed = room.getPasswordPuzzle() != null && room.getPasswordPuzzle().corruption().showDecay();
 
         for (int x = 0; x < room.getWidth(); x++) {
@@ -837,10 +898,11 @@ public class GameRenderer {
                             break;
                         }
                         String floorOverride = room.getFloorTileOverride(x, y);
-                        if (decayed && type == TileType.FLOOR) {
+                        if ((decayed || stage >= 2) && type == TileType.FLOOR) {
                             int wear = Math.floorMod(x * 31 ^ y * 73, 23);
                             if (wear == 0) floorOverride = LOBBY_WEAR + "tile_floor_damp_carpet.png";
                             if (wear == 1) floorOverride = LOBBY_WEAR + "tile_floor_stain_mold.png";
+                            if (stage >= 3 && wear == 2) floorOverride = "/floor1/tiles/tile_floor_cracked.png";
                         }
                         BufferedImage overrideImg = floorOverride != null ? getCachedImage(floorOverride) : null;
                         if (overrideImg != null) {
@@ -857,6 +919,9 @@ public class GameRenderer {
                         }
                         if (decayed && type == TileType.FLOOR) {
                             g2.setColor(DECAYED_FLOOR_TINT);
+                            g2.fillRect(px, py, tileSize, tileSize);
+                        } else if (puppetFloorTint != null && type == TileType.FLOOR) {
+                            g2.setColor(puppetFloorTint);
                             g2.fillRect(px, py, tileSize, tileSize);
                         }
                     }
@@ -955,10 +1020,12 @@ public class GameRenderer {
         int doorY = room.getDoorOffset(sideDir);
         String wallOverride = room.getWallTileOverride(x, y);
         boolean decayed = room.getPasswordPuzzle() != null && room.getPasswordPuzzle().corruption().showDecay();
-        if (decayed && openSouth) {
+        int stage = room.getPuppetPuzzle() == null ? 0 : room.getPuppetPuzzle().wearStage();
+        if ((decayed || stage >= 2) && openSouth) {
             int wear = Math.floorMod(x * 53 ^ y * 29, 13);
             if (wear == 0) wallOverride = LOBBY_WEAR + "wall_wallpaper_water_stain.png";
             if (wear == 1) wallOverride = LOBBY_WEAR + "wall_wallpaper_torn_b.png";
+            if (stage >= 3 && wear == 2) wallOverride = LOBBY_WEAR + "wall_wallpaper_peeling_corner.png";
         }
 
         // 1. North Wall Decorative Wallpaper Stack (shifted by padY and padX)
@@ -1007,6 +1074,9 @@ public class GameRenderer {
             g2.drawImage(img, px, py, tileSize, tileSize, null);
             if (decayed) {
                 g2.setColor(DECAYED_WALL_TINT);
+                g2.fillRect(px, py, tileSize, tileSize);
+            } else if (stage > 0) {
+                g2.setColor(new Color(60, 42, 23, stage * 19));
                 g2.fillRect(px, py, tileSize, tileSize);
             }
             if (interiorFacade) {
@@ -1329,6 +1399,12 @@ public class GameRenderer {
         if (player != null) {
             int sortY = (int) Math.round(player.getY() + player.getHeight());
             entries.add(new RenderEntry(sortY, () -> renderPlayer(g2, player, playerDeathElapsedMs)));
+            if (room.getPuppetPuzzle() != null) {
+                for (PlayerIllusion illusion : room.getPuppetPuzzle().illusions()) {
+                    int feetY = (int) illusion.pose().y() + player.getHeight();
+                    entries.add(new RenderEntry(feetY, () -> renderIllusion(g2, player, illusion)));
+                }
+            }
         }
 
         entries.sort(Comparator.comparingInt(RenderEntry::sortY));

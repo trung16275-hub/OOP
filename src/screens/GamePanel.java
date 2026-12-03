@@ -12,6 +12,10 @@ import model.Enemy;
 import model.Projectile;
 import model.RoomEffect;
 import model.puzzle.PasswordPuzzle;
+import model.puppet.PuppetPuzzle;
+import model.puppet.PuppetSacrifice;
+import model.weapon.firearm.Firearm;
+import model.weapon.melee.MeleeWeapon;
 import model.weapon.Weapon;
 import model.weapon.firearm.Pistol;
 import model.creep.Deathmoth;
@@ -56,6 +60,7 @@ public class GamePanel extends JPanel implements Runnable {
     private GameRenderer renderer;
     private EnemyNote openNote;
     private final KeypadUI keypad = new KeypadUI();
+    private final PuppetUI puppetUI = new PuppetUI();
     private long lastUpdateNanos;
 
     public GamePanel(MainGame mainFrame) {
@@ -67,7 +72,9 @@ public class GamePanel extends JPanel implements Runnable {
             @Override
             public void keyPressed(KeyEvent event) {
                 synchronized (stateLock) {
-                    if (keypad.isOpen() && !player.isDead()) {
+                    if (puppetUI.isOpen() && !player.isDead()) {
+                        puppetUI.keyPressed(event, room.getPuppetPuzzle(), player);
+                    } else if (keypad.isOpen() && !player.isDead()) {
                         keypad.keyPressed(event, room.getPasswordPuzzle(), player);
                     } else {
                         keyH.keyPressed(event);
@@ -109,6 +116,7 @@ public class GamePanel extends JPanel implements Runnable {
         this.currentFloor = 1;
         this.openNote = null;
         keypad.close();
+        puppetUI.reset();
         lastUpdateNanos = 0;
 
         this.player = new Player();
@@ -122,7 +130,14 @@ public class GamePanel extends JPanel implements Runnable {
 
     }
 
-    private void toggleWeapon() {
+    private void toggleWeapon(PuppetPuzzle puppet) {
+        if (puppet != null && puppet.has(PuppetSacrifice.HANDS)) {
+            int index = weapons.indexOf(player.getCurrentWeapon());
+            if (!weapons.isEmpty() && weapons.get((index + 1) % weapons.size()) instanceof Firearm) {
+                puppet.notifyHands();
+                return;
+            }
+        }
         if (weapons.size() < 2) {
             return;
         }
@@ -173,6 +188,7 @@ public class GamePanel extends JPanel implements Runnable {
                 updateState(delta);
             }
             if (player.isDead()) {
+                puppetUI.reset();
                 if (playerDeathStartNanos == 0) {
                     playerDeathStartNanos = System.nanoTime();
                 }
@@ -190,6 +206,36 @@ public class GamePanel extends JPanel implements Runnable {
 
     private void updateState(double delta) {
         PasswordPuzzle puzzle = room.getPasswordPuzzle();
+        PuppetPuzzle puppet = room.getPuppetPuzzle();
+        boolean legs = puppet != null && puppet.has(PuppetSacrifice.LEGS);
+        if (puppet != null) {
+            if (legs) player.cancelDash();
+            if (puppet.has(PuppetSacrifice.HANDS) && player.getCurrentWeapon() instanceof Firearm) {
+                Weapon fallback = weapons.stream().filter(MeleeWeapon.class::isInstance).findFirst().orElse(null);
+                player.equip(fallback);
+                player.stopAttackAnimation();
+            }
+            if (puppet.mindSmiler() != null) {
+                keyH.consumeWeaponSwitchPress();
+                player.stopAttackAnimation();
+                double dx = (keyH.rightPressed ? 1 : 0) - (keyH.leftPressed ? 1 : 0);
+                double dy = (keyH.downPressed ? 1 : 0) - (keyH.upPressed ? 1 : 0);
+                puppet.updateMind(player, delta, dx, dy, keyH.consumeDashPress(), keyH.consumePickupPress());
+                renderer.getLightSystem().update(room, player, delta);
+                return;
+            }
+            if (puppetUI.isOpen() || puppet.locked()) {
+                keyH.consumePickupPress();
+                keyH.consumeDashPress();
+                keyH.consumeWeaponSwitchPress();
+                player.setMoving(false);
+                player.stopAttackAnimation();
+                puppet.update(player, delta, 0, 0, puppetUI.isOpen());
+                puppetUI.update(puppet, delta);
+                renderer.getLightSystem().update(room, player, delta);
+                return;
+            }
+        }
         if (puzzle != null && (keypad.isOpen() || puzzle.corruption().transitioning())) {
             keyH.consumePickupPress();
             keyH.consumeDashPress();
@@ -205,7 +251,7 @@ public class GamePanel extends JPanel implements Runnable {
 
         //1. Cập nhật nhân vật
         if (keyH.consumeWeaponSwitchPress()) {
-            toggleWeapon();
+            toggleWeapon(puppet);
         }
 
         double moveX = 0;
@@ -221,7 +267,7 @@ public class GamePanel extends JPanel implements Runnable {
             moveY *= 0.7071;
         }
 
-        if (keyH.consumeDashPress()) {
+        if (keyH.consumeDashPress() && !legs) {
             player.startDash(moveX, moveY);
         }
 
@@ -233,8 +279,17 @@ public class GamePanel extends JPanel implements Runnable {
 
         double previousX = player.getX();
         double previousY = player.getY();
-        player.updateMovement(moveX, moveY, room);
+        player.updateMovement(moveX, moveY, room, legs ? 0.5 : 1);
         if (keyH.consumePickupPress()) {
+            PuppetPuzzle.Station station = puppet == null ? null : puppet.nearby(player.getMovementBounds());
+            if (station != null && puppet.canOpenOverlay()) {
+                puppetUI.open(station);
+                player.cancelDash();
+                player.setMoving(false);
+                player.stopAttackAnimation();
+                player.startInteractAnimation();
+                return;
+            }
             if (puzzle != null && puzzle.canUseTerminal(player.getMovementBounds())) {
                 keypad.open();
                 player.setMoving(false);
@@ -273,7 +328,12 @@ public class GamePanel extends JPanel implements Runnable {
         if (player.isDashing() || player.isMovementLocked()) {
             player.stopAttackAnimation();
         } else if (keyH.spacePressed) {
-            player.requestWeaponAttack();
+            if (puppet != null && puppet.has(PuppetSacrifice.HANDS)
+                    && player.getCurrentWeapon() instanceof Firearm) {
+                puppet.notifyHands();
+            } else {
+                player.requestWeaponAttack();
+            }
         }
 
         player.updateAction(room, projectiles::add);
@@ -287,6 +347,7 @@ public class GamePanel extends JPanel implements Runnable {
             updatePuzzle(puzzle, delta);
             if (player.isDead()) return;
         }
+        if (puppet != null) puppet.update(player, delta, movedX, movedY, false);
         Direction doorDir = room.checkDoorTrigger(player.getMovementBounds());
         if (doorDir != null) {
             Room nextRoom = worldMap.moveTo(doorDir);
@@ -300,6 +361,7 @@ public class GamePanel extends JPanel implements Runnable {
                 player.setX(spawnPos.x);
                 player.setY(spawnPos.y);
                 player.syncFlashlightPosition();
+                if (room.getPuppetPuzzle() != null) room.getPuppetPuzzle().onEntry(doorDir);
                 clearRoomProjectilesAndEffects();
                 room.getEnemies().forEach(Enemy::onRoomEntered);
                 renderer.triggerRoomTransitionVfx();
@@ -348,7 +410,8 @@ if (e instanceof Deathmoth deathmoth) {
 
         //4. Cap nhat phong
         if (room != null) {
-            if (room.getEnemies().isEmpty()) {
+            if (room.getEnemies().isEmpty()
+                    && (room.getPuppetPuzzle() == null || room.getPuppetPuzzle().completed())) {
                 room.setCleared(true);
                 room.openDoors();
             }
@@ -396,6 +459,7 @@ if (e instanceof Deathmoth deathmoth) {
 
     private void createFloor() {
         keypad.close();
+        puppetUI.reset();
         clearRoomProjectilesAndEffects();
         worldMap = mapGenerator.generateFloor(currentFloor, 8);
         room = worldMap.getSpawnRoom();
@@ -531,6 +595,9 @@ if (e instanceof Deathmoth deathmoth) {
             synchronized (stateLock) {
                 renderer.render(g2, player, room, worldMap, projectiles, getPlayerDeathElapsedMs(),
                         enemyProjectiles, roomEffects);
+                if (puppetUI.isOpen() && !player.isDead()) {
+                    puppetUI.render(g2, room.getPuppetPuzzle());
+                }
                 if (keypad.isOpen() && !player.isDead()) {
                     keypad.render(g2, room.getPasswordPuzzle());
                 }

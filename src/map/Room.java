@@ -7,6 +7,7 @@ import model.pickup.ContainerPickup;
 import model.pickup.Pickup;
 import model.player.Player;
 import model.puzzle.PasswordPuzzle;
+import model.puppet.PuppetPuzzle;
 import model.weapon.Weapon;
 import screens.lighting.*;
 
@@ -25,7 +26,8 @@ public class Room {
         SHOP,
         BOSS,
         NORMAL,
-        PASSWORD_PUZZLE;
+        PASSWORD_PUZZLE,
+        PUPPET_PUZZLE;
     }
 
     public enum RoomSize {
@@ -68,6 +70,7 @@ public class Room {
     private final List<Enemy> enemies = new ArrayList<>();
     private Player player;
     private PasswordPuzzle passwordPuzzle;
+    private PuppetPuzzle puppetPuzzle;
     private final List<Pickup> pickups = new ArrayList<>();
     private final Map<Direction, Boolean> doors = new EnumMap<>(Direction.class);
     private final Set<Direction> lockedDoors = EnumSet.noneOf(Direction.class);
@@ -411,6 +414,16 @@ public class Room {
         return false;
     }
 
+    public Rectangle viewport(Player player, int viewWidth, int viewHeight) {
+        int widthPx = width * TILE_SIZE;
+        int heightPx = height * TILE_SIZE;
+        int x = widthPx <= viewWidth ? -(viewWidth - widthPx) / 2
+                : (int) Math.max(0, Math.min(player.getX() - viewWidth / 2, widthPx - viewWidth));
+        int y = heightPx <= viewHeight ? -(viewHeight - heightPx) / 2
+                : (int) Math.max(0, Math.min(player.getY() - viewHeight / 2, heightPx - viewHeight));
+        return new Rectangle(x, y, viewWidth, viewHeight);
+    }
+
     public int getWidth() {
         return width;
     }
@@ -575,6 +588,9 @@ public class Room {
                 playerBounds.getMinY() - bounds.getMaxY()));
         return Math.hypot(dx, dy);
     }
+
+    public PuppetPuzzle getPuppetPuzzle() { return puppetPuzzle; }
+    void setPuppetPuzzle(PuppetPuzzle puzzle) { puppetPuzzle = puzzle; }
 
     public PasswordPuzzle getPasswordPuzzle() { return passwordPuzzle; }
     void setPasswordPuzzle(PasswordPuzzle puzzle) { this.passwordPuzzle = puzzle; }

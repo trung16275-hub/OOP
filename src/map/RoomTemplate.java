@@ -4,11 +4,12 @@ import model.pickup.AmmoPickup;
 import model.pickup.BandagePickup;
 import model.pickup.ContainerPickup;
 import model.pickup.KevlarArmorPickup;
+import model.pickup.FloorKeyPickup;
 import model.pickup.NotePickup;
 import model.pickup.Pickup;
 import model.prop.RoomProp;
 import model.puzzle.PasswordPuzzle;
-import model.puzzle.SafeZone;
+import model.puppet.PuppetPuzzle;
 import screens.lighting.LightSource;
 
 import java.awt.Color;
@@ -282,6 +283,10 @@ public final class RoomTemplate {
             return;
         }
 
+        if (room.getRoomType() == Room.RoomType.PUPPET_PUZZLE) {
+            room.setPuppetPuzzle(new PuppetPuzzle(room, worldMap, new Random(rand.nextLong())));
+            return;
+        }
         Room.RoomType type = room.getRoomType();
         if (type == Room.RoomType.SPAWN) {
             applyFloor1SpawnLayout(room);
@@ -300,26 +305,31 @@ public final class RoomTemplate {
 
     private static void applyPasswordPuzzleLayout(Room room, Random random, WorldMap map) {
         int tile = Room.TILE_SIZE;
-        int[][] partitions = {{6, 8}, {12, 10}, {19, 8}, {25, 10}};
+        int[][] partitions = {{10, 9}, {36, 10}, {13, 19}, {35, 21}};
+        int[][] pillars = {{21, 8}, {26, 11}, {22, 20}, {28, 22}};
+        for (int[] pillar : pillars) {
+            for (int dy = -1; dy <= 0; dy++) room.setTile(pillar[0], pillar[1] + dy, TileType.WALL);
+        }
         List<String> inscriptions = new ArrayList<>(List.of("I \u2014 H", "II \u2014 U", "III \u2014 S", "IV \u2014 T"));
         Collections.shuffle(inscriptions, random);
         List<PasswordPuzzle.Clue> clues = new ArrayList<>();
-        List<SafeZone> zones = new ArrayList<>();
         for (int i = 0; i < partitions.length; i++) {
             int x = partitions[i][0];
             int y = partitions[i][1];
-            for (int dx = -1; dx <= 1; dx++) {
+            for (int dx = -2; dx <= 2; dx++) {
                 room.setTile(x + dx, y - 1, TileType.WALL);
                 room.setTile(x + dx, y, TileType.WALL);
             }
             clues.add(new PasswordPuzzle.Clue(x * tile + tile / 2, y * tile + 23, inscriptions.get(i)));
-            zones.add(new SafeZone(x * tile + tile / 2, (y + 3) * tile + tile / 2, 66, true));
             room.addLight(new LightSource(LightSource.Type.OVERHEAD_PANEL,
                     x * tile + tile / 2, (y - 2) * tile + tile / 2, 144,
                     new Color(255, 244, 188), 0.85f, false));
         }
-        zones.add(new SafeZone(16 * tile, 13 * tile + tile / 2, 66, true));
-        room.setPasswordPuzzle(new PasswordPuzzle(clues, zones, new Random(random.nextLong()), map::collectKey));
+        PasswordPuzzle.Terminal terminal = new PasswordPuzzle.Terminal(24 * tile, 15 * tile);
+        room.addLight(new LightSource(LightSource.Type.OVERHEAD_PANEL, terminal.x(), terminal.y(), 175,
+                new Color(255, 244, 188), 0.85f, false));
+        room.setPasswordPuzzle(new PasswordPuzzle(room, clues, terminal, new Random(random.nextLong()),
+                () -> room.getPickups().add(new FloorKeyPickup(terminal.x() - 12, terminal.y() + 13, map))));
     }
 
     private static void placeFloor1BossPillars(Room room, Random rand) {

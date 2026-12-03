@@ -144,19 +144,16 @@ public class LightSystem {
             drawRadialCutout(x, y, lamp.getRadius(), intensity);
             drawPuzzleFixture(screen, x, y, intensity);
         }
-        for (SafeZone zone : puzzle.safeZones()) {
-            if (!zone.active()) continue;
+        SafeZone zone = puzzle.safeZone();
+        if (zone != null) {
             int x = zone.x() - camX;
             int y = zone.y() - camY;
-            float intensity = puzzle.corruption().transitioning()
-                    ? 0.35f + puzzle.lampIntensity(zone.x()) * 0.64f : (decayed ? 0.89f : 0.98f);
-            // The level layout leaves at least 80 pixels of clearance around every fixture.
-            // The outer falloff ends before a wall and extends just past the protected radius.
-            int radius = zone.radius() + 13;
+            int radius = zone.radius();
+            float strength = decayed ? 0.91f : 1f;
             RadialGradientPaint gradient = new RadialGradientPaint(x, y, radius,
-                    new float[]{0f, 0.55f, 0.83f, 1f}, new Color[]{
-                    new Color(0, 0, 0, intensity), new Color(0, 0, 0, intensity * 0.92f),
-                    new Color(0, 0, 0, intensity * 0.52f), new Color(0, 0, 0, 0)});
+                    new float[]{0f, 0.65f, 0.88f, 1f}, new Color[]{
+                    new Color(0, 0, 0, strength), new Color(0, 0, 0, strength * 0.92f),
+                    new Color(0, 0, 0, strength * 0.58f), new Color(0, 0, 0, 0)});
             lightG.setPaint(gradient);
             lightG.fillOval(x - radius, y - radius, radius * 2, radius * 2);
         }
@@ -166,21 +163,20 @@ public class LightSystem {
                     flashlight.getRadius(), flashlight.getAngle(), flashlight.getCurrentIntensity() * (1 - darkness));
         }
         screen.drawImage(lightMap, 0, 0, null);
-        Graphics2D glow = (Graphics2D) screen.create();
-        try {
-            for (SafeZone zone : puzzle.safeZones()) {
-                if (!zone.active()) continue;
+        if (zone != null) {
+            Graphics2D glow = (Graphics2D) screen.create();
+            try {
                 int x = zone.x() - camX;
                 int y = zone.y() - camY;
-                int radius = zone.radius() + 13;
-                Color tint = decayed ? new Color(223, 215, 193, 39) : new Color(255, 239, 190, 48);
-                glow.setPaint(new RadialGradientPaint(x, y, radius, new float[]{0, 1},
-                        new Color[]{tint, new Color(tint.getRed(), tint.getGreen(), tint.getBlue(), 0)}));
+                int radius = zone.radius();
+                Color tint = decayed ? new Color(210, 229, 196, 95) : new Color(255, 241, 175, 115);
+                glow.setPaint(new RadialGradientPaint(x, y, radius, new float[]{0, 0.65f, 1},
+                        new Color[]{tint, new Color(tint.getRed(), tint.getGreen(), tint.getBlue(), tint.getAlpha() / 2),
+                                new Color(tint.getRed(), tint.getGreen(), tint.getBlue(), 0)}));
                 glow.fillOval(x - radius, y - radius, radius * 2, radius * 2);
-                drawPuzzleFixture(glow, x, y - 26, 1);
+            } finally {
+                glow.dispose();
             }
-        } finally {
-            glow.dispose();
         }
     }
 

@@ -1,6 +1,7 @@
 package model.puzzle;
 
 import model.player.Player;
+import map.Room;
 
 import java.awt.Rectangle;
 import java.util.List;
@@ -10,21 +11,28 @@ public final class PasswordPuzzle {
     public static final List<String> PHONE_LETTERS =
             List.of("", "", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ");
 
+    public record Terminal(int x, int y) {}
     public record Clue(int x, int y, String text) {}
     public enum Result { INCOMPLETE, DENIED, GRANTED }
 
     private final Runnable grantKey;
     private final List<Clue> clues;
-    private final List<SafeZone> safeZones;
+    private final Room room;
+    private final Terminal terminal;
+    private final Random random;
+    private final SafeZoneGenerator zoneGenerator = new SafeZoneGenerator();
+    private SafeZone safeZone;
     private final BlackoutController blackout;
     private final RoomCorruptionController corruption;
     private final Smiler smiler = new Smiler();
     private boolean completed;
     private double time;
 
-    public PasswordPuzzle(List<Clue> clues, List<SafeZone> safeZones, Random random, Runnable grantKey) {
+    public PasswordPuzzle(Room room, List<Clue> clues, Terminal terminal, Random random, Runnable grantKey) {
         this.clues = List.copyOf(clues);
-        this.safeZones = List.copyOf(safeZones);
+        this.room = room;
+        this.terminal = terminal;
+        this.random = random;
         this.grantKey = grantKey;
         this.blackout = new BlackoutController(random);
         this.corruption = new RoomCorruptionController(random);
@@ -35,9 +43,11 @@ public final class PasswordPuzzle {
                 || digits.length() != 4) return Result.INCOMPLETE;
         if (!matches(digits)) {
             corruption.onDenied();
+            if (corruption.transitioning()) safeZone = null;
             return Result.DENIED;
         }
         completed = true;
+        safeZone = null;
         grantKey.run();
         blackout.reset(false);
         smiler.update(player, 0, false, false);
@@ -65,21 +75,30 @@ public final class PasswordPuzzle {
             smiler.update(player, delta, false, false);
             return;
         }
-        double exposureTime = blackout.update(delta, corruption.state() == RoomCorruptionController.State.CORRUPTED);
+        boolean corrupted = corruption.state() == RoomCorruptionController.State.CORRUPTED;
+        BlackoutController.State before = blackout.state();
+        double exposureTime = blackout.update(delta, corrupted);
+        if (blackout.state() == BlackoutController.State.WARNING && before != BlackoutController.State.WARNING) {
+            safeZone = zoneGenerator.generate(room, player, blackout.remaining(), random);
+            // A blocked or immobilized player must never start a blackout without a reachable light.
+            if (safeZone == null) blackout.reset(corrupted);
+        }
         boolean inBlackout = blackout.state() == BlackoutController.State.BLACKOUT;
         if (inBlackout || exposureTime > 0) {
             smiler.update(player, exposureTime, true, isSafe(player.getMovementBounds()));
         }
         if (!inBlackout && !player.isDead()) smiler.update(player, 0, false, false);
+        if (!inBlackout && !warning()) safeZone = null;
     }
 
     public void onExit(Player player) {
+        safeZone = null;
         blackout.reset(corruption.state() == RoomCorruptionController.State.CORRUPTED);
         smiler.update(player, 0, false, false);
     }
 
     public boolean isSafe(Rectangle feet) {
-        return safeZones.stream().anyMatch(zone -> zone.contains(feet));
+        return safeZone != null && safeZone.contains(feet);
     }
 
     public boolean canUseTerminal(Rectangle feet) {
@@ -87,8 +106,11 @@ public final class PasswordPuzzle {
                 feet.getCenterY() - terminal().y()) <= 38;
     }
 
-    public SafeZone terminal() { return safeZones.get(safeZones.size() - 1); }
-    public List<SafeZone> safeZones() { return safeZones; }
+    public Terminal terminal() { return terminal; }
+    public SafeZone safeZone() { return safeZone; }
+    public boolean warning() {
+        return !completed && !corruption.transitioning() && blackout.state() == BlackoutController.State.WARNING;
+    }
     public List<Clue> clues() { return clues; }
     public BlackoutController blackout() { return blackout; }
     public RoomCorruptionController corruption() { return corruption; }

@@ -1,9 +1,7 @@
 package screens;
 
 import game.MainGame;
-import map.Room;
 import model.player.Player;
-import model.puzzle.BlackoutController;
 import model.puzzle.PasswordPuzzle;
 import model.puzzle.RoomCorruptionController;
 import model.puzzle.SafeZone;
@@ -25,7 +23,7 @@ final class PuzzleRenderer {
     void renderRoomDetails(Graphics2D graphics, PasswordPuzzle puzzle) {
         Graphics2D g = (Graphics2D) graphics.create();
         try {
-            SafeZone terminal = puzzle.terminal();
+            PasswordPuzzle.Terminal terminal = puzzle.terminal();
             int x = terminal.x();
             int y = terminal.y();
             g.setColor(new Color(30, 32, 28));
@@ -43,8 +41,7 @@ final class PuzzleRenderer {
                 g.drawString(message, x - g.getFontMetrics().stringWidth(message) / 2, y - 20);
             }
 
-            if (!puzzle.completed() && !puzzle.corruption().transitioning()
-                    && puzzle.blackout().state() == BlackoutController.State.DIMMING) {
+            if (puzzle.warning()) {
                 renderClues(g, puzzle);
             }
         } finally {
@@ -85,8 +82,12 @@ final class PuzzleRenderer {
             double x = playerX + side * (225 - 210 * approach);
             double y = Math.max(28, playerY - 80 - 12 * approach);
             if (exposure == 0) {
-                x = playerX < MainGame.WINDOW_WIDTH / 2.0 ? 3 * Room.TILE_SIZE : 28 * Room.TILE_SIZE;
-                y = 5.5 * Room.TILE_SIZE;
+                SafeZone zone = puzzle.safeZone();
+                double left = Math.max(36, playerX - 235);
+                double right = Math.min(MainGame.WINDOW_WIDTH - 36, playerX + 235);
+                x = zone == null || Math.abs(left + camX - zone.x()) > Math.abs(right + camX - zone.x())
+                        ? left : right;
+                y = Math.max(36, Math.min(MainGame.WINDOW_HEIGHT - 36, playerY - 100));
             }
             double scale = 0.48 + 4 * Math.pow(Math.max(0, Math.min(1, (exposure - 0.75) / 1.25)), 2);
             drawFace(graphics, x, y, scale, (float) (0.58 + 0.42 * approach));
@@ -96,7 +97,8 @@ final class PuzzleRenderer {
                 PasswordPuzzle.Clue partition = puzzle.clues().get(0);
                 drawFace(graphics, partition.x() + 53 - camX, partition.y() - 45 - camY, 0.43, 0.48f);
             } else if (event == RoomCorruptionController.Event.SHADOW) {
-                drawShadow(graphics, 27 * Room.TILE_SIZE - camX, 5 * Room.TILE_SIZE - camY);
+                PasswordPuzzle.Clue partition = puzzle.clues().get(2);
+                drawShadow(graphics, partition.x() + 88 - camX, partition.y() - 80 - camY);
             }
         }
     }
@@ -153,6 +155,21 @@ final class PuzzleRenderer {
             graphics.setColor(Color.BLACK);
             graphics.fillRect(0, 0, width, height);
             return;
+        }
+        if (puzzle.warning()) {
+            Graphics2D alert = (Graphics2D) graphics.create();
+            try {
+                alert.setFont(new Font(Font.MONOSPACED, Font.BOLD, 16));
+                String message = "BLACKOUT IMMINENT  /  REACH THE LIGHT";
+                int textWidth = alert.getFontMetrics().stringWidth(message);
+                int x = (width - textWidth) / 2;
+                alert.setColor(new Color(14, 10, 5, 213));
+                alert.fillRect(x - 12, 18, textWidth + 24, 27);
+                alert.setColor(new Color(255, 218, 150));
+                alert.drawString(message, x, 37);
+            } finally {
+                alert.dispose();
+            }
         }
         Graphics2D g = (Graphics2D) graphics.create();
         try {

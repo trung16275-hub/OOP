@@ -157,7 +157,12 @@ final class KeypadUI {
             }
             g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
             g.setColor(new Color(117, 162, 112));
-            g.drawString("ESC  Close", X + 24, Y + HEIGHT - 23);
+            if (puzzle.warning()) {
+                g.setColor(new Color(255, 200, 122));
+                g.drawString("BLACKOUT SOON   ESC  Find light", X + 24, Y + HEIGHT - 23);
+            } else {
+                g.drawString("ESC  Close", X + 24, Y + HEIGHT - 23);
+            }
         } finally {
             g.dispose();
         }
