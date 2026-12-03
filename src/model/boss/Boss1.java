@@ -13,8 +13,8 @@ public class Boss1 extends Boss {
     private static final int DEFAULT_BASE_DAMAGE = 30;
     private static final double DEFAULT_DETECTION_RANGE = 300;
     private static final double DEFAULT_HITBOX_RADIUS = 60;
-    private static final int DEFAULT_WIDTH = 120;
-    private static final int DEFAULT_HEIGHT = 120;
+    private static final int DEFAULT_WIDTH = 180;
+    private static final int DEFAULT_HEIGHT = 180;
 
     // Skill 1: Lao tới
     private static final double DASH_MIN_RANGE = 150;
@@ -42,7 +42,7 @@ public class Boss1 extends Boss {
     private BossState state = BossState.IDLE;
 
     private long stateStartTime;
-    private static final long DEATH_ANIMATION_DURATION_MS = 1100;
+    private static final long DEATH_ANIMATION_DURATION_MS = 1120;
     private long lastDashTime;
     private long lastLungeTime;
 
@@ -262,9 +262,9 @@ public class Boss1 extends Boss {
     // =========================
 
     private static final int LOOP_FRAME_DURATION_MS = 130;
-    private static final int DASH_FRAME_DURATION_MS = 38;
-    private static final int LUNGE_FRAME_DURATION_MS = 44;
-    private static final int DEATH_FRAME_DURATION_MS = 220;
+    private static final int DASH_FRAME_DURATION_MS = 58;
+    private static final int LUNGE_FRAME_DURATION_MS = 50;
+    private static final int DEATH_FRAME_DURATION_MS = 140;
 
     @Override
     public String getSpriteKey() {
