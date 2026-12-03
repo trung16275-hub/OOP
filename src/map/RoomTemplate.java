@@ -28,6 +28,7 @@ import java.util.Random;
  * </ul>
  */
 public final class RoomTemplate {
+    public static final String DULLER_TANK_SPRITE = "/testingenemies/floor3/duller_floor3.png";
 
     // =========================================================================
     // Floor 2 ("Pipe Dreams") Templates
@@ -998,6 +999,9 @@ public final class RoomTemplate {
         int floorMinX = room.getPadX() + 2;
         int floorMaxX = room.getWidth() - room.getPadX() - 3;
         int floorMinY = room.getPadY() + 4;
+        Point tank = room.getCenterSpawnPosition(96, 96);
+        room.addProp(new RoomProp(DULLER_TANK_SPRITE, tank.x + 4 * Room.TILE_SIZE,
+                tank.y - Room.TILE_SIZE, 96, 96, true));
 
         RoomProp plant = new RoomProp("/floor3/props_addon/prop_potted_dead_plant.png",
                 (floorMinX + 2) * Room.TILE_SIZE,

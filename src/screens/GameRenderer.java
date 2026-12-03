@@ -1248,6 +1248,17 @@ public class GameRenderer {
         return file.isFile() ? new FileInputStream(file) : null;
     }
 
+    private void renderDullerTank(Graphics2D g2, RoomProp prop, BufferedImage sheet) {
+        int columns = 5;
+        int rows = 2;
+        int frame = (int) (System.currentTimeMillis() / 140 % (columns * rows));
+        int col = frame % columns;
+        int row = frame / columns;
+        g2.drawImage(sheet, prop.x(), prop.y(), prop.x() + prop.width(), prop.y() + prop.height(),
+                col * sheet.getWidth() / columns, row * sheet.getHeight() / rows,
+                (col + 1) * sheet.getWidth() / columns, (row + 1) * sheet.getHeight() / rows, null);
+    }
+
     private void renderEntitiesAndPropsYSorted(Graphics2D g2, Room room, Player player, long playerDeathElapsedMs) {
         record RenderEntry(int sortY, Runnable draw) {}
         List<RenderEntry> entries = new ArrayList<>();
@@ -1258,7 +1269,9 @@ public class GameRenderer {
                 int shadowW = Math.round(prop.width() * 0.9f);
                 int shadowH = Math.max(8, Math.round(shadowW * 0.30f));
                 renderContactShadow(g2, prop.x() + prop.width() / 2, prop.y() + prop.height() - 2, shadowW, shadowH);
-                if (sprite != null) {
+                if (sprite != null && RoomTemplate.DULLER_TANK_SPRITE.equals(prop.spriteKey())) {
+                    renderDullerTank(g2, prop, sprite);
+                } else if (sprite != null) {
                     g2.drawImage(sprite, prop.x(), prop.y(), prop.width(), prop.height(), null);
                 } else {
                     g2.setColor(new Color(95, 80, 65));

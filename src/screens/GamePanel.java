@@ -72,7 +72,7 @@ public class GamePanel extends JPanel implements Runnable {
         SoundService.stopAllSfxLoops();
         clearRoomProjectilesAndEffects();
         renderer.clearRoomTransitionVfx();
-        this.currentFloor = 1;
+        this.currentFloor = FloorTheme.LEVEL_3_OFFICE.getFloorLevel();
         this.openNote = null;
 
         this.player = new Player();

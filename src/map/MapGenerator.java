@@ -2,7 +2,6 @@ package map;
 
 import model.Enemy;
 import model.boss.Boss1;
-import model.boss.Boss4;
 import model.boss.boss2.Boss2;
 import model.creep.AttackCreep;
 import model.creep.Deathmoth;
@@ -162,6 +161,14 @@ public class MapGenerator {
      */
 
 private void populateEnemies(WorldMap map, int floorLevel) {
+    if (map.getTheme() == FloorTheme.LEVEL_3_OFFICE) {
+        for (Room room : map.getRooms()) {
+            room.setCleared(true);
+            room.openDoors();
+        }
+        return;
+    }
+
     int creepSpawned = 0;
 
     for (Room r : map.getRooms()) {
@@ -169,7 +176,6 @@ private void populateEnemies(WorldMap map, int floorLevel) {
             Enemy boss = switch (floorLevel) {
                 case 1 -> new Boss1();
                 case 2 -> new Boss2();
-                case 3 -> new Boss4();
                 default -> throw new IllegalArgumentException(
                         "Unsupported floor: " + floorLevel
                 );
@@ -195,8 +201,6 @@ private void populateEnemies(WorldMap map, int floorLevel) {
                 } else if (creepSpawned == 1) {
                     creep = new Deathmoth();
                 }
-            } else if (floorLevel == 3 && creepSpawned == 0) {
-                creep = new AttackCreep();
             }
 
             if (creep != null) {
