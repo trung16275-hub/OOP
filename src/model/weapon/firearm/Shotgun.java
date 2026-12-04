@@ -27,6 +27,11 @@ public class Shotgun extends Firearm {
     }
 
     @Override
+    public String getPlayerSpriteKey() {
+        return "player_shotgun";
+    }
+
+    @Override
     protected void spawnProjectiles(Player attacker, Consumer<Projectile> spawnProjectile) {
         double baseAngle = Math.atan2(attacker.getAimY(), attacker.getAimX());
         double startX = attacker.getCenterX();

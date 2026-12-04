@@ -17,4 +17,9 @@ public class Pistol extends Firearm {
         super("Pistol", DAMAGE, AmmoPickup.Kind.PISTOL, SHOT_INTERVAL_MS, BULLET_SPEED_PIXELS_PER_TICK,
                 MAGAZINE_SIZE, RELOAD_DURATION_MS, loaded);
     }
+
+    @Override
+    public String getPlayerSpriteKey() {
+        return "player_pistol";
+    }
 }

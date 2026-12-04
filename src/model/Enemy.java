@@ -219,6 +219,10 @@ public abstract class Enemy extends Combatant {
     public void updateRoomEffects(Consumer<RoomEffect> spawnEffect) {
     }
 
+    public boolean isHitFlashing() {
+        return false;
+    }
+
     public void setAmbushSuppressed(boolean suppressed) {
     }
 

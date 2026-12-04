@@ -17,7 +17,21 @@ public abstract class Boss extends Enemy {
         }
     }
 
+    @Override
     public final boolean isHitFlashing() {
         return !isDead() && hitFlashEndTime != 0L && System.nanoTime() < hitFlashEndTime;
+    }
+
+    public String getHealthBarTitle() {
+        return getName();
+    }
+
+    public boolean isHealthBarEnraged() {
+        return false;
+    }
+
+    /** Returns an optional HP-ratio threshold marker in (0, 1), or a negative value when unused. */
+    public double getHealthBarMarkerRatio() {
+        return -1.0;
     }
 }

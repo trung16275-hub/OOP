@@ -322,6 +322,16 @@ public class Boss2 extends Boss {
         return SPLIT_HP_THRESHOLD;
     }
 
+    @Override
+    public boolean isHealthBarEnraged() {
+        return !isDead() && getHp() <= getMaxHp() * PHASE2_HP_THRESHOLD;
+    }
+
+    @Override
+    public double getHealthBarMarkerRatio() {
+        return SPLIT_HP_THRESHOLD;
+    }
+
     public boolean consumeSplitRequest() {
 
         if (!splitRequested) {

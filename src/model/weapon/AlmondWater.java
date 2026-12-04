@@ -92,4 +92,9 @@ public class AlmondWater extends Weapon {
     public double getRepelRadius() {
         return repelRadius;
     }
+
+    @Override
+    public String getHoldAnimationKey() {
+        return "player_almondwater.hold";
+    }
 }

@@ -44,4 +44,14 @@ public class Weapon {
     public boolean tryAttack(Player attacker, Room room, Consumer<Projectile> spawnProjectile) {
         return false;
     }
+
+    /** Sprite-set key used to animate the player while holding this weapon. */
+    public String getPlayerSpriteKey() {
+        return "player_unarmed";
+    }
+
+    /** Optional override animation key for idle/walk while holding this item (e.g. Almond Water). */
+    public String getHoldAnimationKey() {
+        return null;
+    }
 }

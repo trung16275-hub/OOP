@@ -213,6 +213,16 @@ public class Boss1 extends Boss {
         return !isDead() && getHp() <= getMaxHp() / 2;
     }
 
+    @Override
+    public String getHealthBarTitle() {
+        return isEnraged() ? getName() + "  [ENRAGED]" : getName();
+    }
+
+    @Override
+    public boolean isHealthBarEnraged() {
+        return isEnraged();
+    }
+
     private void lockDirectionToward(Player player) {
         faceToward(player);
         double dx = player.getCenterX() - getCenterX();
