@@ -32,7 +32,6 @@ import java.awt.*;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
-import java.awt.image.AffineTransformOp;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.FileInputStream;
@@ -44,7 +43,7 @@ import java.util.List;
 
 public class GameRenderer {
     private final SmilerRenderer smilerRenderer = new SmilerRenderer();
-    private static final boolean SHOW_COMBAT_DEBUG = true;
+    private static final boolean SHOW_COMBAT_DEBUG = false;
 
     // Thời gian hiển thị mỗi frame; tăng giá trị để animation chậm hơn.
     private static final int PLAYER_IDLE_FRAME_DURATION_MS = 250;
@@ -214,8 +213,8 @@ public class GameRenderer {
         g2.translate(-camX, -camY);
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         // 3. Render room & entities
-        renderRoom(g2, room);
-        renderDecals(g2, room.getFloorDecals());
+        renderRoom(g2, room, camX, camY);
+        renderDecals(g2, room.getFloorDecals(), camX, camY);
         renderRoomEffects(g2, roomEffects);
 
         for (Pickup pickup : room.getPickups()) {
@@ -224,12 +223,12 @@ public class GameRenderer {
             }
         }
 
-        renderWallAmbientOcclusion(g2, room);
+        renderWallAmbientOcclusion(g2, room, camX, camY);
 
         renderEntitiesAndPropsYSorted(g2, room, player, playerDeathElapsedMs);
         renderProjectiles(g2, projectiles);
         renderEnemyProjectiles(g2, enemyProjectiles);
-        renderForegroundLowerWalls(g2, room);
+        renderForegroundLowerWalls(g2, room, camX, camY);
         renderSteamHazards(g2, room);
 
         g2.translate(camX, camY); // reset before rendering HUD/minimap
@@ -305,23 +304,23 @@ public class GameRenderer {
     //Load theme refer to floor
     public void loadTheme(FloorTheme theme) {
         String path = theme.getAssetsPath();
-        basefloorImage = AssetLoader.loadImage(path + "tile_floor_backrooms.png");
-        basewallImage = AssetLoader.loadImage(path + "wall_baseboard.png");
-        wallTopRimImage = AssetLoader.loadImage(path + "wall_top_rim.png");
+        BufferedImage rawBaseFloor = AssetLoader.loadImage(path + "tile_floor_backrooms.png");
+        if (theme == FloorTheme.LEVEL_0_LOBBY && rawBaseFloor != null) {
+            calibrateFloor1PaletteTint(rawBaseFloor);
+        }
+        basefloorImage = toPremultiplied(rawBaseFloor);
+        basewallImage = toPremultiplied(AssetLoader.loadImage(path + "wall_baseboard.png"));
+        wallTopRimImage = toPremultiplied(AssetLoader.loadImage(path + "wall_top_rim.png"));
         wallBotRimImage = (theme == FloorTheme.LEVEL_2_PIPEDREAM)
                 ? basewallImage
-                : AssetLoader.loadImage(path + "wall_bottom_rim.png");
+                : toPremultiplied(AssetLoader.loadImage(path + "wall_bottom_rim.png"));
 
-        if (theme == FloorTheme.LEVEL_0_LOBBY && basefloorImage != null) {
-            calibrateFloor1PaletteTint(basefloorImage);
-        }
-
-        wallBorderBottomImage = AssetLoader.loadImage(path + "wall_border.png");
+        wallBorderBottomImage = toPremultiplied(AssetLoader.loadImage(path + "wall_border.png"));
         wallBorderLeftImage = rotate90Clockwise(wallBorderBottomImage);
         wallBorderTopImage = rotate90Clockwise(wallBorderLeftImage);
         wallBorderRightImage = rotate90Clockwise(wallBorderTopImage);
 
-        wallCornerBottomLeftImage = AssetLoader.loadImage(path + "wall_corner.png");
+        wallCornerBottomLeftImage = toPremultiplied(AssetLoader.loadImage(path + "wall_corner.png"));
         wallCornerTopLeftImage = rotate90Clockwise(wallCornerBottomLeftImage);
         wallCornerTopRightImage = rotate90Clockwise(wallCornerTopLeftImage);
         wallCornerBottomRightImage = rotate90Clockwise(wallCornerTopRightImage);
@@ -331,7 +330,7 @@ public class GameRenderer {
             case LEVEL_2_PIPEDREAM -> path + "wall_doorway_opened.png";
             case LEVEL_3_OFFICE -> path + "wall_doorway_opened.png";
         };
-        doorClosedImage = AssetLoader.loadImage(path + "wall_doorway_closed.png");
+        doorClosedImage = toPremultiplied(AssetLoader.loadImage(path + "wall_doorway_closed.png"));
         lightSystem.setTheme(theme);
     }
 
@@ -945,12 +944,16 @@ public class GameRenderer {
     private static final Color DOOR_OPEN_COLOR = new Color(20, 20, 25);
     private static final Color DOOR_CLOSED_COLOR = new Color(139, 128, 0);
 
-    private void renderRoom(Graphics2D g2, Room room) {
+    private void renderRoom(Graphics2D g2, Room room, int camX, int camY) {
         int tileSize = Room.TILE_SIZE;
         BufferedImage portalImg = getCachedImage(portalSpritePath);
+        int minTileX = Math.max(0, camX / tileSize);
+        int maxTileX = Math.min(room.getWidth() - 1, (camX + MainGame.WINDOW_WIDTH - 1) / tileSize);
+        int minTileY = Math.max(0, camY / tileSize);
+        int maxTileY = Math.min(room.getHeight() - 1, (camY + MainGame.WINDOW_HEIGHT - 1) / tileSize);
 
-        for (int x = 0; x < room.getWidth(); x++) {
-            for (int y = 0; y < room.getHeight(); y++) {
+        for (int x = minTileX; x <= maxTileX; x++) {
+            for (int y = minTileY; y <= maxTileY; y++) {
                 TileType type = room.getTile(x, y);
                 int px = x * tileSize;
                 int py = y * tileSize;
@@ -991,7 +994,7 @@ public class GameRenderer {
                 }
             }
         }
-        renderDecals(g2, room.getWallDecals());
+        renderDecals(g2, room.getWallDecals(), camX, camY);
 
         // The portal spans the four center tiles set by Room.spawnPortal().
         int centerX = room.getWidth() / 2;
@@ -1037,10 +1040,15 @@ public class GameRenderer {
                 || isLowerWallBorder(room, x + 1, y));
     }
 
-    private void renderForegroundLowerWalls(Graphics2D g2, Room room) {
+    private void renderForegroundLowerWalls(Graphics2D g2, Room room, int camX, int camY) {
         int tileSize = Room.TILE_SIZE;
-        for (int x = 0; x < room.getWidth(); x++) {
-            for (int y = 0; y < room.getHeight(); y++) {
+        int minTileX = Math.max(0, camX / tileSize);
+        int maxTileX = Math.min(room.getWidth() - 1, (camX + MainGame.WINDOW_WIDTH - 1) / tileSize);
+        int minTileY = Math.max(0, camY / tileSize);
+        int maxTileY = Math.min(room.getHeight() - 1, (camY + MainGame.WINDOW_HEIGHT - 1) / tileSize);
+
+        for (int x = minTileX; x <= maxTileX; x++) {
+            for (int y = minTileY; y <= maxTileY; y++) {
                 if (isForegroundLowerWallTile(room, x, y)) {
                     renderWallTile(g2, room, x, y, x * tileSize, y * tileSize, tileSize);
                 } else if (y == room.getHeight() - 1 && room.getTile(x, y) == TileType.DOOR_CLOSED) {
@@ -1135,7 +1143,7 @@ public class GameRenderer {
 
     private void initShadowSprites() {
         // 1. Soft oval contact shadow (for entities and bullet)
-        contactShadowImage = new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB);
+        contactShadowImage = new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB_PRE);
         Graphics2D sg = contactShadowImage.createGraphics();
         sg.setPaint(new RadialGradientPaint(
                 32f, 16f, 32f,
@@ -1158,7 +1166,7 @@ public class GameRenderer {
         aoSouthImage = createGradientStrip(ts, 8,  0, 8, 0, 0, 60);     // subtle
     }
     private BufferedImage createGradientStrip(int w, int h, int x1, int y1, int x2, int y2, int maxAlpha) {
-        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB_PRE);
         Graphics2D g = img.createGraphics();
         g.setPaint(new GradientPaint(x1, y1, new Color(0, 0, 0, maxAlpha), x2, y2, new Color(0, 0, 0, 0)));
         g.fillRect(0, 0, w, h);
@@ -1170,11 +1178,15 @@ public class GameRenderer {
         g2.drawImage(contactShadowImage, centerX - width / 2, footY - height / 2, width, height, null);
     }
 
-    private void renderWallAmbientOcclusion(Graphics2D g2, Room room) {
+    private void renderWallAmbientOcclusion(Graphics2D g2, Room room, int camX, int camY) {
         int ts = Room.TILE_SIZE;
+        int minTileX = Math.max(0, camX / ts);
+        int maxTileX = Math.min(room.getWidth() - 1, (camX + MainGame.WINDOW_WIDTH - 1) / ts);
+        int minTileY = Math.max(0, camY / ts);
+        int maxTileY = Math.min(room.getHeight() - 1, (camY + MainGame.WINDOW_HEIGHT - 1) / ts);
 
-        for (int x = 0; x < room.getWidth(); x++) {
-            for (int y = 0; y < room.getHeight(); y++) {
+        for (int x = minTileX; x <= maxTileX; x++) {
+            for (int y = minTileY; y <= maxTileY; y++) {
                 if (!isWalkable(room, x, y)) continue;
 
                 int px = x * ts;
@@ -1196,12 +1208,17 @@ public class GameRenderer {
         }
     }
 
-    private void renderDecals(Graphics2D g2, List<RoomDecal> decals) {
+    private void renderDecals(Graphics2D g2, List<RoomDecal> decals, int camX, int camY) {
         if (decals == null || decals.isEmpty()) {
             return;
         }
         Composite oldComp = g2.getComposite();
         for (RoomDecal decal : decals) {
+            int pad = Math.max(decal.width(), decal.height());
+            if (decal.x() + pad < camX || decal.x() - pad > camX + MainGame.WINDOW_WIDTH
+                    || decal.y() + pad < camY || decal.y() - pad > camY + MainGame.WINDOW_HEIGHT) {
+                continue;
+            }
             BufferedImage img = getCachedImage(decal.spritePath());
             if (img == null) {
                 continue;
@@ -1214,6 +1231,17 @@ public class GameRenderer {
             drawDecalImage(g2, img, decal);
         }
         g2.setComposite(oldComp);
+    }
+
+    private static BufferedImage toPremultiplied(BufferedImage src) {
+        if (src == null || src.getType() == BufferedImage.TYPE_INT_ARGB_PRE) {
+            return src;
+        }
+        BufferedImage out = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_ARGB_PRE);
+        Graphics2D g = out.createGraphics();
+        g.drawImage(src, 0, 0, null);
+        g.dispose();
+        return out;
     }
 
     private BufferedImage getCachedImage(String path) {
@@ -1230,13 +1258,15 @@ public class GameRenderer {
         }
         return decalCache.computeIfAbsent(path, p -> {
             BufferedImage raw = AssetLoader.loadImage(p);
-            if (raw != null && needsFloor1FloorTint(p)) {
-                return applyRgbTint(raw, floor1TintR, floor1TintG, floor1TintB);
+            if (raw == null) {
+                return null;
             }
-            if (raw != null && p.startsWith("/floor1/tiles_addon/wall_wallpaper_")) {
-                return harmonizeFloor1WallTile(raw);
+            if (needsFloor1FloorTint(p)) {
+                raw = applyRgbTint(raw, floor1TintR, floor1TintG, floor1TintB);
+            } else if (p.startsWith("/floor1/tiles_addon/wall_wallpaper_")) {
+                raw = harmonizeFloor1WallTile(raw);
             }
-            return raw;
+            return toPremultiplied(raw);
         });
     }
 
@@ -1528,7 +1558,7 @@ public class GameRenderer {
 
     /** Pre-bakes a soft organic carpet wear smudge to break up repeating floor tiles. */
     private BufferedImage createFloorWearPatch(int size) {
-        BufferedImage patch = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage patch = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB_PRE);
         Graphics2D g = patch.createGraphics();
         float center = size / 2.0f;
         g.setPaint(new RadialGradientPaint(
@@ -1564,18 +1594,19 @@ public class GameRenderer {
     }
 
     private static BufferedImage rotate90Clockwise(BufferedImage src) {
+        if (src == null) {
+            return null;
+        }
         int width = src.getWidth();
         int height = src.getHeight();
-
-        int type = (src.getType() == 0) ? BufferedImage.TYPE_INT_ARGB : src.getType();
+        int type = (src.getType() == 0) ? BufferedImage.TYPE_INT_ARGB_PRE : src.getType();
         BufferedImage dest = new BufferedImage(height, width, type);
-
-        AffineTransform transform = new AffineTransform();
-        transform.translate(height, 0);
-        transform.rotate(Math.PI / 2);
-
-        AffineTransformOp op = new AffineTransformOp(transform, AffineTransformOp.TYPE_BILINEAR);
-        return op.filter(src, dest);
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                dest.setRGB(height - 1 - y, x, src.getRGB(x, y));
+            }
+        }
+        return dest;
     }
 
     public LightSystem getLightSystem() { return lightSystem; }

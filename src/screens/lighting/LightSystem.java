@@ -10,6 +10,8 @@ import screens.AssetLoader;
 import java.awt.*;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
+import java.util.HashMap;
+import java.util.Map;
 
 public class LightSystem {
     private static final float PLAYER_HALO_RADIUS = 60f;
@@ -29,8 +31,12 @@ public class LightSystem {
     private final BufferedImage overheadMaskWarm;
     private final BufferedImage overheadMaskAmber;
     private final BufferedImage overheadMaskCool;
+    private record MaskKey(BufferedImage src, int width, int height) {}
+
     private final BufferedImage flashlightMask;
     private final BufferedImage playerHaloMask;
+    private final BufferedImage playerHaloCutoutMask;
+    private final Map<MaskKey, BufferedImage> scaledMaskCache = new HashMap<>();
     private final Graphics2D lightG;
 
     private FloorTheme currentTheme = FloorTheme.LEVEL_0_LOBBY;
@@ -41,14 +47,13 @@ public class LightSystem {
         this.lightMap = new BufferedImage(
                 MainGame.WINDOW_WIDTH,
                 MainGame.WINDOW_HEIGHT,
-                BufferedImage.TYPE_INT_ARGB
+                BufferedImage.TYPE_INT_ARGB_PRE
         );
         this.lightG = lightMap.createGraphics();
         this.lightG.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        this.lightG.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-        this.lampFixtureImage = AssetLoader.loadImage("/floor3/props/lamp_fixture.png");
-        this.bulkheadAmberImage = AssetLoader.loadImage("/floor2/props/prop_bulkhead_lamp_amber.png");
-        this.bulkheadRedImage = AssetLoader.loadImage("/floor2/props/prop_bulkhead_lamp_red.png");
+        this.lampFixtureImage = toPremultiplied(AssetLoader.loadImage("/floor3/props/lamp_fixture.png"));
+        this.bulkheadAmberImage = toPremultiplied(AssetLoader.loadImage("/floor2/props/prop_bulkhead_lamp_amber.png"));
+        this.bulkheadRedImage = toPremultiplied(AssetLoader.loadImage("/floor2/props/prop_bulkhead_lamp_red.png"));
         this.tubeLightMaskWarm = createTubeLightMask(440, 120, 36.0, 205.0, 0x00FFF2C8);
         this.tubeLightMaskAmber = createTubeLightMask(380, 130, 26.0, 175.0, 0x00FFBE74);
         this.tubeLightMaskRed = createTubeLightMask(380, 130, 26.0, 175.0, 0x00FF5848);
@@ -57,7 +62,8 @@ public class LightSystem {
         this.overheadMaskAmber = createOverheadLightMask(320, 210, 0x00FFC27A);
         this.overheadMaskCool = createOverheadLightMask(320, 210, 0x00DCEEFF);
         this.flashlightMask = createFlashlightMask(FLASHLIGHT_MASK_W, FLASHLIGHT_MASK_H, FLASHLIGHT_ORIGIN_X);
-        this.playerHaloMask = createPlayerHaloMask(160);
+        this.playerHaloMask = createPlayerHaloMask(Math.round(PLAYER_HALO_RADIUS * 1.6f));
+        this.playerHaloCutoutMask = createRadialCutoutMask(Math.round(PLAYER_HALO_RADIUS * 2.0f));
     }
 
     public void update(Room room, double deltaSeconds) {
@@ -195,41 +201,42 @@ public class LightSystem {
     private void drawRoomLightCutout(LightSource light, int camX, int camY, float power) {
         float sx = (float) (light.getWorldX() - camX);
         float sy = (float) (light.getWorldY() - camY);
-        float intensity = light.getCurrentIntensity() * power;
+        float intensity = Math.max(0f, Math.min(1f, light.getCurrentIntensity() * power));
+        if (intensity <= 0f) return;
 
         if (light.getType() == LightSource.Type.FLUORESCENT_TUBE) {
-            Composite oldComp = lightG.getComposite();
-            lightG.setComposite(AlphaComposite.getInstance(AlphaComposite.DST_OUT, intensity));
-
             BufferedImage mask = getTubeMaskForCurrentTheme();
             int drawX = Math.round(sx - mask.getWidth() / 2.0f);
             int drawY = Math.round(sy - 10); // Bottom edge of lampFixtureImage (sy - 20 + 12)
-            lightG.drawImage(mask, drawX, drawY, null);
+            if (!isVisible(drawX, drawY, mask.getWidth(), mask.getHeight())) return;
 
+            Composite oldComp = lightG.getComposite();
+            lightG.setComposite(AlphaComposite.getInstance(AlphaComposite.DST_OUT, intensity));
+            lightG.drawImage(mask, drawX, drawY, null);
             lightG.setComposite(oldComp);
         } else if (light.getType() == LightSource.Type.BULKHEAD_AMBER
                 || light.getType() == LightSource.Type.BULKHEAD_RED) {
-            Composite oldComp = lightG.getComposite();
-            lightG.setComposite(AlphaComposite.getInstance(AlphaComposite.DST_OUT, intensity));
-
             BufferedImage mask = light.getType() == LightSource.Type.BULKHEAD_RED
                     ? tubeLightMaskRed : tubeLightMaskAmber;
             int drawX = Math.round(sx - mask.getWidth() / 2.0f);
             int drawY = Math.round(sy - 6);
-            lightG.drawImage(mask, drawX, drawY, null);
+            if (!isVisible(drawX, drawY, mask.getWidth(), mask.getHeight())) return;
 
-            lightG.setComposite(oldComp);
-        } else if (light.getType() == LightSource.Type.OVERHEAD_PANEL) {
             Composite oldComp = lightG.getComposite();
             lightG.setComposite(AlphaComposite.getInstance(AlphaComposite.DST_OUT, intensity));
-
-            BufferedImage overheadMask = getOverheadMaskForCurrentTheme();
+            lightG.drawImage(mask, drawX, drawY, null);
+            lightG.setComposite(oldComp);
+        } else if (light.getType() == LightSource.Type.OVERHEAD_PANEL) {
             int drawW = Math.round(light.getRadius() * 2.0f);
             int drawH = Math.round(light.getRadius() * 1.32f); // Oblique foreshortening on floor
             int drawX = Math.round(sx - drawW / 2.0f);
             int drawY = Math.round(sy - drawH / 2.0f);
-            lightG.drawImage(overheadMask, drawX, drawY, drawW, drawH, null);
+            if (!isVisible(drawX, drawY, drawW, drawH)) return;
 
+            BufferedImage overheadMask = getScaledMask(getOverheadMaskForCurrentTheme(), drawW, drawH);
+            Composite oldComp = lightG.getComposite();
+            lightG.setComposite(AlphaComposite.getInstance(AlphaComposite.DST_OUT, intensity));
+            lightG.drawImage(overheadMask, drawX, drawY, null);
             lightG.setComposite(oldComp);
         } else if (light.getType() == LightSource.Type.FLASHLIGHT) {
             drawFlashlightCutout(sx, sy, light.getRadius(), light.getAngle(), intensity);
@@ -242,25 +249,37 @@ public class LightSystem {
         if (intensity <= 0) return;
 
         // Soft personal glow around the player so the flashlight origin isn't in pitch shadow
-        drawRadialCutout(sx, sy, PLAYER_HALO_RADIUS, intensity * 0.78f);
+        Composite oldComp = lightG.getComposite();
+        if (playerHaloCutoutMask != null) {
+            int haloSize = playerHaloCutoutMask.getWidth();
+            lightG.setComposite(AlphaComposite.getInstance(AlphaComposite.DST_OUT, Math.min(1f, intensity * 0.78f)));
+            lightG.drawImage(playerHaloCutoutMask, Math.round(sx - haloSize / 2f), Math.round(sy - haloSize / 2f), null);
+        }
 
-        if (beamLength <= 0) return;
+        if (beamLength <= 0) {
+            lightG.setComposite(oldComp);
+            return;
+        }
 
         double maxMaskDist = FLASHLIGHT_MASK_W - FLASHLIGHT_ORIGIN_X;
         double scale = beamLength / maxMaskDist;
         int drawW = Math.round((float) (FLASHLIGHT_MASK_W * scale));
         int drawH = Math.round((float) (FLASHLIGHT_MASK_H * scale));
         int drawOriginX = Math.round((float) (FLASHLIGHT_ORIGIN_X * scale));
+        BufferedImage scaledBeam = getScaledMask(flashlightMask, drawW, drawH);
 
-        Composite oldComp = lightG.getComposite();
         AffineTransform oldTx = lightG.getTransform();
+        Object oldInterp = lightG.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
         try {
+            lightG.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
             lightG.setComposite(AlphaComposite.getInstance(AlphaComposite.DST_OUT, Math.min(1f, intensity)));
             lightG.translate(sx, sy);
             lightG.rotate(angle);
-            lightG.drawImage(flashlightMask, -drawOriginX, -drawH / 2, drawW, drawH, null);
+            lightG.drawImage(scaledBeam, -drawOriginX, -drawH / 2, null);
         } finally {
             lightG.setTransform(oldTx);
+            lightG.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                    oldInterp != null ? oldInterp : RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
             lightG.setComposite(oldComp);
         }
     }
@@ -273,10 +292,9 @@ public class LightSystem {
         float sy = (float) (flashlight.getWorldY() - camY);
 
         if (playerHaloMask != null) {
-            int haloSize = Math.round(PLAYER_HALO_RADIUS * 1.6f);
+            int haloSize = playerHaloMask.getWidth();
             screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.10f * intensity));
-            screenG2.drawImage(playerHaloMask, Math.round(sx - haloSize / 2f), Math.round(sy - haloSize / 2f),
-                    haloSize, haloSize, null);
+            screenG2.drawImage(playerHaloMask, Math.round(sx - haloSize / 2f), Math.round(sy - haloSize / 2f), null);
         }
 
         if (flashlightMask != null && flashlight.getRadius() > 0) {
@@ -285,6 +303,7 @@ public class LightSystem {
             int drawW = Math.round((float) (FLASHLIGHT_MASK_W * scale));
             int drawH = Math.round((float) (FLASHLIGHT_MASK_H * scale));
             int drawOriginX = Math.round((float) (FLASHLIGHT_ORIGIN_X * scale));
+            BufferedImage scaledBeam = getScaledMask(flashlightMask, drawW, drawH);
 
             AffineTransform oldTx = screenG2.getTransform();
             Object oldInterp = screenG2.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
@@ -293,12 +312,11 @@ public class LightSystem {
                 screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.17f * intensity));
                 screenG2.translate(sx, sy);
                 screenG2.rotate(flashlight.getAngle());
-                screenG2.drawImage(flashlightMask, -drawOriginX, -drawH / 2, drawW, drawH, null);
+                screenG2.drawImage(scaledBeam, -drawOriginX, -drawH / 2, null);
             } finally {
                 screenG2.setTransform(oldTx);
-                if (oldInterp != null) {
-                    screenG2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, oldInterp);
-                }
+                screenG2.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                        oldInterp != null ? oldInterp : RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
             }
         }
     }
@@ -317,6 +335,9 @@ public class LightSystem {
                     // 1. Subtle floor-themed tint across the flared cone
                     int maskX = Math.round(sx - tubeMask.getWidth() / 2.0f);
                     int maskY = Math.round(sy - 10);
+                    if (!isVisible(maskX, maskY - 10, tubeMask.getWidth(), tubeMask.getHeight() + 10)) {
+                        continue;
+                    }
                     screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.14f * intensity));
                     screenG2.drawImage(tubeMask, maskX, maskY, null);
 
@@ -344,6 +365,9 @@ public class LightSystem {
 
                     int maskX = Math.round(sx - mask.getWidth() / 2.0f);
                     int maskY = Math.round(sy - 6);
+                    if (!isVisible(maskX, maskY - 16, mask.getWidth(), mask.getHeight() + 16)) {
+                        continue;
+                    }
                     float tintAlpha = (red ? 0.24f : 0.18f) * intensity;
                     screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,
                             Math.min(1f, tintAlpha)));
@@ -357,22 +381,27 @@ public class LightSystem {
                     int sx = (int) (light.getWorldX() - camX);
                     int sy = (int) (light.getWorldY() - camY);
                     float intensity = light.getCurrentIntensity() * power;
-                    BufferedImage overheadMask = getOverheadMaskForCurrentTheme();
+                    BufferedImage rawOverhead = getOverheadMaskForCurrentTheme();
 
                     int drawW = Math.round(light.getRadius() * 2.0f);
                     int drawH = Math.round(light.getRadius() * 1.32f);
                     int drawX = Math.round(sx - drawW / 2.0f);
                     int drawY = Math.round(sy - drawH / 2.0f);
+                    if (!isVisible(drawX, drawY, drawW, drawH)) {
+                        continue;
+                    }
+                    BufferedImage overheadMask = getScaledMask(rawOverhead, drawW, drawH);
 
                     // Floor-themed fluorescent/industrial cast on the floor below ceiling lights
                     screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.12f * intensity));
-                    screenG2.drawImage(overheadMask, drawX, drawY, drawW, drawH, null);
+                    screenG2.drawImage(overheadMask, drawX, drawY, null);
 
                     // Subtle brighter hotspot at the center of the light pool
                     int coreW = Math.round(drawW * 0.55f);
                     int coreH = Math.round(drawH * 0.55f);
+                    BufferedImage coreMask = getScaledMask(rawOverhead, coreW, coreH);
                     screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.06f * intensity));
-                    screenG2.drawImage(overheadMask, sx - coreW / 2, sy - coreH / 2, coreW, coreH, null);
+                    screenG2.drawImage(coreMask, sx - coreW / 2, sy - coreH / 2, null);
                 } else if (light.getType() == LightSource.Type.POINT) {
                     float sx = (float) (light.getWorldX() - camX);
                     float sy = (float) (light.getWorldY() - camY);
@@ -457,7 +486,57 @@ public class LightSystem {
                 mask.setRGB(x, y, (alpha << 24) | (r << 16) | (g << 8) | b);
             }
         }
+        return toPremultiplied(mask);
+    }
+
+    /** Pre-bakes the player's DST_OUT halo mask to avoid per-frame RadialGradientPaint rasterization. */
+    private BufferedImage createRadialCutoutMask(int size) {
+        BufferedImage mask = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB_PRE);
+        float radius = size / 2.0f;
+        Graphics2D g = mask.createGraphics();
+        g.setPaint(new RadialGradientPaint(
+                radius, radius, radius,
+                new float[]{0f, 0.55f, 1f},
+                new Color[]{
+                        new Color(0, 0, 0, 255),
+                        new Color(0, 0, 0, 127),
+                        new Color(0, 0, 0, 0)
+                }
+        ));
+        g.fillOval(0, 0, size, size);
+        g.dispose();
         return mask;
+    }
+
+    private boolean isVisible(int x, int y, int w, int h) {
+        return x + w > 0 && y + h > 0 && x < lightMap.getWidth() && y < lightMap.getHeight();
+    }
+
+    private BufferedImage getScaledMask(BufferedImage src, int targetW, int targetH) {
+        if (src == null || (src.getWidth() == targetW && src.getHeight() == targetH
+                && src.getType() == BufferedImage.TYPE_INT_ARGB_PRE)) {
+            return src;
+        }
+        MaskKey key = new MaskKey(src, targetW, targetH);
+        return scaledMaskCache.computeIfAbsent(key, k -> {
+            BufferedImage scaled = new BufferedImage(targetW, targetH, BufferedImage.TYPE_INT_ARGB_PRE);
+            Graphics2D g = scaled.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(src, 0, 0, targetW, targetH, null);
+            g.dispose();
+            return scaled;
+        });
+    }
+
+    private static BufferedImage toPremultiplied(BufferedImage src) {
+        if (src == null || src.getType() == BufferedImage.TYPE_INT_ARGB_PRE) {
+            return src;
+        }
+        BufferedImage out = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_ARGB_PRE);
+        Graphics2D g = out.createGraphics();
+        g.drawImage(src, 0, 0, null);
+        g.dispose();
+        return out;
     }
 
     /** Pre-bakes a soft circular warm ambient halo around the player. */
@@ -478,7 +557,7 @@ public class LightSystem {
                 mask.setRGB(x, y, (alpha << 24) | 0x00FFF0C4);
             }
         }
-        return mask;
+        return toPremultiplied(mask);
     }
 
     /** Pre-bakes a soft, oblique elliptical tinted light mask for overhead ceiling panels. */
@@ -501,7 +580,7 @@ public class LightSystem {
                 mask.setRGB(x, y, (alpha << 24) | rgbHex);
             }
         }
-        return mask;
+        return toPremultiplied(mask);
     }
 
     private BufferedImage createTubeLightMask(int w, int h, double topHalfW, double botHalfW, int rgbHex) {
@@ -524,7 +603,7 @@ public class LightSystem {
                 mask.setRGB(x, y, (alpha << 24) | rgbHex);
             }
         }
-        return mask;
+        return toPremultiplied(mask);
     }
 
     private BufferedImage getTubeMaskForCurrentTheme() {

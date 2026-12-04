@@ -51,7 +51,7 @@ public final class FloorKeyPickup implements Pickup {
             Room room = world.getCurrentRoom();
             if (world.getTheme() == FloorTheme.LEVEL_0_LOBBY && room != null
                     && room.getRoomType() == Room.RoomType.NORMAL) {
-                spawnHowlers(room, player, 2 * world.getKeysCollected() + 1);
+                spawnHowlers(room, player, Math.max(0, 2 * world.getKeysCollected() - 1));
             }
         }
         return null;

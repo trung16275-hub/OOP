@@ -114,14 +114,20 @@ public class GamePanel extends JPanel implements Runnable {
     @Override
     public void run() {
         // Vòng lặp game (Game Loop)
+        final long frameIntervalNanos = 16_666_667L;
         while (isRunning) {
+            long frameStart = System.nanoTime();
             update(); // Cập nhật logic (tọa độ, máu, va chạm)
             repaint(); // Vẽ lại mọi thứ ra màn hình
 
-            try {
-                Thread.sleep(16); // Giới hạn tốc độ khung hình (khoảng 60 FPS)
-            } catch (InterruptedException e) {
-                e.printStackTrace();
+            long remainingMs = (frameIntervalNanos - (System.nanoTime() - frameStart)) / 1_000_000L;
+            if (remainingMs > 0) {
+                try {
+                    Thread.sleep(remainingMs); // Giới hạn tốc độ khung hình (khoảng 60 FPS)
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
             }
         }
     }
@@ -613,22 +619,26 @@ if (e instanceof Deathmoth deathmoth) {
                 g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
                         RenderingHints.VALUE_INTERPOLATION_BILINEAR);
             }
-            synchronized (stateLock) {
-                if (darkness.isJumpscare()) {
-                    renderer.renderDarknessJumpscare(g2, darkness.getJumpscareProgress());
-                    return;
-                }
-                renderer.render(g2, player, room, worldMap, projectiles, getPlayerDeathElapsedMs(),
-                        enemyProjectiles, roomEffects, darkness, getSteamBlurStrength(System.nanoTime()));
-                if (openNote != null) {
-                    renderer.renderEnemyNote(g2, openNote);
-                }
-                if (SoundService.get().isMuted()) {
-                    drawMutedBadge(g2);
-                }
-            }
+            renderFrame(g2);
         } finally {
             g2.dispose();
+        }
+    }
+
+    private void renderFrame(Graphics2D g2) {
+        synchronized (stateLock) {
+            if (darkness.isJumpscare()) {
+                renderer.renderDarknessJumpscare(g2, darkness.getJumpscareProgress());
+                return;
+            }
+            renderer.render(g2, player, room, worldMap, projectiles, getPlayerDeathElapsedMs(),
+                    enemyProjectiles, roomEffects, darkness, getSteamBlurStrength(System.nanoTime()));
+            if (openNote != null) {
+                renderer.renderEnemyNote(g2, openNote);
+            }
+            if (SoundService.get().isMuted()) {
+                drawMutedBadge(g2);
+            }
         }
     }
 
