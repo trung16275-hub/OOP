@@ -313,7 +313,9 @@ public class Player extends Combatant {
 
     public void equip(Weapon weapon) {
         this.currentWeapon = weapon;
-        System.out.println("Đã trang bị: " + weapon.getName());
+        if (weapon != null) {
+            System.out.println("Đã trang bị: " + weapon.getName());
+        }
     }
 
     public MovementEffects getMovementEffects() {

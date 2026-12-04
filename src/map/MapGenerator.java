@@ -11,7 +11,7 @@ import model.creep.Duck;
 import model.creep.Wretch;
 import model.pickup.AmmoPickup;
 import model.pickup.AntidotePickup;
-import model.pickup.Floor2KeyPickup;
+import model.pickup.BossKeyPickup;
 import model.pickup.NotePickup;
 import model.player.Player;
 import model.prop.RoomProp;
@@ -47,8 +47,8 @@ public class MapGenerator {
      * Sinh toàn bộ tầng hầm ngục với số lượng phòng mục tiêu.
      */
     public WorldMap generateFloor(int floorLevel, int targetRooms) {
-        if (floorLevel == 2) targetRooms = Math.max(5, targetRooms);
         WorldMap map = new WorldMap(floorLevel);
+        targetRooms = Math.max(map.getKeysRequired() + 2, targetRooms);
         int spawnX = 3;
         int spawnY = 3;
 
@@ -110,25 +110,36 @@ public class MapGenerator {
         // Thêm đèn
         populateLights(map);
 
+        List<Room> normalRooms = placeBossKeys(map);
         if (floorLevel == 2) {
-            placeFloor2Pickups(map);
+            placeFloor2Pickups(map, normalRooms);
             placeSteamHazards(map);
         }
         return map;
     }
 
-    private void placeFloor2Pickups(WorldMap map) {
+    private List<Room> placeBossKeys(WorldMap map) {
         List<Room> rooms = new ArrayList<>();
         for (Room room : map.getRooms()) {
             if (room.getRoomType() == Room.RoomType.NORMAL) rooms.add(room);
         }
         Collections.shuffle(rooms, rand);
+        List<Room> keyRooms = rooms.subList(0, map.getKeysRequired());
+        for (Room room : keyRooms) {
+            Point keySpot = choosePickupSpot(room);
+            room.getPickups().add(new BossKeyPickup(keySpot.x, keySpot.y, map));
+        }
+        return rooms;
+    }
+
+    private void placeFloor2Pickups(WorldMap map, List<Room> rooms) {
         for (int i = 0; i < map.getKeysRequired(); i++) {
             Room room = rooms.get(i);
-            Point keySpot = chooseFloor2PickupSpot(room);
-            room.getPickups().add(new Floor2KeyPickup(keySpot.x, keySpot.y, map));
-            Point antidoteSpot = chooseFloor2PickupSpot(room);
+            Point antidoteSpot = choosePickupSpot(room);
             room.getPickups().add(new AntidotePickup(antidoteSpot.x, antidoteSpot.y));
+            if (room.getEnemies().isEmpty()) {
+                spawnCreep(room, i % 2 == 0 ? new Wretch() : new Deathmoth());
+            }
         }
 
         List<String> notes = new ArrayList<>(List.of("pipedream_air", "pipedream_pipes",
@@ -141,7 +152,7 @@ public class MapGenerator {
         for (int pass = 0; pass < 2; pass++) {
             Collections.shuffle(rooms, rand);
             for (Room room : rooms) {
-                Point spot = chooseFloor2PickupSpot(room);
+                Point spot = choosePickupSpot(room);
                 room.getPickups().add(new NotePickup(spot.x, spot.y, notes.get(placed++), "Đọc mẩu giấy", true));
                 if (placed == notes.size()) return;
             }
@@ -150,7 +161,7 @@ public class MapGenerator {
 
     private void placeSteamHazards(WorldMap map) {
         for (Room room : map.getRooms()) {
-            boolean hasKey = room.getPickups().stream().anyMatch(Floor2KeyPickup.class::isInstance);
+            boolean hasKey = room.getPickups().stream().anyMatch(BossKeyPickup.class::isInstance);
             int ventsPerWall = hasKey ? 3 : 2;
             List<Rectangle> safeAreas = steamSafeAreas(room);
             for (Direction wall : List.of(Direction.NORTH, Direction.WEST)) {
@@ -249,7 +260,7 @@ public class MapGenerator {
             areas.add(spawnBounds);
         }
         for (var pickup : room.getPickups()) {
-            if (pickup instanceof Floor2KeyPickup) {
+            if (pickup instanceof BossKeyPickup) {
                 Rectangle keyArea = pickup.prop().getBounds();
                 keyArea.grow(Room.TILE_SIZE / 4, Room.TILE_SIZE / 4);
                 areas.add(keyArea);
@@ -258,7 +269,7 @@ public class MapGenerator {
         return areas;
     }
 
-    private Point chooseFloor2PickupSpot(Room room) {
+    private Point choosePickupSpot(Room room) {
         List<Point> spots = new ArrayList<>();
         for (int y = 1; y < room.getHeight() - 1; y++) {
             for (int x = 1; x < room.getWidth() - 1; x++) {
@@ -271,7 +282,7 @@ public class MapGenerator {
                 }
             }
         }
-        if (spots.isEmpty()) throw new IllegalStateException("Không đủ chỗ đặt vật phẩm Floor 2");
+        if (spots.isEmpty()) throw new IllegalStateException("Không đủ chỗ đặt vật phẩm");
         return spots.get(rand.nextInt(spots.size()));
     }
 
@@ -368,15 +379,7 @@ private void populateEnemies(WorldMap map, int floorLevel) {
             }
 
             if (creep != null) {
-                Point spawnPoint = r.getCenterSpawnPosition(
-                        creep.getWidth(), creep.getHeight()
-                );
-
-                creep.setX(spawnPoint.x);
-                creep.setY(spawnPoint.y);
-
-                r.addEnemy(creep);
-                r.setCleared(false);
+                spawnCreep(r, creep);
                 creepSpawned++;
             } else {
                 r.setCleared(true);
@@ -388,6 +391,13 @@ private void populateEnemies(WorldMap map, int floorLevel) {
     }
 }
 
+    private void spawnCreep(Room room, Enemy creep) {
+        Point spawnPoint = room.getCenterSpawnPosition(creep.getWidth(), creep.getHeight());
+        creep.setX(spawnPoint.x);
+        creep.setY(spawnPoint.y);
+        room.addEnemy(creep);
+        room.setCleared(false);
+    }
 
     private void applyRoomLayouts(WorldMap map, int floorLevel) {
         FloorTheme theme = map.getTheme();

@@ -27,7 +27,6 @@ public class WorldMap {
 
         }
         this.keysCollected = 0;
-        this.bossRoomUnlocked = true; // Turn into false later when prop and item ready
         this.floorCleared = false;
 
         this.grid = new Room[GRID_SIZE][GRID_SIZE];
@@ -75,6 +74,9 @@ public class WorldMap {
 
         if (hasRoom(targetX, targetY)) {
             Room nextRoom = grid[targetX][targetY];
+            if (nextRoom.getRoomType() == Room.RoomType.BOSS && !isBossRoomUnlocked()) {
+                return currentRoom;
+            }
             this.currentRoom = nextRoom;
 
             return nextRoom;
@@ -137,7 +139,12 @@ public class WorldMap {
     public boolean isFloorCleared () { return floorCleared; }
 
     public void collectKey () {
-        keysCollected ++;
+        if (keysCollected < keysRequired) {
+            keysCollected++;
+            if (keysCollected == keysRequired && !isBossRoomUnlocked()) {
+                unlockBossRoom();
+            }
+        }
     }
 
     public int getKeysCollected() { return keysCollected; }

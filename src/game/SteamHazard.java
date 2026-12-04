@@ -8,7 +8,7 @@ import java.awt.geom.RoundRectangle2D;
 import java.util.Random;
 
 public final class SteamHazard {
-    private static final int PLUME_WIDTH = 30;
+    private static final int PLUME_WIDTH = 20 ;
     private static final int WARNING_SECONDS = 2;
     private static final int ACTIVE_SECONDS = 4;
     private static final int DAMAGE_PER_SECOND = 5;

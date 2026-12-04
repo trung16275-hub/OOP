@@ -16,6 +16,7 @@ import model.Enemy;
 import model.Projectile;
 import model.RoomEffect;
 import model.weapon.Weapon;
+import model.weapon.firearm.Firearm;
 import model.weapon.firearm.Pistol;
 import model.creep.Deathmoth;
 import screens.input.KeyHandler;
@@ -79,12 +80,13 @@ public class GamePanel extends JPanel implements Runnable {
         SoundService.stopAllSfxLoops();
         clearRoomProjectilesAndEffects();
         renderer.clearRoomTransitionVfx();
-        this.currentFloor = FloorTheme.LEVEL_2_PIPEDREAM.getFloorLevel();
+        this.currentFloor = FloorTheme.LEVEL_0_LOBBY.getFloorLevel();
         this.openNote = null;
 
         this.player = new Player();
         this.playerDeathStartNanos = 0;
         this.weapons = StartingLoadout.createWeapons();
+        player.equip(weapons.get(0));
         createFloor();
 
         if (room != null) {
@@ -379,8 +381,15 @@ if (e instanceof Deathmoth deathmoth) {
                 SoundService.play(SoundId.WORLD_PORTAL_WARP);
                 if (currentFloor < FloorTheme.LEVEL_3_OFFICE.getFloorLevel()) {
                     currentFloor++;
-                    if (currentFloor == FloorTheme.LEVEL_3_OFFICE.getFloorLevel()) {
+                    if (currentFloor == FloorTheme.LEVEL_2_PIPEDREAM.getFloorLevel()) {
+                        weapons.clear();
+                        player.equip(null);
+                        player.stopAttackAnimation();
+                    } else if (currentFloor == FloorTheme.LEVEL_3_OFFICE.getFloorLevel()) {
                         weapons.removeIf(Pistol.class::isInstance);
+                        if (weapons.isEmpty()) {
+                            weapons.addAll(StartingLoadout.createWeapons());
+                        }
                         player.equip(weapons.get(0));
                         player.stopAttackAnimation();
                     }
@@ -419,7 +428,7 @@ if (e instanceof Deathmoth deathmoth) {
             player.setX(spawnCenter.x);
             player.setY(spawnCenter.y);
             player.syncFlashlightPosition();
-            if (weapons.size() == 1) {
+            if (weapons.stream().noneMatch(Firearm.class::isInstance)) {
                 room.getPickups().addAll(StartingLoadout.createFirearmPickups(player, currentFloor));
             }
 
