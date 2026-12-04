@@ -1,0 +1,186 @@
+package model.creep;
+
+import audio.SoundId;
+import audio.SoundService;
+import map.Room;
+import model.Combatant;
+import model.player.Player;
+
+/**
+ * Floor 1 glass-cannon corridor sprinter: screeches on first sight, then weaves rapidly toward the player.
+ */
+public class Howler extends Creep {
+
+    private static final int MAX_HP = 35;
+    private static final int BASE_SPEED = 4;
+    private static final int DAMAGE = 10;
+
+    private static final double DETECTION_RANGE = 340.0;
+    private static final double HITBOX_RADIUS = 22.0;
+
+    private static final long SCREECH_WINDUP_NANOS = 350_000_000L;
+    private static final long ATTACK_COOLDOWN_NANOS = 1_100_000_000L;
+    private static final long ATTACK_ANIMATION_MS = 320L;
+    private static final double SPRINT_SPEED_MULTIPLIER = 1.55;
+    private static final double ZIGZAG_AMPLITUDE = 0.45;
+    private static final double ZIGZAG_FREQUENCY = 12.0;
+
+    private static final int DEATH_FRAME_COUNT = 4;
+    private static final int DEATH_FRAME_DURATION_MS = 110;
+
+    private boolean alerted;
+    private long screechEndTimeNanos;
+    private long sprintStartTimeNanos;
+    private long nextAttackTimeNanos;
+    private long attackAnimationEndMs;
+    private long deathAnimationStartMs;
+    private boolean moving;
+
+    public Howler() {
+        super("Howler", MAX_HP, BASE_SPEED, DAMAGE, DETECTION_RANGE, HITBOX_RADIUS);
+        setWidth(56);
+        setHeight(64);
+    }
+
+    @Override
+    public void updateBehavior(Player player, Room room) {
+        if (player == null || player.isDead() || isDead() || isStaggered()) {
+            moving = false;
+            return;
+        }
+
+        moving = false;
+        if (!alerted && !canDetect(player)) {
+            return;
+        }
+
+        long now = System.nanoTime();
+        faceToward(player);
+
+        if (!alerted) {
+            alerted = true;
+            screechEndTimeNanos = now + SCREECH_WINDUP_NANOS;
+            sprintStartTimeNanos = screechEndTimeNanos;
+            SoundService.play(SoundId.ENEMY_CREEP_AGGRO);
+            return;
+        }
+
+        if (now < screechEndTimeNanos) {
+            return;
+        }
+
+        if (isWithinHitbox(player)) {
+            if (now >= nextAttackTimeNanos) {
+                attack(player);
+                nextAttackTimeNanos = now + ATTACK_COOLDOWN_NANOS;
+                attackAnimationEndMs = System.currentTimeMillis() + ATTACK_ANIMATION_MS;
+            }
+            return;
+        }
+
+        double dx = player.getCenterX() - getCenterX();
+        double dy = player.getCenterY() - getCenterY();
+        double distance = Math.hypot(dx, dy);
+        if (distance <= 1.0) {
+            return;
+        }
+
+        double dirX = dx / distance;
+        double dirY = dy / distance;
+        double elapsedSec = Math.max(0.0, (now - sprintStartTimeNanos) / 1_000_000_000.0);
+        double weave = Math.sin(elapsedSec * ZIGZAG_FREQUENCY) * ZIGZAG_AMPLITUDE;
+        double moveX = (dirX - dirY * weave) * SPRINT_SPEED_MULTIPLIER;
+        double moveY = (dirY + dirX * weave) * SPRINT_SPEED_MULTIPLIER;
+
+        double oldX = getX();
+        double oldY = getY();
+        move(moveX, moveY, room);
+        if (Math.hypot(getX() - oldX, getY() - oldY) < 0.2) {
+            move(dirX * SPRINT_SPEED_MULTIPLIER, dirY * SPRINT_SPEED_MULTIPLIER, room);
+        }
+        moving = Math.hypot(getX() - oldX, getY() - oldY) > 0.05;
+    }
+
+    @Override
+    public void attack(Combatant target) {
+        if (target instanceof Player player) {
+            dealNormalAttackDamage(player);
+        }
+    }
+
+    @Override
+    public void takeDamage(int damage) {
+        if (damage <= 0 || isDead()) {
+            return;
+        }
+        super.takeDamage(damage);
+        if (!isDead() && !alerted) {
+            alerted = true;
+            screechEndTimeNanos = System.nanoTime() + SCREECH_WINDUP_NANOS;
+            sprintStartTimeNanos = screechEndTimeNanos;
+            SoundService.play(SoundId.ENEMY_CREEP_AGGRO);
+        } else if (isDead()) {
+            deathAnimationStartMs = System.currentTimeMillis();
+            SoundService.play(SoundId.ENEMY_DEATH);
+        }
+    }
+
+    @Override
+    public String getSpriteKey() {
+        return "howler";
+    }
+
+    @Override
+    public String getAnimState() {
+        if (isDead()) {
+            if (deathAnimationStartMs == 0) {
+                deathAnimationStartMs = System.currentTimeMillis();
+            }
+            return "death";
+        }
+        if (isStaggered()) {
+            return "hurt";
+        }
+        if (System.currentTimeMillis() < attackAnimationEndMs) {
+            return "attack";
+        }
+        if (moving) {
+            return "walk";
+        }
+        return "idle";
+    }
+
+    @Override
+    public int getAnimFrameDurationMs(String state) {
+        return switch (state) {
+            case "walk" -> 75;
+            case "attack" -> 80;
+            case "hurt" -> 80;
+            case "death" -> DEATH_FRAME_DURATION_MS;
+            default -> 160;
+        };
+    }
+
+    @Override
+    public int resolveAnimFrameIndex(String state, int frameCount) {
+        if ("death".equals(state) && frameCount > 1) {
+            if (deathAnimationStartMs == 0) {
+                deathAnimationStartMs = System.currentTimeMillis();
+            }
+            int frame = (int) ((System.currentTimeMillis() - deathAnimationStartMs) / DEATH_FRAME_DURATION_MS);
+            return Math.min(frame, frameCount - 1);
+        }
+        return super.resolveAnimFrameIndex(state, frameCount);
+    }
+
+    @Override
+    public boolean isRemovable() {
+        if (!isDead()) {
+            return false;
+        }
+        if (deathAnimationStartMs == 0) {
+            deathAnimationStartMs = System.currentTimeMillis();
+        }
+        return System.currentTimeMillis() - deathAnimationStartMs >= (long) DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_MS;
+    }
+}
