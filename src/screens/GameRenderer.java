@@ -1,6 +1,11 @@
 package screens;
 
 import game.MainGame;
+import game.DarknessController;
+import game.DarknessState;
+import game.SafeZone;
+import game.SteamHazard;
+import game.SteamState;
 import map.*;
 import model.Combatant;
 import model.Enemy;
@@ -38,6 +43,7 @@ import java.util.List;
 
 
 public class GameRenderer {
+    private final SmilerRenderer smilerRenderer = new SmilerRenderer();
     private static final boolean SHOW_COMBAT_DEBUG = true;
 
     // Thời gian hiển thị mỗi frame; tăng giá trị để animation chậm hơn.
@@ -92,6 +98,7 @@ public class GameRenderer {
 
     //Light System
     private final LightSystem lightSystem = new LightSystem();
+    private SteamScreenEffect steamScreenEffect;
 
     // Room-change VHS grain transition VFX
     private final BufferedImage[] vhsGrainFrames;
@@ -123,12 +130,73 @@ public class GameRenderer {
 
     void render(Graphics2D g2, Player player, Room room, WorldMap worldMap,
                 List<Projectile> projectiles, long playerDeathElapsedMs) {
-        render(g2, player, room, worldMap, projectiles, playerDeathElapsedMs, List.of(), List.of());
+        render(g2, player, room, worldMap, projectiles, playerDeathElapsedMs, List.of(), List.of(), null, 0);
     }
 
     void render(Graphics2D g2, Player player, Room room, WorldMap worldMap,
                 List<Projectile> projectiles, long playerDeathElapsedMs,
-                List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects) {
+                List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects,
+                DarknessController darkness, float steamBlurStrength) {
+        if (steamBlurStrength > 0) {
+            if (steamScreenEffect == null) steamScreenEffect = new SteamScreenEffect();
+            steamScreenEffect.render(g2, steamBlurStrength, scene -> renderWorld(scene, player, room, worldMap,
+                    projectiles, playerDeathElapsedMs, enemyProjectiles, roomEffects, darkness));
+        } else {
+            renderWorld(g2, player, room, worldMap, projectiles, playerDeathElapsedMs,
+                    enemyProjectiles, roomEffects, darkness);
+        }
+
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        if (player != null && !player.isDead()) {
+            Rectangle playerBounds = player.getMovementBounds();
+            String noteId = room.findNearbyEnemyNote(playerBounds);
+            boolean nearBossDoor = worldMap != null && worldMap.isNearLockedBossDoor(playerBounds);
+            if (nearBossDoor && worldMap.getKeysCollected() >= worldMap.getKeysRequired()) {
+                renderPickupPrompt(g2, "Mở cửa phòng boss");
+            } else if (noteId != null && EnemyNote.find(noteId) != null) {
+                renderPickupPrompt(g2, "Đọc hồ sơ");
+            } else {
+                Pickup pickup = room.findNearestPickup(playerBounds);
+                if (pickup != null) {
+                    renderPickupPrompt(g2, pickup.prompt());
+                } else if (nearBossDoor) {
+                    renderPickupPrompt(g2, "Cần đủ " + worldMap.getKeysRequired() + " chìa khóa");
+                }
+            }
+        }
+
+        if (worldMap != null && worldMap.getFloorLevel() != 1) {
+            renderMiniMap(g2, worldMap);
+        }
+        if (player != null) {
+            renderPlayerStats(g2, player);
+            if (worldMap != null) {
+                renderFloorProgress(g2, player, worldMap);
+            }
+        }
+
+        renderBossHealthBar(g2, room);
+        renderRoomTransitionVfx(g2);
+
+    }
+
+    private void renderFloorProgress(Graphics2D g2, Player player, WorldMap worldMap) {
+        boolean showInfection = worldMap.getTheme() == FloorTheme.LEVEL_2_PIPEDREAM;
+        g2.setColor(new Color(20, 26, 18, 200));
+        g2.fillRoundRect(10, 94, 150, showInfection ? 40 : 24, 8, 8);
+        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        if (showInfection) {
+            g2.setColor(new Color(190, 230, 147));
+            g2.drawString("Infection " + player.getInfection() + "%", 20, 110);
+        }
+        g2.setColor(Color.WHITE);
+        g2.drawString("Chìa khóa " + worldMap.getKeysCollected() + "/" + worldMap.getKeysRequired(),
+                20, showInfection ? 126 : 110);
+    }
+
+    private void renderWorld(Graphics2D g2, Player player, Room room, WorldMap worldMap,
+                             List<Projectile> projectiles, long playerDeathElapsedMs,
+                             List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects, DarknessController darkness) {
         // 1. Fill entire screen with the abyss/void color BEFORE camera translation
         g2.setColor(Color.BLACK);
         g2.fillRect(0, 0, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
@@ -162,13 +230,27 @@ public class GameRenderer {
         renderProjectiles(g2, projectiles);
         renderEnemyProjectiles(g2, enemyProjectiles);
         renderForegroundLowerWalls(g2, room);
+        renderSteamHazards(g2, room);
 
         g2.translate(camX, camY); // reset before rendering HUD/minimap
 
-        lightSystem.render(g2, player, room, camX, camY);
+        boolean cycle = darkness != null && worldMap != null && darkness.isActive()
+                && darkness.applies(worldMap.getFloorLevel(), room);
+        boolean blackout = cycle && darkness.getState() == DarknessState.DARKNESS;
+        float power = cycle ? darkness.getRoomPower() : 1f;
+        SafeZone zone = cycle ? darkness.getSafeZone(room) : null;
+        lightSystem.render(g2, player, room, camX, camY, power, zone, blackout);
         g2.translate(-camX, -camY);
+        if (blackout) {
+            for (Point point : darkness.getSmilers(room)) {
+                renderApparition(g2, room, player, point, 0.88f);
+            }
+        }
+        if (cycle && darkness.showDoorWarning() && player != null) {
+            renderDoorWarning(g2, player, camX, camY);
+        }
         renderCombatTelegraphs(g2, room, player);
-        if (SHOW_COMBAT_DEBUG) {
+        if (SHOW_COMBAT_DEBUG && !blackout) {
             for (Enemy enemy : room.getEnemies()) {
                 if (enemy != null && !enemy.isDead()
                         && !(enemy instanceof Boss4 boss4 && boss4.isSubmergedInWall())) {
@@ -188,29 +270,36 @@ public class GameRenderer {
             }
         }
         g2.translate(camX, camY);
-        if (player != null && !player.isDead()) {
-            Rectangle playerBounds = player.getMovementBounds();
-            String noteId = room.findNearbyEnemyNote(playerBounds);
-            if (noteId != null && EnemyNote.find(noteId) != null) {
-                renderPickupPrompt(g2, "Đọc hồ sơ");
-            } else {
-                Pickup pickup = room.findNearestPickup(playerBounds);
-                if (pickup != null) {
-                    renderPickupPrompt(g2, pickup.prompt());
-                }
-            }
-        }
+    }
 
-        if (worldMap != null) {
-            renderMiniMap(g2, worldMap);
-        }
-        if (player != null) {
-            renderPlayerStats(g2, player);
-        }
-        renderBossHealthBar(g2, room);
+    private void renderDoorWarning(Graphics2D g, Player player, int camX, int camY) {
+        String text = "Lối đi tạm thời bị chặn";
+        g.setFont(new Font("SansSerif", Font.BOLD, 13));
+        int width = g.getFontMetrics().stringWidth(text);
+        int x = Math.max(camX + 12, Math.min(camX + MainGame.WINDOW_WIDTH - width - 12,
+                (int) player.getCenterX() - width / 2));
+        int y = Math.max(camY + 24, (int) player.getY() - 10);
+        g.setColor(new Color(22, 15, 12, 220));
+        g.fillRoundRect(x - 6, y - 15, width + 12, 20, 6, 6);
+        g.setColor(new Color(255, 217, 155));
+        g.drawString(text, x, y);
+    }
 
-        renderRoomTransitionVfx(g2);
+    private void renderApparition(Graphics2D g, Room room, Player player, Point point, float opacity) {
+        if (point == null || player == null || opacity <= 0f) return;
+        Rectangle feet = player.getMovementBounds();
+        double x = feet.getCenterX(), y = feet.getCenterY();
+        int steps = Math.max(1, (int) Math.ceil(point.distance(x, y) / 3));
+        for (int step = 1; step <= steps; step++) {
+            int sampleX = (int) (x + (point.x - x) * step / steps);
+            int sampleY = (int) (y + (point.y - y) * step / steps);
+            if (room.checkCollision(new Rectangle(sampleX, sampleY, 1, 1))) return;
+        }
+        smilerRenderer.render(g, point.x, point.y, 0.63, opacity);
+    }
 
+    public void renderDarknessJumpscare(Graphics2D g, float progress) {
+        smilerRenderer.renderJumpscare(g, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT, progress);
     }
 
     //Load theme refer to floor
@@ -250,6 +339,59 @@ public class GameRenderer {
         BufferedImage sprite = getCachedImage(prop.spriteKey());
         if (sprite != null) {
             g2.drawImage(sprite, prop.x(), prop.y(), prop.width(), prop.height(), null);
+        }
+    }
+
+    private void renderSteamHazards(Graphics2D g2, Room room) {
+        if (room.getSteamHazards().isEmpty()) return;
+        BufferedImage vent = getCachedImage("/floor2/tiles/tile_steam_vent_idle.png");
+        for (SteamHazard hazard : room.getSteamHazards()) {
+            SteamState state = hazard.getState();
+            double elapsed = hazard.getElapsed();
+            double angle = Math.atan2(hazard.getDirection().getDy(), hazard.getDirection().getDx());
+            Graphics2D steam = (Graphics2D) g2.create();
+            try {
+                if (vent != null) renderSteamVent(g2, vent, hazard, angle);
+                if (state == SteamState.NORMAL) continue;
+
+                Shape plume = hazard.getPlume();
+                Rectangle bounds = plume.getBounds();
+                boolean active = state == SteamState.ACTIVE;
+                // Clip the animated puffs to the shape used for collision.
+                steam.clip(plume);
+                if (active) {
+                    steam.setColor(new Color(217, 222, 225, 135));
+                    steam.fill(plume);
+                }
+                steam.translate(hazard.getNozzleX(), hazard.getNozzleY());
+                steam.rotate(angle);
+                int reach = hazard.getDirection().getDx() != 0 ? bounds.width : bounds.height;
+                int puffs = active ? Math.max(12, reach / 13) : 4;
+                for (int i = 0; i < puffs; i++) {
+                    double progress = (elapsed * (active ? 1.9 : 1.15) + (double) i / puffs) % 1.0;
+                    double x = progress * reach;
+                    double y = Math.sin(i * 2.4 + elapsed * 5) * (active ? 10 : 4);
+                    double width = (active ? 16 : 6) + progress * (active ? 24 : 8);
+                    double height = width * 0.58;
+                    int alpha = (int) ((active ? 175 : 93) * (1 - 0.55 * progress));
+                    steam.setColor(new Color(237, 240, 242, alpha));
+                    steam.fill(new Ellipse2D.Double(x - width / 2, y - height / 2, width, height));
+                }
+            } finally {
+                steam.dispose();
+            }
+        }
+    }
+
+    private void renderSteamVent(Graphics2D g2, BufferedImage sprite, SteamHazard hazard, double angle) {
+        Graphics2D vent = (Graphics2D) g2.create();
+        try {
+            vent.translate(hazard.getNozzleX(), hazard.getNozzleY());
+            vent.rotate(angle);
+            // Draw only the grille, leaving the room's wall texture around it.
+            vent.drawImage(sprite, -16, -12, 1, 12, 57, 57, 189, 189, null);
+        } finally {
+            vent.dispose();
         }
     }
 
@@ -1295,7 +1437,22 @@ public class GameRenderer {
 
         if (player != null) {
             int sortY = (int) Math.round(player.getY() + player.getHeight());
-            entries.add(new RenderEntry(sortY, () -> renderPlayer(g2, player, playerDeathElapsedMs)));
+            Rectangle playerBounds = player.getMovementBounds();
+            boolean obscuredBySteam = room.getSteamHazards().stream().anyMatch(pipe -> pipe.isActiveAt(playerBounds));
+            entries.add(new RenderEntry(sortY, () -> {
+                if (!obscuredBySteam) {
+                    renderPlayer(g2, player, playerDeathElapsedMs);
+                    return;
+                }
+
+                Graphics2D obscured = (Graphics2D) g2.create();
+                try {
+                    obscured.setComposite(AlphaComposite.SrcOver.derive(0.45f));
+                    renderPlayer(obscured, player, playerDeathElapsedMs);
+                } finally {
+                    obscured.dispose();
+                }
+            }));
         }
 
         entries.sort(Comparator.comparingInt(RenderEntry::sortY));

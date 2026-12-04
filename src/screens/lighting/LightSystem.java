@@ -1,6 +1,7 @@
 package screens.lighting;
 
 import game.MainGame;
+import game.SafeZone;
 import map.FloorTheme;
 import map.Room;
 import model.player.Player;
@@ -85,35 +86,93 @@ public class LightSystem {
     }
 
     public void render(Graphics2D screenG2, Player player, Room room, int camX, int camY) {
+        render(screenG2, player, room, camX, camY, 1f, null);
+    }
+
+    public void render(Graphics2D screenG2, Player player, Room room, int camX, int camY,
+                       float roomPower, SafeZone zone) {
+        render(screenG2, player, room, camX, camY, roomPower, zone, false);
+    }
+
+    public void render(Graphics2D screenG2, Player player, Room room, int camX, int camY,
+                       float roomPower, SafeZone zone, boolean blackout) {
         // 1. Reset lightMap with full ambient darkness
         lightG.setComposite(AlphaComposite.Src);
-        lightG.setColor(ambientDarkness);
+        lightG.setColor(roomPower == 1f ? ambientDarkness : new Color(
+                Math.round(ambientDarkness.getRed() * roomPower),
+                Math.round(ambientDarkness.getGreen() * roomPower + 6 * (1 - roomPower)),
+                Math.round(ambientDarkness.getBlue() * roomPower + 12 * (1 - roomPower)),
+                253 - Math.round((253 - ambientDarkness.getAlpha()) * roomPower)));
         lightG.fillRect(0, 0, lightMap.getWidth(), lightMap.getHeight());
 
         // 2. Switch to DstOut so lights erase darkness proportionally to their alpha
         lightG.setComposite(AlphaComposite.DstOut);
 
         // Carve static room lights (ceiling tubes, etc.)
-        if (room != null) {
+        if (room != null && roomPower > 0) {
             for (LightSource light : room.getLights()) {
-                drawRoomLightCutout(light, camX, camY);
+                drawRoomLightCutout(light, camX, camY, roomPower);
             }
+        }
+        Shape safeClip = null;
+        if (zone != null) {
+            safeClip = AffineTransform.getTranslateInstance(-camX, -camY).createTransformedShape(zone.getBoundary());
+            Shape previous = lightG.getClip();
+            lightG.clip(safeClip);
+            // Ghi đè lớp môi trường trong vùng sáng để vùng này không chập chờn theo đèn phòng.
+            lightG.setComposite(AlphaComposite.Src);
+            lightG.setColor(new Color(15, 13, 7, 175));
+            lightG.fill(safeClip);
+            lightG.setComposite(AlphaComposite.DstOut);
+            drawRadialCutout((float) zone.getX() - camX, (float) zone.getY() - camY, (float) zone.getRadius(), 1f);
+            lightG.setClip(previous);
         }
 
         // Carve player flashlight beam and close ambient halo
-        if (player != null && !player.isDead()) {
-            player.syncFlashlightPosition();
-            LightSource flashlight = player.getFlashlight();
-            if (flashlight != null) {
-                drawRoomLightCutout(flashlight, camX, camY);
-            }
+        LightSource flashlight = player != null && !player.isDead() ? player.getFlashlight() : null;
+        boolean drawFlashlight = flashlight != null && (!blackout || safeClip != null);
+        Shape beamClip = null;
+        if (drawFlashlight && blackout) {
+            java.awt.geom.Area inside = new java.awt.geom.Area(safeClip);
+            inside.subtract(new java.awt.geom.Area(new BasicStroke(2f).createStrokedShape(safeClip)));
+            beamClip = inside;
+        }
+        if (drawFlashlight) {
+            Shape previous = lightG.getClip();
+            // Khi mất điện, cả tia đèn pin lẫn quầng sáng đều dừng ở rìa vùng an toàn.
+            if (beamClip != null) lightG.clip(beamClip);
+            drawRoomLightCutout(flashlight, camX, camY, 1f);
+            if (beamClip != null) lightG.setClip(previous);
         }
 
         // 3. Composite the carved darkness mask onto the main screen
         screenG2.drawImage(lightMap, 0, 0, null);
 
         // 4. Optional subtle additive/translucent color tint for atmosphere
-        drawColorTints(screenG2, player, room, camX, camY);
+        Graphics2D roomTints = (Graphics2D) screenG2.create();
+        if (safeClip != null) {
+            java.awt.geom.Area outside = new java.awt.geom.Area(new Rectangle(0, 0, lightMap.getWidth(), lightMap.getHeight()));
+            outside.subtract(new java.awt.geom.Area(safeClip));
+            roomTints.clip(outside);
+        }
+        drawColorTints(roomTints, room, camX, camY, roomPower);
+        roomTints.dispose();
+        if (zone != null) {
+            Graphics2D glow = (Graphics2D) screenG2.create();
+            glow.clip(safeClip);
+            glow.setPaint(new RadialGradientPaint((float) zone.getX() - camX, (float) zone.getY() - camY,
+                    (float) zone.getRadius(), new float[]{0f, 0.65f, 1f},
+                    new Color[]{new Color(255, 232, 170, 142), new Color(255, 229, 169, 72),
+                            new Color(255, 231, 176, 15)}));
+            glow.fill(safeClip);
+            glow.dispose();
+        }
+        if (drawFlashlight) {
+            Graphics2D beam = (Graphics2D) screenG2.create();
+            if (beamClip != null) beam.clip(beamClip);
+            drawFlashlightTint(beam, flashlight, camX, camY);
+            beam.dispose();
+        }
     }
 
     private void drawRadialCutout(float sx, float sy, float radius, float intensity) {
@@ -133,10 +192,10 @@ public class LightSystem {
         lightG.fillOval((int) (sx - radius), (int) (sy - radius), (int) (radius * 2), (int) (radius * 2));
     }
 
-    private void drawRoomLightCutout(LightSource light, int camX, int camY) {
+    private void drawRoomLightCutout(LightSource light, int camX, int camY, float power) {
         float sx = (float) (light.getWorldX() - camX);
         float sy = (float) (light.getWorldY() - camY);
-        float intensity = light.getCurrentIntensity();
+        float intensity = light.getCurrentIntensity() * power;
 
         if (light.getType() == LightSource.Type.FLUORESCENT_TUBE) {
             Composite oldComp = lightG.getComposite();
@@ -185,7 +244,7 @@ public class LightSystem {
         // Soft personal glow around the player so the flashlight origin isn't in pitch shadow
         drawRadialCutout(sx, sy, PLAYER_HALO_RADIUS, intensity * 0.78f);
 
-        if (flashlightMask == null || beamLength <= 0) return;
+        if (beamLength <= 0) return;
 
         double maxMaskDist = FLASHLIGHT_MASK_W - FLASHLIGHT_ORIGIN_X;
         double scale = beamLength / maxMaskDist;
@@ -244,15 +303,15 @@ public class LightSystem {
         }
     }
 
-    private void drawColorTints(Graphics2D screenG2, Player player, Room room, int camX, int camY) {
+    private void drawColorTints(Graphics2D screenG2, Room room, int camX, int camY, float power) {
         Composite oldComp = screenG2.getComposite();
 
-        if (room != null) {
+        if (room != null && power > 0f) {
             for (LightSource light : room.getLights()) {
                 if (light.getType() == LightSource.Type.FLUORESCENT_TUBE) {
                     int sx = (int) (light.getWorldX() - camX);
                     int sy = (int) (light.getWorldY() - camY);
-                    float intensity = light.getCurrentIntensity();
+                    float intensity = light.getCurrentIntensity() * power;
                     BufferedImage tubeMask = getTubeMaskForCurrentTheme();
 
                     // 1. Subtle floor-themed tint across the flared cone
@@ -278,7 +337,7 @@ public class LightSystem {
                         || light.getType() == LightSource.Type.BULKHEAD_RED) {
                     int sx = (int) (light.getWorldX() - camX);
                     int sy = (int) (light.getWorldY() - camY);
-                    float intensity = light.getCurrentIntensity();
+                    float intensity = light.getCurrentIntensity() * power;
                     boolean red = light.getType() == LightSource.Type.BULKHEAD_RED;
                     BufferedImage mask = red ? tubeLightMaskRed : tubeLightMaskAmber;
                     BufferedImage fixture = red ? bulkheadRedImage : bulkheadAmberImage;
@@ -297,7 +356,7 @@ public class LightSystem {
                 } else if (light.getType() == LightSource.Type.OVERHEAD_PANEL) {
                     int sx = (int) (light.getWorldX() - camX);
                     int sy = (int) (light.getWorldY() - camY);
-                    float intensity = light.getCurrentIntensity();
+                    float intensity = light.getCurrentIntensity() * power;
                     BufferedImage overheadMask = getOverheadMaskForCurrentTheme();
 
                     int drawW = Math.round(light.getRadius() * 2.0f);
@@ -318,7 +377,7 @@ public class LightSystem {
                     float sx = (float) (light.getWorldX() - camX);
                     float sy = (float) (light.getWorldY() - camY);
                     float radius = light.getRadius();
-                    float intensity = light.getCurrentIntensity();
+                    float intensity = light.getCurrentIntensity() * power;
                     Color c = light.getTint() != null ? light.getTint() : new Color(255, 235, 190);
                     if (radius > 0 && intensity > 0) {
                         int alpha = Math.min(85, Math.round(62 * intensity));
@@ -340,10 +399,6 @@ public class LightSystem {
                     drawFlashlightTint(screenG2, light, camX, camY);
                 }
             }
-        }
-
-        if (player != null && !player.isDead() && player.getFlashlight() != null) {
-            drawFlashlightTint(screenG2, player.getFlashlight(), camX, camY);
         }
 
         screenG2.setComposite(oldComp);

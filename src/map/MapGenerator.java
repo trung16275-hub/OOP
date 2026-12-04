@@ -1,5 +1,6 @@
 package map;
 
+import game.SteamHazard;
 import model.Enemy;
 import model.boss.Boss1;
 import model.boss.Boss4;
@@ -7,13 +8,20 @@ import model.boss.boss2.Boss2;
 import model.creep.AttackCreep;
 import model.creep.Clump;
 import model.creep.Deathmoth;
-import model.creep.Duck;
-import model.creep.Howler;
 import model.creep.ScaldHound;
 import model.creep.Stalker;
 import model.creep.Wretch;
 import model.pickup.AmmoPickup;
+import model.pickup.BossKeyPickup;
+import model.pickup.FirearmPickup;
+import model.pickup.FloorKeyPickup;
+import model.pickup.NotePickup;
+import model.pickup.AntidotePickup;
+import model.pickup.WeaponPickup;
+import model.player.Player;
 import model.prop.RoomProp;
+import model.weapon.firearm.Pistol;
+import model.weapon.melee.Bat;
 import screens.lighting.LightSource;
 
 import java.awt.*;
@@ -46,7 +54,9 @@ public class MapGenerator {
      * Sinh toàn bộ tầng hầm ngục với số lượng phòng mục tiêu.
      */
     public WorldMap generateFloor(int floorLevel, int targetRooms) {
+        if (floorLevel == 1) targetRooms = Math.max(5, targetRooms);
         WorldMap map = new WorldMap(floorLevel);
+        targetRooms = Math.max(map.getKeysRequired() + 2, targetRooms);
         int spawnX = 3;
         int spawnY = 3;
 
@@ -104,11 +114,243 @@ public class MapGenerator {
 
         // Sinh quái vật vào các phòng
         populateEnemies(map, floorLevel);
+        if (floorLevel == 1) placeFloorKeys(map);
 
         // Thêm đèn
         populateLights(map);
+        if (floorLevel == 1) placeFloor1Notes(map);
 
+        if (floorLevel != 1) {
+            List<Room> normalRooms = placeBossKeys(map);
+            if (floorLevel == 2) {
+                placeFloor2Pickups(map, normalRooms);
+                placeSteamHazards(map);
+            }
+        }
         return map;
+    }
+
+    private void placeFloorKeys(WorldMap map) {
+        List<Room> candidates = new ArrayList<>();
+        for (Room room : map.getRooms()) {
+            if (room.getRoomType() == Room.RoomType.NORMAL) candidates.add(room);
+        }
+        Collections.shuffle(candidates, rand);
+        int placed = 0;
+        for (Room room : candidates) {
+            List<Point> spots = room.findFloorPickupSpots();
+            if (!spots.isEmpty()) {
+                Point spot = spots.get(rand.nextInt(spots.size()));
+                room.getPickups().add(new FloorKeyPickup(spot.x, spot.y, map));
+                if (placed == 0) {
+                    Point pistolSpot = choosePickupSpot(room);
+                    room.getPickups().add(new FirearmPickup(
+                            new RoomProp("/pickups/pistol.png", pistolSpot.x, pistolSpot.y, 32, 32, false),
+                            new Pistol(true)));
+                } else if (placed == 1) {
+                    Point batSpot = choosePickupSpot(room);
+                    room.getPickups().add(new WeaponPickup(
+                            batSpot.x, batSpot.y, "/pickups/weapon/item_baseball_bat.png", new Bat()));
+                }
+                if (++placed == map.getKeysRequired()) return;
+            }
+        }
+        throw new IllegalStateException("Không đủ chỗ đặt ba thẻ khóa Floor 1");
+    }
+
+    private void placeFloor1Notes(WorldMap map) {
+        List<String> noteIds = new ArrayList<>(List.of("lobby_steady_light", "lobby_flashlight",
+                "lobby_shifting_key", "lobby_key_warning", "lobby_landmarks", "lobby_three_keys"));
+        Collections.shuffle(noteIds, rand);
+        List<Room> candidates = new ArrayList<>();
+        for (Room room : map.getRooms()) {
+            if (room.getRoomType() == Room.RoomType.NORMAL || room.getRoomType() == Room.RoomType.SPAWN) {
+                candidates.add(room);
+            }
+        }
+
+        int placed = 0;
+        // Mỗi lượt đặt tối đa một note trong mỗi phòng.
+        for (int pass = 0; pass < 2; pass++) {
+            Collections.shuffle(candidates, rand);
+            for (Room room : candidates) {
+                List<Point> spots = room.findFloorPickupSpots();
+                if (spots.isEmpty()) continue;
+
+                Point spot = spots.get(rand.nextInt(spots.size()));
+                room.getPickups().add(new NotePickup(spot.x, spot.y, noteIds.get(placed), "Đọc mẩu giấy", true));
+                if (++placed == noteIds.size()) return;
+            }
+        }
+        throw new IllegalStateException("Không đủ chỗ đặt sáu note Floor 1");
+    }
+
+    private List<Room> placeBossKeys(WorldMap map) {
+        List<Room> rooms = new ArrayList<>();
+        for (Room room : map.getRooms()) {
+            if (room.getRoomType() == Room.RoomType.NORMAL) rooms.add(room);
+        }
+        Collections.shuffle(rooms, rand);
+        List<Room> keyRooms = rooms.subList(0, map.getKeysRequired());
+        for (Room room : keyRooms) {
+            Point keySpot = choosePickupSpot(room);
+            room.getPickups().add(new BossKeyPickup(keySpot.x, keySpot.y, map));
+        }
+        return rooms;
+    }
+
+    private void placeFloor2Pickups(WorldMap map, List<Room> rooms) {
+        for (int i = 0; i < map.getKeysRequired(); i++) {
+            Room room = rooms.get(i);
+            Point antidoteSpot = choosePickupSpot(room);
+            room.getPickups().add(new AntidotePickup(antidoteSpot.x, antidoteSpot.y));
+            if (room.getEnemies().isEmpty()) {
+                spawnCreep(room, i % 2 == 0 ? new Wretch() : new Deathmoth());
+            }
+        }
+
+        List<String> notes = new ArrayList<>(List.of("pipedream_air", "pipedream_pipes",
+                "pipedream_antidote", "pipedream_key", "pipedream_entities", "pipedream_three_keys",
+                "pipedream_steam", "pipedream_steam_keys"));
+        Collections.shuffle(notes, rand);
+        rooms.add(map.getSpawnRoom());
+        int placed = 0;
+        // Mỗi lượt chỉ đặt một note trong mỗi phòng.
+        for (int pass = 0; pass < 2; pass++) {
+            Collections.shuffle(rooms, rand);
+            for (Room room : rooms) {
+                Point spot = choosePickupSpot(room);
+                room.getPickups().add(new NotePickup(spot.x, spot.y, notes.get(placed++), "Đọc mẩu giấy", true));
+                if (placed == notes.size()) return;
+            }
+        }
+    }
+
+    private void placeSteamHazards(WorldMap map) {
+        for (Room room : map.getRooms()) {
+            boolean hasKey = room.getPickups().stream().anyMatch(BossKeyPickup.class::isInstance);
+            int ventsPerWall = hasKey ? 3 : 2;
+            List<Rectangle> safeAreas = steamSafeAreas(room);
+            for (Direction wall : List.of(Direction.NORTH, Direction.WEST)) {
+                placeOppositeSteamVents(room, wall, safeAreas, ventsPerWall);
+            }
+        }
+    }
+
+    private void placeOppositeSteamVents(Room room, Direction wall, List<Rectangle> safeAreas, int count) {
+        List<SteamHazard> firstSpots = findSteamVentSpots(room, wall, safeAreas);
+        List<SteamHazard> oppositeSpots = findSteamVentSpots(room, wall.opposite(), safeAreas);
+        List<SteamHazard> firstVents = new ArrayList<>();
+        List<SteamHazard> oppositeVents = new ArrayList<>();
+
+        // Facing vents can share a lane, leaving more room to wait between jets.
+        for (SteamHazard spot : firstSpots) {
+            if (firstVents.size() == count) break;
+            if (distanceToNearestVent(spot, firstVents) < 3 * Room.TILE_SIZE) continue;
+            for (SteamHazard opposite : oppositeSpots) {
+                if (steamLane(spot) != steamLane(opposite)) continue;
+                firstVents.add(spot);
+                oppositeVents.add(opposite);
+                break;
+            }
+        }
+
+        fillSteamWall(room, firstSpots, firstVents, count);
+        fillSteamWall(room, oppositeSpots, oppositeVents, count);
+    }
+
+    private void fillSteamWall(Room room, List<SteamHazard> spots, List<SteamHazard> vents, int count) {
+        while (vents.size() < count) {
+            SteamHazard next = spots.stream()
+                    .filter(spot -> !vents.contains(spot))
+                    .max(Comparator.comparingInt(spot -> distanceToNearestVent(spot, vents)))
+                    .orElseThrow(() -> new IllegalStateException("Not enough safe steam vent positions"));
+            vents.add(next);
+        }
+        room.getSteamHazards().addAll(vents);
+    }
+
+    private int distanceToNearestVent(SteamHazard spot, List<SteamHazard> vents) {
+        return vents.stream().mapToInt(vent -> Math.abs(steamLane(spot) - steamLane(vent)))
+                .min().orElse(Integer.MAX_VALUE);
+    }
+
+    private int steamLane(SteamHazard vent) {
+        return vent.getDirection().getDx() == 0 ? vent.getNozzleX() : vent.getNozzleY();
+    }
+
+    private List<SteamHazard> findSteamVentSpots(Room room, Direction wall, List<Rectangle> safeAreas) {
+        List<SteamHazard> spots = new ArrayList<>();
+        int left = room.getPadX() + 2;
+        int right = room.getWidth() - room.getPadX() - 3;
+        int top = room.getPadY() + 4;
+        int bottom = room.getHeight() - room.getPadY() - 3;
+        int tile = Room.TILE_SIZE;
+
+        boolean sideWall = wall.getDx() != 0;
+        int first = sideWall ? top : left;
+        int last = sideWall ? bottom : right;
+        int length = (sideWall ? right - left + 1 : bottom - top + 1) * tile;
+        for (int offset = first; offset <= last; offset++) {
+            int x = sideWall ? (wall == Direction.WEST ? left : right) : offset;
+            int y = sideWall ? offset : (wall == Direction.NORTH ? top : bottom);
+            if (room.getTile(x + wall.getDx(), y + wall.getDy()) != TileType.WALL) continue;
+
+            int nozzleX = x * tile + (wall.getDx() + 1) * tile / 2;
+            int nozzleY = y * tile + (wall.getDy() + 1) * tile / 2;
+            SteamHazard hazard = new SteamHazard(nozzleX, nozzleY, wall.opposite(), length, rand.nextLong());
+            Rectangle plume = hazard.getMaxPlumeBounds();
+            if (safeAreas.stream().noneMatch(plume::intersects)) spots.add(hazard);
+        }
+        Collections.shuffle(spots, rand);
+        return spots;
+    }
+
+    private List<Rectangle> steamSafeAreas(Room room) {
+        List<Rectangle> areas = new ArrayList<>();
+        Player player = new Player();
+        for (Direction door : Direction.values()) {
+            if (!room.hasDoor(door)) continue;
+            Point spawn = room.getDoorSpawnPosition(door.opposite());
+            player.setX(spawn.x);
+            player.setY(spawn.y);
+            Rectangle spawnBounds = player.getMovementBounds();
+            spawnBounds.grow(2, 0); // The movement hitbox moves slightly when the player turns.
+            areas.add(spawnBounds);
+        }
+        if (room.getRoomType() == Room.RoomType.SPAWN) {
+            Point spawn = room.getCenterSpawnPosition(player.getWidth(), player.getHeight());
+            player.setX(spawn.x);
+            player.setY(spawn.y);
+            Rectangle spawnBounds = player.getMovementBounds();
+            spawnBounds.grow(2, 0); // The movement hitbox moves slightly when the player turns.
+            areas.add(spawnBounds);
+        }
+        for (var pickup : room.getPickups()) {
+            if (pickup instanceof BossKeyPickup) {
+                Rectangle keyArea = pickup.prop().getBounds();
+                keyArea.grow(Room.TILE_SIZE / 4, Room.TILE_SIZE / 4);
+                areas.add(keyArea);
+            }
+        }
+        return areas;
+    }
+
+    private Point choosePickupSpot(Room room) {
+        List<Point> spots = new ArrayList<>();
+        for (int y = 1; y < room.getHeight() - 1; y++) {
+            for (int x = 1; x < room.getWidth() - 1; x++) {
+                if (room.getTile(x, y) != TileType.FLOOR || room.isInDoorCorridor(x, y)) continue;
+                int px = x * Room.TILE_SIZE;
+                int py = y * Room.TILE_SIZE;
+                Rectangle clearance = new Rectangle(px - 8, py - 8, 48, 48);
+                if (!room.checkCollision(clearance) && room.findNearestPickup(clearance) == null) {
+                    spots.add(new Point(px + 4, py + 8));
+                }
+            }
+        }
+        if (spots.isEmpty()) throw new IllegalStateException("Không đủ chỗ đặt vật phẩm");
+        return spots.get(rand.nextInt(spots.size()));
     }
 
     private int countAdjacentRooms(WorldMap map, int gx, int gy) {
@@ -190,11 +432,6 @@ private void populateEnemies(WorldMap map, int floorLevel) {
 
         } else if (r.getRoomType() == Room.RoomType.NORMAL) {
             Enemy creep = switch (floorLevel) {
-                case 1 -> switch (creepSpawned) {
-                    case 0 -> new Duck();
-                    case 1, 2 -> new Howler();
-                    default -> null;
-                };
                 case 2 -> switch (creepSpawned) {
                     case 0 -> new Wretch();
                     case 1 -> new Deathmoth();
@@ -212,15 +449,7 @@ private void populateEnemies(WorldMap map, int floorLevel) {
             };
 
             if (creep != null) {
-                Point spawnPoint = r.getCenterSpawnPosition(
-                        creep.getWidth(), creep.getHeight()
-                );
-
-                creep.setX(spawnPoint.x);
-                creep.setY(spawnPoint.y);
-
-                r.addEnemy(creep);
-                r.setCleared(false);
+                spawnCreep(r, creep);
                 creepSpawned++;
             } else {
                 r.setCleared(true);
@@ -232,6 +461,13 @@ private void populateEnemies(WorldMap map, int floorLevel) {
     }
 }
 
+    private void spawnCreep(Room room, Enemy creep) {
+        Point spawnPoint = room.getCenterSpawnPosition(creep.getWidth(), creep.getHeight());
+        creep.setX(spawnPoint.x);
+        creep.setY(spawnPoint.y);
+        room.addEnemy(creep);
+        room.setCleared(false);
+    }
 
     private void applyRoomLayouts(WorldMap map, int floorLevel) {
         FloorTheme theme = map.getTheme();

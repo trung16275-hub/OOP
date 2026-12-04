@@ -76,10 +76,10 @@ private double wallPerimeterPos = 0.0;
     // --- Chiêu 4: Almond Water Repulsion ---
     private double safeZoneX, safeZoneY, safeZoneRadius;
     private long safeZoneEndTime = 0L;
-// Thêm ngay dưới khai báo safeZoneEndTime
-private boolean pendingWallExpel = false;
-private long wallBanEndTime = 0L;
-private long repelEndTime = 0L;
+    private boolean pendingWallExpel = false;
+    private long wallBanEndTime = 0L;
+    private long repelEndTime = 0L;
+
     public Boss4() {
         this(DEFAULT_HITBOX_RADIUS);
     }
@@ -147,6 +147,8 @@ private long repelEndTime = 0L;
         case SHADOW_AMBUSH:
             handleShadowAmbush(player, room, now);
             break;
+        case DEATH:
+            break;
     }
 }
 
@@ -211,7 +213,6 @@ private void ejectFromWall(Room room) {
                     isGrabbingPlayer = true;
                     struggleProgress = 0;
                     player.setGrabbed(true); // Khóa di chuyển của Player
-                
                     snatchPhase = SnatchPhase.GRABBED;
                     SoundService.play(SoundId.BOSS4_GRAB);
                 } else if (armProgress >= 1.0) {
@@ -316,6 +317,7 @@ private void enterWall(Room room, long now) {
     state = State.IN_WALL;
     wallEnterTime = now;
     wallHideEndTime = now + WALL_HIDE_DURATION_NANOS;
+    SoundService.play(SoundId.BOSS4_WALL_DIVE);
 
     double[] bounds = getWalkableBounds(room);
     wallPerimeterPos = posToPerimeter(getX(), getY(), bounds);
@@ -323,8 +325,6 @@ private void enterWall(Room room, long now) {
     setX(snapped[0]);
     setY(snapped[1]);
 }
-
-
 private void handleInWall(Player player, Room room, long now) {
     double[] bounds = getWalkableBounds(room);
     double boxW = bounds[1] - bounds[0];
@@ -434,32 +434,32 @@ private void handleInWall(Player player, Room room, long now) {
     // CHIÊU 4: ALMOND WATER REPULSION (Co rúm & lùi khỏi vùng an toàn)
     // =========================================================
     private void handleRepelled(Player player, Room room, long now) {
-    double awayX = getCenterX() - safeZoneX;
-    double awayY = getCenterY() - safeZoneY;
-    double dist = Math.hypot(awayX, awayY);
-    if (dist == 0) {
-        awayX = 1;
-        dist = 1;
-    }
-
-    if (now >= repelEndTime && (now >= safeZoneEndTime || dist > safeZoneRadius + 45.0)) {
-        if (now < wallBanEndTime) {
-            triggerPanicSprint(player, now);
-        } else {
-            state = State.SHADOW_AMBUSH;
+        double awayX = getCenterX() - safeZoneX;
+        double awayY = getCenterY() - safeZoneY;
+        double dist = Math.hypot(awayX, awayY);
+        if (dist == 0) {
+            awayX = 1;
+            dist = 1;
         }
-        return;
-    }
 
-    // Chỉ lùi khi nằm trong bán kính safe zone; chạm tường phía sau thì đứng co rúm chịu đòn
-    if (dist <= safeZoneRadius + 20.0) {
-        double repelSpeed = Math.max(1.0, getSpeed()) * 1.2;
-        boolean moved = tryMove((awayX / dist) * repelSpeed, (awayY / dist) * repelSpeed, room);
-        if (!moved && now >= wallBanEndTime) {
-            triggerPanicSprint(player, now);
+        if (now >= repelEndTime && (now >= safeZoneEndTime || dist > safeZoneRadius + 45.0)) {
+            if (now < wallBanEndTime) {
+                triggerPanicSprint(player, now);
+            } else {
+                state = State.SHADOW_AMBUSH;
+            }
+            return;
+        }
+
+        // Chỉ lùi khi nằm trong bán kính safe zone; chạm tường phía sau thì đứng co rúm chịu đòn
+        if (dist <= safeZoneRadius + 20.0) {
+            double repelSpeed = Math.max(1.0, getSpeed()) * 1.2;
+            boolean moved = tryMove((awayX / dist) * repelSpeed, (awayY / dist) * repelSpeed, room);
+            if (!moved && now >= wallBanEndTime) {
+                triggerPanicSprint(player, now);
+            }
         }
     }
-}
 
     
     // =========================================================

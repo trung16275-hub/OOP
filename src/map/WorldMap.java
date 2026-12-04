@@ -1,5 +1,6 @@
 package map;
 
+import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -27,7 +28,6 @@ public class WorldMap {
 
         }
         this.keysCollected = 0;
-        this.bossRoomUnlocked = true; // Turn into false later when prop and item ready
         this.floorCleared = false;
 
         this.grid = new Room[GRID_SIZE][GRID_SIZE];
@@ -73,8 +73,11 @@ public class WorldMap {
         int targetX = currentRoom.getGridX() + dir.getDx();
         int targetY = currentRoom.getGridY() + dir.getDy();
 
-        if (hasRoom(targetX, targetY)) {
+        if (hasRoom(targetX, targetY) && (bossRoomUnlocked || !leadsToBoss(currentRoom, dir))) {
             Room nextRoom = grid[targetX][targetY];
+            if (nextRoom.getRoomType() == Room.RoomType.BOSS && !isBossRoomUnlocked()) {
+                return currentRoom;
+            }
             this.currentRoom = nextRoom;
 
             return nextRoom;
@@ -92,6 +95,15 @@ public class WorldMap {
             return null;
         }
         return grid[gx][gy];
+    }
+
+    public Room getUnlockedNeighbor(Room room, Direction direction) {
+        // Cửa phòng chưa ghé có thể đang đóng dù không bị khóa.
+        if (!room.hasDoor(direction) || room.isDoorLocked(direction)) return null;
+        Room neighbor = getRoom(room.getGridX() + direction.getDx(), room.getGridY() + direction.getDy());
+        Direction reverse = direction.opposite();
+        if (neighbor == null || !neighbor.hasDoor(reverse) || neighbor.isDoorLocked(reverse)) return null;
+        return neighbor;
     }
 
     public int getFloorLevel() {
@@ -137,8 +149,14 @@ public class WorldMap {
     public boolean isFloorCleared () { return floorCleared; }
 
     public void collectKey () {
-        keysCollected ++;
+        if (keysCollected < keysRequired) {
+            keysCollected++;
+        }
     }
+
+    public int getKeysCollected() { return keysCollected; }
+
+    public int getKeysRequired() { return keysRequired; }
 
     public boolean isBossRoomUnlocked() {
         return bossRoomUnlocked;
@@ -160,7 +178,23 @@ public class WorldMap {
         return false;
     }
 
-    public void unlockBossRoom() {
+    public boolean isNearLockedBossDoor(Rectangle playerBounds) {
+        if (bossRoomUnlocked || currentRoom == null) return false;
+        for (Direction dir : currentRoom.getDoors().keySet()) {
+            if (leadsToBoss(currentRoom, dir) && currentRoom.isNearDoor(dir, playerBounds)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean tryUnlockBossRoom(Rectangle playerBounds) {
+        if (keysCollected < keysRequired || !isNearLockedBossDoor(playerBounds)) return false;
+        unlockBossRoom();
+        return true;
+    }
+
+    private void unlockBossRoom() {
         this.bossRoomUnlocked = true;
         Room bossRoom = getBossRoom();
         if (bossRoom == null) return;

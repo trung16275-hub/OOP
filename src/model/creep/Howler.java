@@ -12,7 +12,7 @@ import model.player.Player;
 public class Howler extends Creep {
 
     private static final int MAX_HP = 35;
-    private static final int BASE_SPEED = 4;
+    private static final int BASE_SPEED = 2;
     private static final int DAMAGE = 10;
 
     private static final double DETECTION_RANGE = 340.0;
@@ -21,13 +21,15 @@ public class Howler extends Creep {
     private static final long SCREECH_WINDUP_NANOS = 350_000_000L;
     private static final long ATTACK_COOLDOWN_NANOS = 1_100_000_000L;
     private static final long ATTACK_ANIMATION_MS = 320L;
-    private static final double SPRINT_SPEED_MULTIPLIER = 1.55;
+    private static final double SPRINT_SPEED_MULTIPLIER = 1.5;
     private static final double ZIGZAG_AMPLITUDE = 0.45;
     private static final double ZIGZAG_FREQUENCY = 12.0;
 
     private static final int DEATH_FRAME_COUNT = 4;
     private static final int DEATH_FRAME_DURATION_MS = 110;
 
+    private final boolean keyAmbush;
+    private boolean darknessStunned;
     private boolean alerted;
     private long screechEndTimeNanos;
     private long sprintStartTimeNanos;
@@ -37,20 +39,33 @@ public class Howler extends Creep {
     private boolean moving;
 
     public Howler() {
+        this(false);
+    }
+
+    public Howler(boolean keyAmbush) {
         super("Howler", MAX_HP, BASE_SPEED, DAMAGE, DETECTION_RANGE, HITBOX_RADIUS);
+        this.keyAmbush = keyAmbush;
         setWidth(56);
         setHeight(64);
     }
 
+    public boolean isKeyAmbush() {
+        return keyAmbush;
+    }
+
+    public void setDarknessStunned(boolean stunned) {
+        darknessStunned = stunned;
+    }
+
     @Override
     public void updateBehavior(Player player, Room room) {
-        if (player == null || player.isDead() || isDead() || isStaggered()) {
+        if (player == null || player.isDead() || isDead() || isStaggered() || darknessStunned) {
             moving = false;
             return;
         }
 
         moving = false;
-        if (!alerted && !canDetect(player)) {
+        if (!alerted && !keyAmbush && !canDetect(player)) {
             return;
         }
 
@@ -138,7 +153,7 @@ public class Howler extends Creep {
             }
             return "death";
         }
-        if (isStaggered()) {
+        if (isStaggered() || darknessStunned) {
             return "hurt";
         }
         if (System.currentTimeMillis() < attackAnimationEndMs) {
