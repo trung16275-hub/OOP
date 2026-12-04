@@ -188,7 +188,7 @@ private void populateEnemies(WorldMap map, int floorLevel) {
             Enemy creep = null;
 
             if (floorLevel == 1 && creepSpawned == 0) {
-                creep = new AttackCreep();
+                creep = new Duck();
             } else if (floorLevel == 2) {
                 if (creepSpawned == 0) {
                     creep = new Wretch();
