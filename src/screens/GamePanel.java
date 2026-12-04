@@ -19,7 +19,7 @@ import model.weapon.firearm.Pistol;
 import model.creep.Deathmoth;
 import screens.input.KeyHandler;
 import screens.lighting.*;
-
+import model.weapon.AlmondWater;
 import java.awt.*;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -81,9 +81,26 @@ public class GamePanel extends JPanel implements Runnable {
         this.weapons = StartingLoadout.createWeapons();
         createFloor();
 
+        SoundService.stopAllSfxLoops();
+        clearRoomProjectilesAndEffects();
+        renderer.clearRoomTransitionVfx();
+        this.currentFloor = 1;
+        this.openNote = null;
+
+        this.player = new Player();
+        this.playerDeathStartNanos = 0;
+        this.weapons = StartingLoadout.createWeapons();
+        createFloor();
+
         if (room != null) {
             room.getPickups().addAll(StartingLoadout.createSpawnPickups(player));
         }
+
+        // Thêm bình Almond Water (5 lần dùng) vào danh sách vũ khí để test
+        AlmondWater almondWater = new AlmondWater(5);
+        this.weapons.add(almondWater);
+        // Bỏ comment dòng dưới nếu muốn nhân vật cầm sẵn ngay lúc mới vào game:
+        // player.equip(almondWater);
 
     }
 
