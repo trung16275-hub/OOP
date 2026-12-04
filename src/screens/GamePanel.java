@@ -21,6 +21,7 @@ import model.weapon.Weapon;
 import model.weapon.firearm.Firearm;
 import model.weapon.firearm.Pistol;
 import model.creep.Deathmoth;
+import model.creep.Howler;
 import screens.input.KeyHandler;
 import screens.lighting.*;
 
@@ -359,8 +360,14 @@ public class GamePanel extends JPanel implements Runnable {
             List<Enemy> enemies = room.getEnemies();
             enemies.removeIf(Enemy::isRemovable);
 
+            DarknessState darknessState = darkness.getState();
+            boolean stunHowlers = darkness.applies(currentFloor, room)
+                    && (darknessState == DarknessState.WARNING || darknessState == DarknessState.DARKNESS);
             List<Enemy> enemiesToReplace = new ArrayList<>();
             for (Enemy e : enemies) {
+                if (e instanceof Howler howler && howler.isKeyAmbush()) {
+                    howler.setDarknessStunned(stunHowlers);
+                }
                 e.updateBehavior(player, room);
                 // Deathmoth tạo đạn bụi độc
 if (e instanceof Deathmoth deathmoth) {

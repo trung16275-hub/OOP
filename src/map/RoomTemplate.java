@@ -414,6 +414,9 @@ public final class RoomTemplate {
             }
         }
 
+        room.addPillarCenter((2 * startTx + blockW) * Room.TILE_SIZE / 2,
+                (2 * startTy + blockH) * Room.TILE_SIZE / 2);
+
         String[] pillarBottomVariants = {
                 "/floor1/tiles_addon/wall_wallpaper_torn_a.png",
                 "/floor1/tiles_addon/wall_wallpaper_torn_b.png",

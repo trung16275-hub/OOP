@@ -1,9 +1,13 @@
 package model.pickup;
 
+import map.FloorTheme;
+import map.Room;
 import map.WorldMap;
+import model.creep.Howler;
 import model.player.Player;
 import model.prop.RoomProp;
 import model.weapon.Weapon;
+import java.awt.Point;
 import java.util.List;
 
 public final class FloorKeyPickup implements Pickup {
@@ -44,7 +48,34 @@ public final class FloorKeyPickup implements Pickup {
         if (!collected) {
             collected = true;
             world.collectKey();
+            Room room = world.getCurrentRoom();
+            if (world.getTheme() == FloorTheme.LEVEL_0_LOBBY && room != null
+                    && room.getRoomType() == Room.RoomType.NORMAL) {
+                spawnHowlers(room, player, 2 * world.getKeysCollected() + 1);
+            }
         }
         return null;
+    }
+
+    private void spawnHowlers(Room room, Player player, int count) {
+        List<Point> pillars = room.getPillarCenters();
+        if (pillars.isEmpty()) {
+            Point center = room.getCenterSpawnPosition(0, 0);
+            pillars = List.of(center);
+        }
+        for (int i = 0; i < count; i++) {
+            Point pillar = pillars.get(i % pillars.size());
+            Howler howler = new Howler(true);
+            double angle = Math.atan2(player.getCenterY() - pillar.y, player.getCenterX() - pillar.x);
+            double preferredX = pillar.x + Math.cos(angle) * Room.TILE_SIZE - howler.getWidth() / 2.0;
+            double preferredY = pillar.y + Math.sin(angle) * Room.TILE_SIZE - howler.getHeight() / 2.0;
+            Point spot = room.findFreePosition(howler, preferredX, preferredY, List.of(player));
+            if (spot != null) {
+                howler.setX(spot.x);
+                howler.setY(spot.y);
+                room.addEnemy(howler);
+                room.setCleared(false);
+            }
+        }
     }
 }

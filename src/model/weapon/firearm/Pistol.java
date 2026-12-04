@@ -3,7 +3,7 @@ package model.weapon.firearm;
 import model.pickup.AmmoPickup;
 
 public class Pistol extends Firearm {
-    private static final int DAMAGE = 100 ;
+    private static final int DAMAGE = 10 ;
     private static final long SHOT_INTERVAL_MS = 300;
     private static final double BULLET_SPEED_PIXELS_PER_TICK = 10.0;
 

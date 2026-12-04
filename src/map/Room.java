@@ -59,6 +59,7 @@ public class Room {
     private List<RoomProp> props = new ArrayList<>();
     private final List<RoomDecal> floorDecals = new ArrayList<>();
     private final List<RoomDecal> wallDecals = new ArrayList<>();
+    private final List<Point> pillarCenters = new ArrayList<>();
 
 
     private boolean cleared;
@@ -489,6 +490,14 @@ public class Room {
 
     public void addEnemy(Enemy enemy) {
         enemies.add(enemy);
+    }
+
+    void addPillarCenter(int x, int y) {
+        pillarCenters.add(new Point(x, y));
+    }
+
+    public List<Point> getPillarCenters() {
+        return List.copyOf(pillarCenters);
     }
 
     public List<RoomProp> getProps() {
