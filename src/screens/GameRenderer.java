@@ -1,11 +1,6 @@
 package screens;
 
 import game.MainGame;
-import game.DarknessController;
-import game.DarknessState;
-import game.SafeZone;
-import game.SteamHazard;
-import game.SteamState;
 import map.*;
 import model.Combatant;
 import model.Enemy;
@@ -16,13 +11,23 @@ import model.boss.Boss1;
 import model.boss.Boss4;
 import model.boss.boss2.Boss2;
 import model.creep.ScaldHound;
+import model.hazard.DarknessController;
+import model.hazard.DarknessState;
+import model.hazard.SafeZone;
+import model.hazard.SteamHazard;
+import model.hazard.SteamState;
+import model.note.EnemyNote;
 import model.pickup.ContainerPickup;
 import model.pickup.Pickup;
 import model.player.Player;
 import model.prop.RoomProp;
 import model.weapon.melee.Bat;
+import model.weapon.firearm.Ak47;
 import model.weapon.firearm.Firearm;
 import model.weapon.firearm.Pistol;
+import model.weapon.firearm.Shotgun;
+import screens.effects.SmilerRenderer;
+import screens.effects.SteamScreenEffect;
 import screens.lighting.LightSystem;
 
 import javax.imageio.ImageIO;
@@ -152,7 +157,7 @@ public class GameRenderer {
             boolean nearBossDoor = worldMap != null && worldMap.isNearLockedBossDoor(playerBounds);
             if (nearBossDoor && worldMap.getKeysCollected() >= worldMap.getKeysRequired()) {
                 renderPickupPrompt(g2, "Mở cửa phòng boss");
-            } else if (noteId != null && EnemyNote.find(noteId) != null) {
+            } else if (EnemyNote.exists(noteId)) {
                 renderPickupPrompt(g2, "Đọc hồ sơ");
             } else {
                 Pickup pickup = room.findNearestPickup(playerBounds);
@@ -164,10 +169,14 @@ public class GameRenderer {
             }
         }
 
-        if (worldMap != null && worldMap.getFloorLevel() != 1) {
+        if (worldMap != null) {
             renderMiniMap(g2, worldMap);
         }
         if (player != null) {
+            if (worldMap != null && worldMap.getTheme() == FloorTheme.LEVEL_2_PIPEDREAM
+                    && player.getInfection() >= 100 && !player.isDead()) {
+                renderInfectionWarningBorder(g2);
+            }
             renderPlayerStats(g2, player);
             if (worldMap != null) {
                 renderFloorProgress(g2, player, worldMap);
@@ -179,14 +188,32 @@ public class GameRenderer {
 
     }
 
+    private void renderInfectionWarningBorder(Graphics2D g2) {
+        double pulse = 0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 220.0);
+        int alpha = (int) Math.round(32 + 36 * pulse);
+        int thickness = 18;
+        Graphics2D border = (Graphics2D) g2.create();
+        try {
+            border.setColor(new Color(145, 35, 30, alpha));
+            border.fillRect(0, 0, MainGame.WINDOW_WIDTH, thickness);
+            border.fillRect(0, MainGame.WINDOW_HEIGHT - thickness, MainGame.WINDOW_WIDTH, thickness);
+            border.fillRect(0, thickness, thickness, MainGame.WINDOW_HEIGHT - thickness * 2);
+            border.fillRect(MainGame.WINDOW_WIDTH - thickness, thickness,
+                    thickness, MainGame.WINDOW_HEIGHT - thickness * 2);
+        } finally {
+            border.dispose();
+        }
+    }
+
     private void renderFloorProgress(Graphics2D g2, Player player, WorldMap worldMap) {
         boolean showInfection = worldMap.getTheme() == FloorTheme.LEVEL_2_PIPEDREAM;
+        boolean maxInfection = showInfection && player.getInfection() >= 100;
         g2.setColor(new Color(20, 26, 18, 200));
-        g2.fillRoundRect(10, 94, 150, showInfection ? 40 : 24, 8, 8);
+        g2.fillRoundRect(10, 94, maxInfection ? 160 : 150, showInfection ? 40 : 24, 8, 8);
         g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
         if (showInfection) {
-            g2.setColor(new Color(190, 230, 147));
-            g2.drawString("Infection " + player.getInfection() + "%", 20, 110);
+            g2.setColor(maxInfection ? new Color(255, 95, 85) : new Color(190, 230, 147));
+            g2.drawString("Infection " + player.getInfection() + "%" + (maxInfection ? " !" : ""), 20, 110);
         }
         g2.setColor(Color.WHITE);
         g2.drawString("Chìa khóa " + worldMap.getKeysCollected() + "/" + worldMap.getKeysRequired(),
@@ -454,7 +481,7 @@ public class GameRenderer {
 
             overlay.setColor(accent);
             overlay.setFont(new Font(Font.MONOSPACED, Font.BOLD, 15));
-            overlay.drawString("[F] Đóng", x + 28, y + height - 24);
+            overlay.drawString("[E] Đóng", x + 28, y + height - 24);
         } finally {
             overlay.dispose();
         }
@@ -464,7 +491,7 @@ public class GameRenderer {
         Graphics2D prompt = (Graphics2D) g2.create();
         try {
             prompt.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 14));
-            String key = "[F]";
+            String key = "[E]";
             FontMetrics metrics = prompt.getFontMetrics();
             int infoOffset = 16 + metrics.stringWidth(key) + 14;
             int width = infoOffset + metrics.stringWidth(text) + 16;
@@ -494,7 +521,14 @@ public class GameRenderer {
             hud.scale(0.75, 0.75);
             int x = 0;
             int y = 0;
-            int width = 200;
+            hud.setFont(new Font("Minecraftia", Font.BOLD, 18));
+            Firearm equippedFirearm = player.getCurrentWeapon() instanceof Firearm firearm ? firearm : null;
+            String ammoText = equippedFirearm != null
+                    ? equippedFirearm.getAmmo() + " / " + equippedFirearm.getReserveAmmo()
+                    : null;
+            int width = ammoText == null
+                    ? 200
+                    : Math.max(200, 140 + hud.getFontMetrics().stringWidth(ammoText) + 12);
             int height = 104;
 
             // Khung HUD ngoài.
@@ -502,8 +536,6 @@ public class GameRenderer {
             hud.fillRoundRect(x, y, width, height, 8, 8);
             hud.setColor(new Color(215, 196, 150, 100));
             hud.drawRoundRect(x, y, width - 1, height - 1, 8, 8);
-
-            hud.setFont(new Font("Minecraftia", Font.BOLD, 18));
 
             // Thanh HP.
             if (heartImage != null) {
@@ -533,13 +565,23 @@ public class GameRenderer {
             }
             hud.drawString(String.valueOf(player.getArmor()), x + 43, y + 64);
 
-            // Số đạn ở hàng dưới, bên phải.
-            if (player.getCurrentWeapon() instanceof Firearm firearm) {
+            // Số đạn ở hàng dưới, bên phải (băng đạn / dự trữ).
+            if (equippedFirearm != null) {
                 if (bulletImage != null) {
                     hud.drawImage(bulletImage, x + 100, y + 33, 50, 50, null);
                 }
-                hud.drawString(firearm.getAmmo() + " / " + firearm.getMagazineSize(),
-                        x + 140, y + 64);
+                boolean reloading = equippedFirearm.isReloading();
+                hud.setColor(reloading ? new Color(255, 210, 110) : Color.WHITE);
+                hud.drawString(ammoText, x + 140, y + 64);
+                if (reloading) {
+                    int reloadBarW = 46;
+                    int reloadBarH = 4;
+                    hud.setColor(new Color(45, 32, 25));
+                    hud.fillRect(x + 140, y + 68, reloadBarW, reloadBarH);
+                    hud.setColor(new Color(255, 210, 110));
+                    hud.fillRect(x + 140, y + 68,
+                            (int) Math.round(reloadBarW * equippedFirearm.getReloadProgress()), reloadBarH);
+                }
             }
 
                 // Dash cooldown indicator: empty while recharging, full when Q is ready.
@@ -625,11 +667,16 @@ public class GameRenderer {
         if (player.getCurrentWeapon() instanceof Pistol) {
             return "player_pistol";
         }
-        if (player.getCurrentWeapon() == null) {
-            return "player_unarmed";
+        if (player.getCurrentWeapon() instanceof Shotgun) {
+            return "player_shotgun";
         }
-        String weaponName = player.getCurrentWeapon().getName();
-        return "Bat".equalsIgnoreCase(weaponName) ? "player_bat" : "player_ak47";
+        if (player.getCurrentWeapon() instanceof Ak47) {
+            return "player_ak47";
+        }
+        if (player.getCurrentWeapon() instanceof Bat) {
+            return "player_bat";
+        }
+        return "player_unarmed";
     }
 
     int getPlayerDeathDurationMs(Player player) {

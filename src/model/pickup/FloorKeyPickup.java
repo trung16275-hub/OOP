@@ -11,7 +11,7 @@ import java.awt.Point;
 import java.util.List;
 
 public final class FloorKeyPickup implements Pickup {
-    private static final int MAX_RELOCATIONS = 2;
+    private static final int MAX_RELOCATIONS = 1;
 
     private final WorldMap world;
     private RoomProp prop;
@@ -51,7 +51,7 @@ public final class FloorKeyPickup implements Pickup {
             Room room = world.getCurrentRoom();
             if (world.getTheme() == FloorTheme.LEVEL_0_LOBBY && room != null
                     && room.getRoomType() == Room.RoomType.NORMAL) {
-                spawnHowlers(room, player, Math.max(0, 2 * world.getKeysCollected() - 1));
+                spawnHowlers(room, player, world.getKeysCollected());
             }
         }
         return null;

@@ -1,6 +1,6 @@
 package map;
 
-import game.SteamHazard;
+import model.hazard.SteamHazard;
 import model.Enemy;
 import model.boss.Boss1;
 import model.boss.Boss4;
@@ -17,11 +17,9 @@ import model.pickup.FirearmPickup;
 import model.pickup.FloorKeyPickup;
 import model.pickup.NotePickup;
 import model.pickup.AntidotePickup;
-import model.pickup.WeaponPickup;
 import model.player.Player;
 import model.prop.RoomProp;
 import model.weapon.firearm.Pistol;
-import model.weapon.melee.Bat;
 import screens.lighting.LightSource;
 
 import java.awt.*;
@@ -147,10 +145,6 @@ public class MapGenerator {
                     room.getPickups().add(new FirearmPickup(
                             new RoomProp("/pickups/pistol.png", pistolSpot.x, pistolSpot.y, 32, 32, false),
                             new Pistol(true)));
-                } else if (placed == 1) {
-                    Point batSpot = choosePickupSpot(room);
-                    room.getPickups().add(new WeaponPickup(
-                            batSpot.x, batSpot.y, "/pickups/weapon/item_baseball_bat.png", new Bat()));
                 }
                 if (++placed == map.getKeysRequired()) return;
             }
@@ -229,7 +223,7 @@ public class MapGenerator {
     private void placeSteamHazards(WorldMap map) {
         for (Room room : map.getRooms()) {
             boolean hasKey = room.getPickups().stream().anyMatch(BossKeyPickup.class::isInstance);
-            int ventsPerWall = hasKey ? 3 : 2;
+            int ventsPerWall = hasKey ? 2 : 1;
             List<Rectangle> safeAreas = steamSafeAreas(room);
             for (Direction wall : List.of(Direction.NORTH, Direction.WEST)) {
                 placeOppositeSteamVents(room, wall, safeAreas, ventsPerWall);

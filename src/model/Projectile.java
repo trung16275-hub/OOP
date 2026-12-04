@@ -42,6 +42,8 @@ public enum Kind {
     private final int damage;
     private final int size;
     private final Kind kind;
+    private final double maxDistance;
+    private double traveledDistance;
     private boolean active = true;
 
     public Projectile(double x, double y, double directionX, double directionY, double speed, int damage) {
@@ -54,12 +56,18 @@ public enum Kind {
 
     public Projectile(double x, double y, double directionX, double directionY, double speed,
                       int damage, int size, Kind kind) {
+        this(x, y, directionX, directionY, speed, damage, size, kind, Double.POSITIVE_INFINITY);
+    }
+
+    public Projectile(double x, double y, double directionX, double directionY, double speed,
+                      int damage, int size, Kind kind, double maxDistance) {
         double length = Math.hypot(directionX, directionY);
         if (!Double.isFinite(length) || length == 0) {
             throw new IllegalArgumentException("Projectile direction must be finite and non-zero.");
         }
-        if (!Double.isFinite(speed) || speed <= 0 || damage < 0 || size <= 0) {
-            throw new IllegalArgumentException("Projectile speed/size must be positive and damage non-negative.");
+        if (!Double.isFinite(speed) || speed <= 0 || damage < 0 || size <= 0
+                || Double.isNaN(maxDistance) || maxDistance <= 0) {
+            throw new IllegalArgumentException("Projectile speed/size/maxDistance must be positive and damage non-negative.");
         }
 
         this.x = x;
@@ -70,6 +78,7 @@ public enum Kind {
         this.damage = damage;
         this.size = size;
         this.kind = kind;
+        this.maxDistance = maxDistance;
     }
 
     /** Advances along a straight line and deactivates on wall contact. */
@@ -88,15 +97,21 @@ public enum Kind {
         double stepX = distanceX / steps;
         double stepY = distanceY / steps;
 
+        double stepDist = Math.hypot(stepX, stepY);
         for (int i = 0; i < steps; i++) {
             x += stepX;
             y += stepY;
+            traveledDistance += stepDist;
             if (x < 0 || y < 0 || x >= room.getWidth() * Room.TILE_SIZE
                     || y >= room.getHeight() * Room.TILE_SIZE
                     || room.checkCollision(getBounds())) {
                 if (kind == Kind.BULLET) {
                     SoundService.play(SoundId.COMBAT_BULLET_WALL);
                 }
+                active = false;
+                return;
+            }
+            if (traveledDistance >= maxDistance) {
                 active = false;
                 return;
             }

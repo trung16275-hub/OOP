@@ -26,6 +26,10 @@ public final class MovementEffects {
         return multiplier;
     }
 
+    public void removeSlow(Object source) {
+        slows.remove(source);
+    }
+
     public void clear() {
         slows.clear();
     }

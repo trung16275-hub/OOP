@@ -1,6 +1,7 @@
 package model;
 
 import map.Room;
+import model.pickup.Pickup;
 import model.player.Player;
 import java.awt.Rectangle;
 import java.util.List;
@@ -192,6 +193,10 @@ public abstract class Enemy extends Combatant {
     }
 
     public List<? extends Enemy> createReplacements(Room room) {
+        return List.of();
+    }
+
+    public List<Pickup> createDeathDrops(Room room) {
         return List.of();
     }
 }
