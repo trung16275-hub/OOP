@@ -5,8 +5,12 @@ import model.boss.Boss1;
 import model.boss.Boss4;
 import model.boss.boss2.Boss2;
 import model.creep.AttackCreep;
+import model.creep.Clump;
 import model.creep.Deathmoth;
 import model.creep.Duck;
+import model.creep.Howler;
+import model.creep.ScaldHound;
+import model.creep.Stalker;
 import model.creep.Wretch;
 import model.pickup.AmmoPickup;
 import model.prop.RoomProp;
@@ -185,19 +189,27 @@ private void populateEnemies(WorldMap map, int floorLevel) {
             r.setCleared(false);
 
         } else if (r.getRoomType() == Room.RoomType.NORMAL) {
-            Enemy creep = null;
-
-            if (floorLevel == 1 && creepSpawned == 0) {
-                creep = new Duck();
-            } else if (floorLevel == 2) {
-                if (creepSpawned == 0) {
-                    creep = new Wretch();
-                } else if (creepSpawned == 1) {
-                    creep = new Deathmoth();
-                }
-            } else if (floorLevel == 3 && creepSpawned == 0) {
-                creep = new AttackCreep();
-            }
+            Enemy creep = switch (floorLevel) {
+                case 1 -> switch (creepSpawned) {
+                    case 0 -> new Duck();
+                    case 1, 2 -> new Howler();
+                    default -> null;
+                };
+                case 2 -> switch (creepSpawned) {
+                    case 0 -> new Wretch();
+                    case 1 -> new Deathmoth();
+                    case 2 -> new ScaldHound();
+                    case 3 -> new Clump();
+                    default -> null;
+                };
+                case 3 -> switch (creepSpawned) {
+                    case 0 -> new AttackCreep();
+                    case 1 -> new Stalker();
+                    case 2 -> new Clump();
+                    default -> null;
+                };
+                default -> null;
+            };
 
             if (creep != null) {
                 Point spawnPoint = r.getCenterSpawnPosition(

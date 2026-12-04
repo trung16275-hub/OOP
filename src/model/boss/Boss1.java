@@ -7,7 +7,7 @@ import model.player.Player;
 
 public class Boss1 extends Boss {
 
-    private static final String DEFAULT_NAME = "Boss 1";
+    private static final String DEFAULT_NAME = "The Fluorescent Sovereign";
     private static final int DEFAULT_MAX_HP = 300;
     private static final int DEFAULT_SPEED = 3;
     private static final int DEFAULT_BASE_DAMAGE = 30;
@@ -19,29 +19,45 @@ public class Boss1 extends Boss {
     // Skill 1: Lao tới
     private static final double DASH_MIN_RANGE = 150;
     private static final double DASH_MAX_RANGE = 250;
+    private static final double DASH_PREVIEW_LENGTH = 240.0;
+    private static final long DASH_WINDUP_NANOS = 420_000_000L;
+    private static final long ENRAGED_DASH_WINDUP_NANOS = 340_000_000L;
     private static final long DASH_DURATION = 350_000_000L;
     private static final long DASH_COOLDOWN = 5_000_000_000L;
+    private static final long ENRAGED_DASH_COOLDOWN = 4_000_000_000L;
     private static final double DASH_SPEED_MULTIPLIER = 5.5;
     private static final int DASH_DAMAGE = 10;
 
     // Skill 2: Vồ áp sát
+    private static final long LUNGE_WINDUP_NANOS = 320_000_000L;
+    private static final long ENRAGED_LUNGE_WINDUP_NANOS = 250_000_000L;
     private static final long LUNGE_DURATION = 400_000_000L;
     private static final long LUNGE_COOLDOWN = 2_500_000_000L;
+    private static final long ENRAGED_LUNGE_COOLDOWN = 2_000_000_000L;
     private static final double LUNGE_SPEED_MULTIPLIER = 3.0;
     private static final int LUNGE_DAMAGE = 20;
     private static final double LUNGE_TRIGGER_DISTANCE = 100;
 
+    // Recovery windows
+    private static final long DASH_RECOVER_NANOS = 420_000_000L;
+    private static final long LUNGE_RECOVER_NANOS = 450_000_000L;
+    private static final long WALL_SLAM_RECOVER_NANOS = 550_000_000L;
+
     private enum BossState {
         IDLE,
         CHASE,
+        DASH_WINDUP,
         DASH_STRIKE,
+        LUNGE_WINDUP,
         LUNGE_BITE,
+        RECOVER,
         DEATH
     }
 
     private BossState state = BossState.IDLE;
 
     private long stateStartTime;
+    private long recoverDurationNanos;
     private static final long DEATH_ANIMATION_DURATION_MS = 1120;
     private long lastDashTime;
     private long lastLungeTime;
@@ -119,14 +135,39 @@ public class Boss1 extends Boss {
 
         double distance = distanceTo(player);
 
-        // 4. Ưu tiên hoàn thành skill đang chạy
+        // 4. Ưu tiên hoàn thành windup / skill / hồi phục đang chạy
+        if (state == BossState.DASH_WINDUP) {
+            long windup = isEnraged() ? ENRAGED_DASH_WINDUP_NANOS : DASH_WINDUP_NANOS;
+            if (now - stateStartTime >= windup) {
+                beginDash(now);
+                updateDash(player, room, now);
+            }
+            return;
+        }
+
         if (state == BossState.DASH_STRIKE) {
             updateDash(player, room, now);
             return;
         }
 
+        if (state == BossState.LUNGE_WINDUP) {
+            long windup = isEnraged() ? ENRAGED_LUNGE_WINDUP_NANOS : LUNGE_WINDUP_NANOS;
+            if (now - stateStartTime >= windup) {
+                beginLunge(now);
+                updateLunge(player, room, now);
+            }
+            return;
+        }
+
         if (state == BossState.LUNGE_BITE) {
             updateLunge(player, room, now);
+            return;
+        }
+
+        if (state == BossState.RECOVER) {
+            if (now - stateStartTime >= recoverDurationNanos) {
+                state = BossState.CHASE;
+            }
             return;
         }
 
@@ -143,8 +184,7 @@ public class Boss1 extends Boss {
         if (distance <= LUNGE_TRIGGER_DISTANCE
                 && canUseLunge(now)) {
 
-            startLunge(player, now);
-            updateLunge(player, room, now);
+            startLungeWindup(player, now);
             return;
         }
 
@@ -153,14 +193,59 @@ public class Boss1 extends Boss {
                 && distance <= DASH_MAX_RANGE
                 && canUseDash(now)) {
 
-            startDash(player, now);
-            updateDash(player, room, now);
+            startDashWindup(player, now);
             return;
         }
 
-        // 9. Truy đuổi thông thường
+        // 9. Truy đuổi thông thường (có trượt né vật cản)
         state = BossState.CHASE;
+        chaseSliding(player, room);
+    }
+
+    public boolean isEnraged() {
+        return !isDead() && getHp() <= getMaxHp() / 2;
+    }
+
+    private void lockDirectionToward(Player player) {
+        faceToward(player);
+        double dx = player.getCenterX() - getCenterX();
+        double dy = player.getCenterY() - getCenterY();
+        double len = Math.hypot(dx, dy);
+        if (len > 0.001) {
+            lockedDirX = dx / len;
+            lockedDirY = dy / len;
+        } else {
+            lockedDirX = getFacingX() >= 0 ? 1.0 : -1.0;
+            lockedDirY = 0.0;
+        }
+    }
+
+    private void chaseSliding(Player player, Room room) {
+        double oldX = getX();
+        double oldY = getY();
         chase(player, room);
+        if (Math.hypot(getX() - oldX, getY() - oldY) >= 0.4) {
+            return;
+        }
+        double dx = player.getCenterX() - getCenterX();
+        double dy = player.getCenterY() - getCenterY();
+        double len = Math.hypot(dx, dy);
+        if (len <= 1.0) {
+            return;
+        }
+        double dirX = dx / len;
+        double dirY = dy / len;
+        if (Math.abs(dirX) >= Math.abs(dirY)) {
+            move(Math.signum(dirX), 0, room);
+            if (Math.hypot(getX() - oldX, getY() - oldY) < 0.4) {
+                move(0, dirY == 0 ? 1 : Math.signum(dirY), room);
+            }
+        } else {
+            move(0, Math.signum(dirY), room);
+            if (Math.hypot(getX() - oldX, getY() - oldY) < 0.4) {
+                move(dirX == 0 ? 1 : Math.signum(dirX), 0, room);
+            }
+        }
     }
 
 
@@ -169,22 +254,21 @@ public class Boss1 extends Boss {
     // =========================
 
     private boolean canUseDash(long now) {
-        return !hasUsedDash
-                || now - lastDashTime >= DASH_COOLDOWN;
+        long cd = isEnraged() ? ENRAGED_DASH_COOLDOWN : DASH_COOLDOWN;
+        return !hasUsedDash || now - lastDashTime >= cd;
     }
 
-    private void startDash(Player player, long now) {
-
-        faceToward(player);
-
-        lockedDirX = getFacingX();
-        lockedDirY = getFacingY();
-
-        state = BossState.DASH_STRIKE;
+    private void startDashWindup(Player player, long now) {
+        lockDirectionToward(player);
+        state = BossState.DASH_WINDUP;
         stateStartTime = now;
         lastDashTime = now;
         hasUsedDash = true;
+    }
 
+    private void beginDash(long now) {
+        state = BossState.DASH_STRIKE;
+        stateStartTime = now;
         dashHit = false;
         SoundService.play(SoundId.BOSS_SWISH);
     }
@@ -192,20 +276,30 @@ public class Boss1 extends Boss {
     private void updateDash(Player player, Room room, long now) {
 
         if (now - stateStartTime >= DASH_DURATION) {
-            state = BossState.CHASE;
+            if (isEnraged() && distanceTo(player) <= LUNGE_TRIGGER_DISTANCE + 30.0 && canUseLunge(now)) {
+                startLungeWindup(player, now);
+            } else {
+                enterRecover(now, DASH_RECOVER_NANOS);
+            }
             return;
         }
 
         // Lao theo hướng đã khóa
+        double oldX = getX();
+        double oldY = getY();
         move(
                 lockedDirX * DASH_SPEED_MULTIPLIER,
                 lockedDirY * DASH_SPEED_MULTIPLIER,
                 room
         );
+        if (Math.hypot(getX() - oldX, getY() - oldY) < 0.5) {
+            enterRecover(now, WALL_SLAM_RECOVER_NANOS);
+            return;
+        }
 
         // Chỉ gây sát thương một lần
         if (!dashHit && isWithinHitbox(player)) {
-        player.takeDamage(DASH_DAMAGE, this);
+            player.takeDamage(DASH_DAMAGE, this);
             dashHit = true;
         }
     }
@@ -215,22 +309,21 @@ public class Boss1 extends Boss {
     // =========================
 
     private boolean canUseLunge(long now) {
-        return !hasUsedLunge
-                || now - lastLungeTime >= LUNGE_COOLDOWN;
+        long cd = isEnraged() ? ENRAGED_LUNGE_COOLDOWN : LUNGE_COOLDOWN;
+        return !hasUsedLunge || now - lastLungeTime >= cd;
     }
 
-    private void startLunge(Player player, long now) {
-
-        faceToward(player);
-
-        lockedDirX = getFacingX();
-        lockedDirY = getFacingY();
-
-        state = BossState.LUNGE_BITE;
+    private void startLungeWindup(Player player, long now) {
+        lockDirectionToward(player);
+        state = BossState.LUNGE_WINDUP;
         stateStartTime = now;
         lastLungeTime = now;
         hasUsedLunge = true;
+    }
 
+    private void beginLunge(long now) {
+        state = BossState.LUNGE_BITE;
+        stateStartTime = now;
         lungeHit = false;
         SoundService.play(SoundId.BOSS1_ROAR);
         SoundService.play(SoundId.BOSS_SWISH);
@@ -239,7 +332,7 @@ public class Boss1 extends Boss {
     private void updateLunge(Player player, Room room, long now) {
 
         if (now - stateStartTime >= LUNGE_DURATION) {
-            state = BossState.CHASE;
+            enterRecover(now, LUNGE_RECOVER_NANOS);
             return;
         }
 
@@ -252,9 +345,15 @@ public class Boss1 extends Boss {
 
         // Chỉ gây sát thương một lần
         if (!lungeHit && isWithinHitbox(player)) {
-        player.takeDamage(LUNGE_DAMAGE, this);
+            player.takeDamage(LUNGE_DAMAGE, this);
             lungeHit = true;
         }
+    }
+
+    private void enterRecover(long now, long durationNanos) {
+        state = BossState.RECOVER;
+        stateStartTime = now;
+        recoverDurationNanos = durationNanos;
     }
 
     // =========================
@@ -278,7 +377,7 @@ public class Boss1 extends Boss {
             case LUNGE_BITE -> "lunge";
             case CHASE -> "run";
             case DEATH -> "death";
-            case IDLE -> "idle";
+            case IDLE, DASH_WINDUP, LUNGE_WINDUP, RECOVER -> "idle";
         };
     }
 
@@ -323,5 +422,42 @@ public class Boss1 extends Boss {
 
     public boolean isLunging() {
         return state == BossState.LUNGE_BITE;
+    }
+
+    public boolean isDashWindup() {
+        return state == BossState.DASH_WINDUP;
+    }
+
+    public boolean isLungeWindup() {
+        return state == BossState.LUNGE_WINDUP;
+    }
+
+    public boolean isRecovering() {
+        return state == BossState.RECOVER;
+    }
+
+    public double getWindupProgress() {
+        long now = System.nanoTime();
+        if (state == BossState.DASH_WINDUP) {
+            long dur = isEnraged() ? ENRAGED_DASH_WINDUP_NANOS : DASH_WINDUP_NANOS;
+            return Math.min(1.0, Math.max(0.0, (now - stateStartTime) / (double) dur));
+        }
+        if (state == BossState.LUNGE_WINDUP) {
+            long dur = isEnraged() ? ENRAGED_LUNGE_WINDUP_NANOS : LUNGE_WINDUP_NANOS;
+            return Math.min(1.0, Math.max(0.0, (now - stateStartTime) / (double) dur));
+        }
+        return 0.0;
+    }
+
+    public double getLockedDirX() {
+        return lockedDirX;
+    }
+
+    public double getLockedDirY() {
+        return lockedDirY;
+    }
+
+    public double getDashPreviewLength() {
+        return DASH_PREVIEW_LENGTH;
     }
 }
