@@ -422,6 +422,9 @@ public class GamePanel extends JPanel implements Runnable {
                 if (e instanceof Howler howler && howler.isKeyAmbush()) {
                     howler.setDarknessStunned(stunHowlers);
                 }
+                if (e.isStunned()) {
+                    continue;
+                }
                 e.updateBehavior(player, room);
                 // Deathmoth tạo đạn bụi độc
 if (e instanceof Deathmoth deathmoth) {

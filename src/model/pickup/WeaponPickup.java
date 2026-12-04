@@ -19,9 +19,18 @@ public record WeaponPickup(RoomProp prop, Weapon weapon) implements Pickup {
 
     @Override
     public Pickup collect(Player player, List<Weapon> weapons) {
-        weapons.add(weapon);
+        Weapon collected = weapon;
+        for (Weapon carried : weapons) {
+            if (carried.tryStack(weapon)) {
+                collected = carried;
+                break;
+            }
+        }
+        if (collected == weapon) {
+            weapons.add(weapon);
+        }
         if (player.getCurrentWeapon() == null) {
-            player.equip(weapon);
+            player.equip(collected);
         }
         SoundService.play(SoundId.WEAPON_SWAP);
         return null;

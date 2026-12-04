@@ -12,7 +12,8 @@ public class Projectile {
 public enum Kind {
     BULLET(1.0, 0),
     ACID(0.5, 2_000_000_000L),
-    POISON(0.85, 4_000_000_000L);
+    POISON(0.85, 4_000_000_000L),
+    ALMOND_WATER(1.0, 0);
 
     private final double slowMultiplier;
     private final long slowDurationNanos;
@@ -33,6 +34,7 @@ public enum Kind {
 
     private static final int DEFAULT_SIZE = 8;
     private static final double MAX_COLLISION_STEP = 2.0;
+    private static final long ALMOND_WATER_STUN_NANOS = 3_000_000_000L;
 
     private double x;
     private double y;
@@ -130,10 +132,14 @@ public enum Kind {
     }
 
     public void hitCombatant(Combatant target) {
+        if (!active) return;
         if (target instanceof Enemy) {
             SoundService.play(SoundId.COMBAT_FLESH_HIT);
         }
         target.takeDamage(damage, directionX, directionY);
+        if (kind == Kind.ALMOND_WATER && target instanceof Enemy enemy && !enemy.isDead()) {
+            enemy.stun(ALMOND_WATER_STUN_NANOS);
+        }
         deactivate();
     }
 

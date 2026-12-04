@@ -26,6 +26,7 @@ import model.pickup.Pickup;
 import model.player.Player;
 import model.prop.RoomProp;
 import model.weapon.melee.Bat;
+import model.weapon.AlmondWater;
 import model.weapon.firearm.Ak47;
 import model.weapon.firearm.Firearm;
 import model.weapon.firearm.Pistol;
@@ -743,6 +744,8 @@ public class GameRenderer {
             case "pickup" -> pickupFrames;
             case "interact" -> interactFrames;
             case "dash" -> animations.getFrames("player.dash");
+            case "idle", "walk" -> animations.getFrames(player.getCurrentWeapon() instanceof AlmondWater
+                    ? "player_almondwater.hold" : spriteKey + "." + state);
             default -> animations.getFrames(spriteKey + "." + state);
         };
         int frameDuration = switch (state) {
@@ -807,7 +810,7 @@ public class GameRenderer {
     private void renderProjectiles(Graphics2D g2, List<Projectile> projectiles) {
         g2.setColor(new Color(255, 220, 90));
         for (Projectile projectile : projectiles) {
-            if (projectile.isActive()) {
+            if (projectile.isActive() && projectile.getKind() != Projectile.Kind.ALMOND_WATER) {
                 Rectangle bounds = projectile.getBounds();
                 g2.fillOval(bounds.x, bounds.y, bounds.width, bounds.height);
             }
@@ -817,6 +820,13 @@ public class GameRenderer {
             if (projectile.isActive()) {
                 Rectangle b = projectile.getBounds();
                 renderContactShadow(g2, b.x + b.width / 2, b.y + b.height + 16, b.width + 4, Math.max(4, b.height / 2));
+                if (projectile.getKind() == Projectile.Kind.ALMOND_WATER) {
+                    BufferedImage bottle = getCachedImage(AlmondWater.SPRITE_PATH);
+                    if (bottle != null) {
+                        g2.drawImage(bottle, b.x, b.y, b.width, b.height, null);
+                        continue;
+                    }
+                }
                 g2.setColor(new Color(255, 220, 90));
                 g2.fillOval(b.x, b.y, b.width, b.height);
             }
@@ -873,7 +883,7 @@ public class GameRenderer {
         renderContactShadow(g2, x + w / 2, y + h - 3, shadowW, shadowH);
 
         if (key != null) {
-            String state = enemy.getAnimState();
+            String state = enemy.getRenderAnimState();
             BufferedImage[] frames = animations.getFrames(key + "." + state);
             if (frames == null) {
                 frames = animations.getFrames(key + ".idle");
@@ -1630,7 +1640,7 @@ public class GameRenderer {
                     } else {
                         renderEnemy(g2, boss4);
                     }
-                    renderBoss4Arm(g2, boss4);
+                    if (!boss4.isStunned()) renderBoss4Arm(g2, boss4);
                 } else {
                     renderEnemy(g2, enemy);
                 }

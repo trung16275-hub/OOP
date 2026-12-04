@@ -203,7 +203,7 @@ protected void onDamaged() {
         double stepY = knockbackY;
         knockbackX = 0;
         knockbackY = 0;
-        if (room == null || isDead() || (stepX == 0 && stepY == 0)) {
+        if (room == null || isDead() || !canApplyKnockback() || (stepX == 0 && stepY == 0)) {
             return;
         }
 
@@ -218,6 +218,10 @@ protected void onDamaged() {
             x += stepX;
             y += stepY;
         }
+    }
+
+    protected boolean canApplyKnockback() {
+        return true;
     }
 
     public boolean isDead() {

@@ -3,6 +3,7 @@ package model.pickup;
 import map.FloorTheme;
 import model.player.Player;
 import model.prop.RoomProp;
+import model.weapon.AlmondWater;
 import model.weapon.Weapon;
 import model.weapon.firearm.Ak47;
 import model.weapon.firearm.Firearm;
@@ -34,7 +35,9 @@ public final class StartingLoadout {
      */
     public static List<Pickup> createFloorLoadout(Player player, List<Weapon> weapons, int floorLevel) {
         if (floorLevel == FloorTheme.LEVEL_0_LOBBY.getFloorLevel()) {
-            return hasWeapon(weapons, Bat.class) ? List.of() : List.of(createBatPickup(player));
+            Pickup almondWater = new WeaponPickup((int) player.getX() + 56, (int) player.getY() + 10,
+                    AlmondWater.SPRITE_PATH, new AlmondWater(3));
+            return hasWeapon(weapons, Bat.class) ? List.of(almondWater) : List.of(createBatPickup(player), almondWater);
         }
         if (floorLevel <= FloorTheme.LEVEL_0_LOBBY.getFloorLevel()) {
             return List.of();
