@@ -2,13 +2,19 @@ package model.boss;
 
 import audio.SoundId;
 import audio.SoundService;
+import java.awt.Point;
+import java.util.List;
 import map.Room;
+import model.pickup.FirearmPickup;
+import model.pickup.Pickup;
 import model.player.Player;
+import model.prop.RoomProp;
+import model.weapon.firearm.Shotgun;
 
 public class Boss1 extends Boss {
 
     private static final String DEFAULT_NAME = "The Fluorescent Sovereign";
-    private static final int DEFAULT_MAX_HP = 300;
+    private static final int DEFAULT_MAX_HP = 210;
     private static final int DEFAULT_SPEED = 3;
     private static final int DEFAULT_BASE_DAMAGE = 30;
     private static final double DEFAULT_DETECTION_RANGE = 300;
@@ -20,8 +26,8 @@ public class Boss1 extends Boss {
     private static final double DASH_MIN_RANGE = 150;
     private static final double DASH_MAX_RANGE = 250;
     private static final double DASH_PREVIEW_LENGTH = 240.0;
-    private static final long DASH_WINDUP_NANOS = 420_000_000L;
-    private static final long ENRAGED_DASH_WINDUP_NANOS = 340_000_000L;
+    private static final long DASH_WINDUP_NANOS = 600_000_000L;
+    private static final long ENRAGED_DASH_WINDUP_NANOS = 500_000_000L;
     private static final long DASH_DURATION = 350_000_000L;
     private static final long DASH_COOLDOWN = 5_000_000_000L;
     private static final long ENRAGED_DASH_COOLDOWN = 4_000_000_000L;
@@ -29,19 +35,19 @@ public class Boss1 extends Boss {
     private static final int DASH_DAMAGE = 10;
 
     // Skill 2: Vồ áp sát
-    private static final long LUNGE_WINDUP_NANOS = 320_000_000L;
-    private static final long ENRAGED_LUNGE_WINDUP_NANOS = 250_000_000L;
+    private static final long LUNGE_WINDUP_NANOS = 480_000_000L;
+    private static final long ENRAGED_LUNGE_WINDUP_NANOS = 400_000_000L;
     private static final long LUNGE_DURATION = 400_000_000L;
     private static final long LUNGE_COOLDOWN = 2_500_000_000L;
     private static final long ENRAGED_LUNGE_COOLDOWN = 2_000_000_000L;
     private static final double LUNGE_SPEED_MULTIPLIER = 3.0;
-    private static final int LUNGE_DAMAGE = 20;
+    private static final int LUNGE_DAMAGE = 14;
     private static final double LUNGE_TRIGGER_DISTANCE = 100;
 
     // Recovery windows
-    private static final long DASH_RECOVER_NANOS = 420_000_000L;
-    private static final long LUNGE_RECOVER_NANOS = 450_000_000L;
-    private static final long WALL_SLAM_RECOVER_NANOS = 550_000_000L;
+    private static final long DASH_RECOVER_NANOS = 700_000_000L;
+    private static final long LUNGE_RECOVER_NANOS = 720_000_000L;
+    private static final long WALL_SLAM_RECOVER_NANOS = 950_000_000L;
 
     private enum BossState {
         IDLE,
@@ -276,11 +282,7 @@ public class Boss1 extends Boss {
     private void updateDash(Player player, Room room, long now) {
 
         if (now - stateStartTime >= DASH_DURATION) {
-            if (isEnraged() && distanceTo(player) <= LUNGE_TRIGGER_DISTANCE + 30.0 && canUseLunge(now)) {
-                startLungeWindup(player, now);
-            } else {
-                enterRecover(now, DASH_RECOVER_NANOS);
-            }
+            enterRecover(now, DASH_RECOVER_NANOS);
             return;
         }
 
@@ -406,6 +408,19 @@ public class Boss1 extends Boss {
     @Override
     public boolean isRemovable() {
         return isDead() && !isPlayingDeathAnimation();
+    }
+
+    @Override
+    public List<Pickup> createDeathDrops(Room room) {
+        int propW = 48;
+        int propH = 14;
+        Point spot = room != null
+                ? room.findDropPosition(getCenterX(), getCenterY(), propW, propH, true)
+                : new Point((int) Math.round(getCenterX() - propW / 2.0), (int) Math.round(getCenterY() - propH / 2.0));
+        return List.of(new FirearmPickup(
+                new RoomProp("/pickups/weapon/item_shotgun.png", spot.x, spot.y, propW, propH, false),
+                new Shotgun(true)
+        ));
     }
 
     public boolean isDashing() {

@@ -5,9 +5,11 @@ import audio.SoundId;
 import audio.SoundService;
 import model.creep.Creep;
 import model.RoomEffect;
+import model.pickup.Pickup;
 import model.player.Player;
 import map.Room;
 import java.awt.geom.Point2D;
+import java.util.List;
 import java.util.function.Consumer;
 
 public class Boss2Minion extends Creep {
@@ -110,5 +112,10 @@ public class Boss2Minion extends Creep {
     @Override
     public int getAnimFrameDurationMs(String state) {
         return "run".equals(state) ? 110 : 220;
+    }
+
+    @Override
+    public List<Pickup> createDeathDrops(Room room) {
+        return Boss2.createFinalAk47Drop(this, room);
     }
 }

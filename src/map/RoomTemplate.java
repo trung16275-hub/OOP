@@ -1273,17 +1273,31 @@ public final class RoomTemplate {
     private static void addContainerPickup(Room room, RoomProp prop, String openSpritePath,
                                            Random rand, AmmoPickup.Kind ammoKind, boolean allowNotes) {
         Pickup contents = switch (rand.nextInt(4)) {
-            case 0 -> new AmmoPickup(prop.x(), prop.y(), ammoKind);
+            case 0 -> new AmmoPickup(prop.x(), prop.y(), pickContainerAmmoKind(ammoKind, rand));
             case 1 -> new BandagePickup(prop.x(), prop.y());
             case 2 -> new KevlarArmorPickup(prop.x(), prop.y());
             default -> {
-                if (!allowNotes) yield new AmmoPickup(prop.x(), prop.y(), ammoKind);
+                if (!allowNotes) yield new AmmoPickup(prop.x(), prop.y(), pickContainerAmmoKind(ammoKind, rand));
                 yield rand.nextBoolean()
                         ? new NotePickup(prop.x(), prop.y(), "shift_log", "Ghi chép ca trực")
                         : new NotePickup(prop.x(), prop.y(), "lost_memo", "Tờ nhắn để lại");
             }
         };
         room.getPickups().add(new ContainerPickup(prop, openSpritePath, contents));
+    }
+
+    private static AmmoPickup.Kind pickContainerAmmoKind(AmmoPickup.Kind primaryKind, Random rand) {
+        int roll = rand.nextInt(100);
+        if (primaryKind == AmmoPickup.Kind.SHOTGUN) {
+            return roll < 60 ? AmmoPickup.Kind.SHOTGUN : AmmoPickup.Kind.PISTOL;
+        }
+        if (primaryKind == AmmoPickup.Kind.AK47) {
+            if (roll < 60) {
+                return AmmoPickup.Kind.AK47;
+            }
+            return roll < 85 ? AmmoPickup.Kind.SHOTGUN : AmmoPickup.Kind.PISTOL;
+        }
+        return primaryKind;
     }
 
     private static boolean canPlaceWallDecal(Room room, RoomDecal decal) {
