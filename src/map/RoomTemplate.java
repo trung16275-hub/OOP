@@ -1,5 +1,6 @@
 package map;
 
+import game.ExitTerminal;
 import model.pickup.AmmoPickup;
 import model.pickup.BandagePickup;
 import model.pickup.ContainerPickup;
@@ -7,7 +8,11 @@ import model.pickup.KevlarArmorPickup;
 import model.pickup.NotePickup;
 import model.pickup.Pickup;
 import model.prop.RoomProp;
+import model.prop.SpecimenContainer;
+import model.prop.SpecimenType;
+import screens.lighting.LightSource;
 
+import java.awt.Color;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.ArrayList;
@@ -777,6 +782,44 @@ public final class RoomTemplate {
     // FLOOR 3: LEVEL_3_OFFICE ("The Office")
     // =========================================================================
 
+    static void applySpecimenRoomLayout(Room room) {
+        int centerX = room.getWidth() * Room.TILE_SIZE / 2;
+        int tankY = (room.getPadY() + 4) * Room.TILE_SIZE + 48;
+        int tankSize = 96;
+        // Hai dãy để trống giữa phòng, bao gồm vị trí xuất phát và chỗ nhặt vũ khí.
+        int[] offsets = {-360, -248, 152, 264};
+        SpecimenType[] specimens = SpecimenType.values();
+        List<SpecimenContainer> containers = new ArrayList<>();
+        for (int i = 0; i < specimens.length; i++) {
+            int tankX = centerX + offsets[i];
+            containers.add(new SpecimenContainer(specimens[i], tankX, tankY, tankSize, tankSize));
+            int floorY = (tankY + tankSize) / Room.TILE_SIZE;
+            for (int tx = tankX / Room.TILE_SIZE; tx < (tankX + tankSize) / Room.TILE_SIZE; tx++) {
+                room.setFloorTileOverride(tx, floorY, "/floor3/tiles/floor_linoleum_hazard_trim.png");
+            }
+            room.addLight(new LightSource(LightSource.Type.POINT,
+                    tankX + tankSize / 2.0, tankY + tankSize, 118f,
+                    new Color(86, 204, 205), 0.57f, false));
+        }
+        room.setSpecimenContainers(containers);
+        room.addLight(new LightSource(LightSource.Type.OVERHEAD_PANEL,
+                centerX, tankY + 150, 195f, new Color(102, 166, 219), 0.53f, false));
+    }
+
+    static ExitTerminal applyExitRoomLayout(Room room) {
+        int width = 66;
+        int height = 58;
+        Point position = room.getCenterSpawnPosition(width, height);
+        ExitTerminal terminal = new ExitTerminal(new RoomProp("/floor3/props/monitor_crt_phosphor.png",
+                position.x, position.y, width, height, true));
+        room.addProp(terminal.getProp());
+        room.addLight(new LightSource(LightSource.Type.POINT,
+                position.x + width / 2.0, position.y + height, 105f,
+                new Color(97, 223, 166), 0.55f, false));
+
+        return terminal;
+    }
+
     /** Overload kept for backwards compatibility without a WorldMap reference. */
     public static List<Point> applyFloor3Layout(Room room, Random rand, AmmoPickup.Kind ammoKind) {
         return applyFloor3Layout(room, rand, ammoKind, null);
@@ -990,7 +1033,6 @@ public final class RoomTemplate {
         int floorMinX = room.getPadX() + 2;
         int floorMaxX = room.getWidth() - room.getPadX() - 3;
         int floorMinY = room.getPadY() + 4;
-
         RoomProp plant = new RoomProp("/floor3/props_addon/prop_potted_dead_plant.png",
                 (floorMinX + 2) * Room.TILE_SIZE,
                 (floorMinY + 2) * Room.TILE_SIZE,

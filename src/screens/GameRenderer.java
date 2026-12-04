@@ -1,5 +1,6 @@
 package screens;
 
+import game.ExperimentController;
 import game.MainGame;
 import game.DarknessController;
 import game.DarknessState;
@@ -17,9 +18,12 @@ import model.boss.Boss4;
 import model.boss.boss2.Boss2;
 import model.creep.ScaldHound;
 import model.pickup.ContainerPickup;
+import model.pickup.Floor3KeyPickup;
 import model.pickup.Pickup;
 import model.player.Player;
+import model.prop.ContainerState;
 import model.prop.RoomProp;
+import model.prop.SpecimenContainer;
 import model.weapon.melee.Bat;
 import model.weapon.AlmondWater;
 import model.weapon.firearm.Firearm;
@@ -136,6 +140,7 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
 
     void render(Graphics2D g2, Player player, Room room, WorldMap worldMap,
                 List<Projectile> projectiles, long playerDeathElapsedMs,
+<<<<<<< HEAD
                 List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects,
                 DarknessController darkness, float steamBlurStrength) {
         if (steamBlurStrength > 0) {
@@ -198,6 +203,11 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
     private void renderWorld(Graphics2D g2, Player player, Room room, WorldMap worldMap,
                              List<Projectile> projectiles, long playerDeathElapsedMs,
                              List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects, DarknessController darkness) {
+=======
+                List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects) {
+        ExperimentController experiment = worldMap == null ? null : worldMap.getExperiment();
+        boolean inExitRoom = experiment != null && room == experiment.getExitRoom();
+>>>>>>> 4d7404af193444eecd0820304acae4402fc837b8
         // 1. Fill entire screen with the abyss/void color BEFORE camera translation
         g2.setColor(Color.BLACK);
         g2.fillRect(0, 0, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
@@ -242,6 +252,7 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
         SafeZone zone = cycle ? darkness.getSafeZone(room) : null;
         lightSystem.render(g2, player, room, camX, camY, power, zone, blackout);
         g2.translate(-camX, -camY);
+<<<<<<< HEAD
         if (blackout) {
             for (Point point : darkness.getSmilers(room)) {
                 renderApparition(g2, room, player, point, 0.88f);
@@ -252,6 +263,13 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
         }
         renderCombatTelegraphs(g2, room, player);
         if (SHOW_COMBAT_DEBUG && !blackout) {
+=======
+        if (inExitRoom) {
+            renderExitTerminal(g2, experiment);
+            renderExitSign(g2, worldMap, room);
+        }
+        if (SHOW_COMBAT_DEBUG && experiment == null) {
+>>>>>>> 4d7404af193444eecd0820304acae4402fc837b8
             for (Enemy enemy : room.getEnemies()) {
                 if (enemy != null && !enemy.isDead()
                         && !(enemy instanceof Boss4 boss4 && boss4.isSubmergedInWall())) {
@@ -271,6 +289,7 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
             }
         }
         g2.translate(camX, camY);
+<<<<<<< HEAD
     }
 
     private void renderDoorWarning(Graphics2D g, Player player, int camX, int camY) {
@@ -285,6 +304,39 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
         g.setColor(new Color(255, 217, 155));
         g.drawString(text, x, y);
     }
+=======
+        if (player != null && !player.isDead()) {
+            Rectangle playerBounds = player.getMovementBounds();
+            String noteId = room.findNearbyEnemyNote(playerBounds);
+            if (inExitRoom && experiment.getTerminal().isNear(playerBounds)
+                    && !experiment.getTerminal().isUnlocked()) {
+                if (experiment.isCarryingKey()) {
+                    renderPickupPrompt(g2, "Cắm chìa khóa");
+                } else {
+                    renderPrompt(g2, "", "Cần một chìa khóa để cắm");
+                }
+            } else if (noteId != null && EnemyNote.find(noteId) != null) {
+                renderPickupPrompt(g2, "Đọc hồ sơ");
+            } else {
+                Pickup pickup = room.findNearestPickup(playerBounds);
+                if (pickup instanceof Floor3KeyPickup && experiment != null && experiment.isCarryingKey()) {
+                    renderPrompt(g2, "", "Bạn đang mang một chìa khóa");
+                } else if (pickup != null) {
+                    renderPickupPrompt(g2, pickup.prompt());
+                }
+            }
+        }
+
+        if (worldMap != null) {
+            renderMiniMap(g2, worldMap);
+        }
+        if (experiment != null) {
+            renderExperimentHud(g2, experiment, room);
+        }
+        if (player != null) {
+            renderPlayerStats(g2, player);
+        }
+>>>>>>> 4d7404af193444eecd0820304acae4402fc837b8
 
     private void renderApparition(Graphics2D g, Room room, Player player, Point point, float opacity) {
         if (point == null || player == null || opacity <= 0f) return;
@@ -405,8 +457,9 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
                     RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 
             BufferedImage portrait = getCachedImage(note.imagePath());
+            String[] bodyLines = note.body().split("\\R");
             int width = portrait == null ? 700 : 900;
-            int height = 270;
+            int height = Math.max(270, 155 + (bodyLines.length - 1) * 28);
             int x = (MainGame.WINDOW_WIDTH - width) / 2;
             int y = (MainGame.WINDOW_HEIGHT - height) / 2;
             Color accent = new Color(46, 211, 111);
@@ -449,7 +502,7 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
             overlay.setColor(new Color(209, 228, 216));
             overlay.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 19));
             int lineY = y + 110;
-            for (String line : note.body().split("\\R")) {
+            for (String line : bodyLines) {
                 overlay.drawString(line, x + 28, lineY);
                 lineY += 28;
             }
@@ -463,12 +516,15 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
     }
 
     private void renderPickupPrompt(Graphics2D g2, String text) {
+        renderPrompt(g2, "[F]", text);
+    }
+
+    private void renderPrompt(Graphics2D g2, String key, String text) {
         Graphics2D prompt = (Graphics2D) g2.create();
         try {
             prompt.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 14));
-            String key = "[F]";
             FontMetrics metrics = prompt.getFontMetrics();
-            int infoOffset = 16 + metrics.stringWidth(key) + 14;
+            int infoOffset = key.isEmpty() ? 16 : 30 + metrics.stringWidth(key);
             int width = infoOffset + metrics.stringWidth(text) + 16;
             int height = metrics.getHeight() + 12;
             int x = (MainGame.WINDOW_WIDTH - width) / 2;
@@ -603,7 +659,9 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
                     }
                     mini.fillRoundRect(x, y, cellSize, cellSize, 2, 2);
 
-                    if (room.getRoomType() == Room.RoomType.BOSS) {
+                    // Chỉ hiện dấu boss tầng 3 sau khi người chơi đã bước qua cửa EXIT.
+                    if (room.getRoomType() == Room.RoomType.BOSS
+                            && (worldMap.getExperiment() == null || room.isVisited())) {
                         mini.setColor(Color.RED);
                         mini.fillOval(x + 3, y + 3, cellSize - 6, cellSize - 6);
                     }
@@ -1443,9 +1501,112 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
         return file.isFile() ? new FileInputStream(file) : null;
     }
 
+    private void renderExperimentHud(Graphics2D g2, ExperimentController experiment, Room room) {
+        Graphics2D hud = (Graphics2D) g2.create();
+        try {
+            hud.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+            String progress = "Đã cắm " + experiment.getKeysInserted() + "/" + experiment.getKeysRequired();
+            String carry = "Đang mang " + (experiment.isCarryingKey() ? "1 chìa khóa" : "0 chìa khóa");
+            int panelWidth = Math.max(hud.getFontMetrics().stringWidth(progress),
+                    hud.getFontMetrics().stringWidth(carry)) + 16;
+            hud.setColor(new Color(10, 24, 32, 205));
+            hud.fillRoundRect(10, 94, panelWidth, 39, 8, 8);
+            hud.setColor(new Color(165, 220, 235));
+            hud.drawString(progress, 18, 109);
+            hud.drawString(carry, 18, 125);
+            String name = null;
+            if (!room.getSpecimenContainers().isEmpty()) {
+                name = "Specimen Room · Phòng vật mẫu";
+            } else if (room == experiment.getExitRoom()) {
+                name = experiment.getTerminal().isUnlocked() ? "ACCESS GRANTED" : "Phòng thoát hiểm";
+            }
+            if (name != null) {
+                int width = hud.getFontMetrics().stringWidth(name);
+                int x = (MainGame.WINDOW_WIDTH - width) / 2;
+                hud.setColor(new Color(10, 24, 32, 205));
+                hud.fillRoundRect(x - 9, 14, width + 18, 25, 7, 7);
+                hud.setColor(new Color(200, 235, 245));
+                hud.drawString(name, x, 31);
+            }
+        } finally {
+            hud.dispose();
+        }
+    }
+
+    private void renderExitTerminal(Graphics2D g2, ExperimentController experiment) {
+        Graphics2D display = (Graphics2D) g2.create();
+        try {
+            boolean granted = experiment.getTerminal().isUnlocked();
+            Color signal = granted ? new Color(130, 242, 186) : new Color(218, 191, 117);
+            RoomProp terminal = experiment.getTerminal().getProp();
+            int centerX = terminal.x() + terminal.width() / 2;
+            String progress = experiment.getKeysInserted() + "/" + experiment.getKeysRequired();
+            display.setFont(new Font(Font.MONOSPACED, Font.BOLD, 13));
+            display.setColor(new Color(12, 24, 28));
+            display.fillRoundRect(centerX - 18, terminal.y() + 18, 36, 19, 4, 4);
+            display.setColor(signal);
+            display.drawString(progress, centerX - display.getFontMetrics().stringWidth(progress) / 2,
+                    terminal.y() + 32);
+        } finally {
+            display.dispose();
+        }
+    }
+
+    private void renderExitSign(Graphics2D g2, WorldMap worldMap, Room room) {
+        BufferedImage sign = getCachedImage("/floor3/props_addon/prop_exit_sign_green.png");
+        if (sign == null) return;
+        int tile = Room.TILE_SIZE;
+        int width = 58;
+        int height = Math.round((float) width * sign.getHeight() / sign.getWidth());
+        for (Direction direction : room.getDoors().keySet()) {
+            if (!worldMap.leadsToBoss(room, direction)) continue;
+            int offset = room.getDoorOffset(direction) * tile + tile / 2;
+            int x = switch (direction) {
+                case NORTH, SOUTH -> offset - width / 2;
+                case WEST -> tile / 3;
+                case EAST -> room.getWidth() * tile - width - tile / 3;
+            };
+            int y = switch (direction) {
+                case NORTH -> tile / 2;
+                case SOUTH -> room.getHeight() * tile - height - tile / 2;
+                case WEST, EAST -> offset - tile;
+            };
+            // Biển EXIT nằm trên đúng cửa mở bằng thiết bị, có thể đọc được trong bóng tối.
+            g2.drawImage(sign, x, y, width, height, null);
+            return;
+        }
+    }
+
+    private void renderSpecimenContainer(Graphics2D g2, SpecimenContainer container, Rectangle bounds) {
+        if (container.getState() == ContainerState.BROKEN) {
+            BufferedImage[] frames = gifCache.computeIfAbsent(container.getBrokenSpritePath(), this::loadGifFrames);
+            if (frames.length > 0) {
+                BufferedImage frame = frames[container.getBrokenFrame(frames.length)];
+                g2.drawImage(frame, bounds.x, bounds.y, bounds.width, bounds.height, null);
+            }
+            return;
+        }
+
+        BufferedImage idle = getCachedImage(container.getIdleSpritePath());
+        if (idle == null) return;
+
+        // Sheet vật mẫu có sẵn buồng kính, chia thành 5 cột và 2 hàng.
+        int frame = container.getIdleFrame();
+        int col = frame % 5;
+        int row = frame / 5;
+        g2.drawImage(idle, bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height,
+                col * idle.getWidth() / 5, row * idle.getHeight() / 2,
+                (col + 1) * idle.getWidth() / 5, (row + 1) * idle.getHeight() / 2, null);
+    }
+
     private void renderEntitiesAndPropsYSorted(Graphics2D g2, Room room, Player player, long playerDeathElapsedMs) {
         record RenderEntry(int sortY, Runnable draw) {}
         List<RenderEntry> entries = new ArrayList<>();
+
+        for (SpecimenContainer container : room.getSpecimenContainers()) {
+            Rectangle bounds = container.getBounds();
+            entries.add(new RenderEntry(bounds.y + bounds.height, () -> renderSpecimenContainer(g2, container, bounds)));
+        }
 
         for (RoomProp prop : room.getProps()) {
             BufferedImage sprite = getCachedImage(prop.spriteKey());
