@@ -13,6 +13,7 @@ import model.pickup.Pickup;
 import model.player.Player;
 import model.prop.RoomProp;
 import model.weapon.melee.Bat;
+import model.weapon.AlmondWater;
 import model.weapon.firearm.Firearm;
 import model.weapon.firearm.Pistol;
 import screens.lighting.LightSystem;
@@ -85,7 +86,7 @@ public class GameRenderer {
     private final Map<String, BufferedImage> decalCache = new HashMap<>();
     private final Map<String, BufferedImage[]> gifCache = new HashMap<>();
 
-
+private final java.util.Map<String, BufferedImage[]> customSpriteCache = new java.util.HashMap<>();
     //Light System
     private final LightSystem lightSystem = new LightSystem();
 
@@ -475,16 +476,15 @@ public class GameRenderer {
         g2.fillRect(0, 0, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
     }
     private String getPlayerSpriteKey(Player player) {
-        if (player.getCurrentWeapon() instanceof Pistol) {
-            return "player_pistol";
-        }
-        if (player.getCurrentWeapon() == null) {
-            return "player_unarmed";
-        }
-        String weaponName = player.getCurrentWeapon().getName();
-        return "Bat".equalsIgnoreCase(weaponName) ? "player_bat" : "player_ak47";
+    if (player.getCurrentWeapon() == null || player.getCurrentWeapon() instanceof AlmondWater) {
+        return "player_unarmed";
     }
-
+    if (player.getCurrentWeapon() instanceof Pistol) {
+        return "player_pistol";
+    }
+    String weaponName = player.getCurrentWeapon().getName();
+    return "Bat".equalsIgnoreCase(weaponName) ? "player_bat" : "player_ak47";
+}
     int getPlayerDeathDurationMs(Player player) {
         BufferedImage[] frames = animations.getFrames(getPlayerSpriteKey(player) + ".death");
         return frames == null ? 0 : frames.length * PLAYER_DEATH_FRAME_DURATION_MS;
@@ -495,6 +495,59 @@ public class GameRenderer {
         int y = (int) player.getY();
         int w = player.getWidth();
         int h = player.getHeight();
+        Rectangle feet = player.getHurtBounds();
+
+        // 1. Vẽ vòng tỏa hương Almond Water dưới chân nhân vật (trong 4 giây hiệu lực)
+        if (player.getCurrentWeapon() instanceof AlmondWater almondWater && almondWater.isAuraActive()) {
+            double progress = almondWater.getAuraProgress();
+            double maxR = almondWater.getRepelRadius();
+            double expandFactor = Math.min(1.0, progress / 0.1);
+            int r = (int) (maxR * expandFactor);
+            float alpha = (float) Math.max(0.08, 0.35 * (1.0 - progress));
+
+            int cx = feet.x + feet.width / 2;
+            int cy = feet.y + feet.height / 2;
+
+            java.awt.Composite oldComp = g2.getComposite();
+            g2.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, alpha));
+            g2.setColor(new Color(235, 222, 195));
+            g2.fillOval(cx - r, cy - r, r * 2, r * 2);
+
+            g2.setComposite(java.awt.AlphaComposite.getInstance(
+                    java.awt.AlphaComposite.SRC_OVER, Math.min(0.65f, alpha * 2.0f)));
+            g2.drawOval(cx - r, cy - r, r * 2, r * 2);
+            g2.setComposite(oldComp);
+        }
+
+        // 2. Nếu đang mở nắp chai Almond Water -> phát 6 frame repel_0..5
+        if (!player.isDead()
+                && player.getCurrentWeapon() instanceof AlmondWater almondWater
+                && almondWater.isOpeningAnimationActive()) {
+            BufferedImage[] openFrames = loadCustomFrames("/player/almondwater/repel", 6);
+            if (openFrames != null && openFrames.length > 0) {
+                int frameIndex = almondWater.getOpenFrameIndex(openFrames.length);
+                BufferedImage frame = openFrames[frameIndex];
+
+                float scale = (float) h / frame.getHeight();
+                int drawHeight = Math.round(frame.getHeight() * scale);
+                int drawWidth = Math.round(frame.getWidth() * scale);
+                int drawX = x + (w - drawWidth) / 2;
+                int drawY = y + h - drawHeight;
+
+                int shadowW = Math.round(feet.width * 1.15f);
+                int shadowH = Math.max(8, Math.round(shadowW * 0.35f));
+                renderContactShadow(g2, feet.x + feet.width / 2, feet.y + feet.height + 2, shadowW, shadowH);
+
+                if (player.isFacingLeft()) {
+                    g2.drawImage(frame, drawX + drawWidth, drawY, -drawWidth, drawHeight, null);
+                } else {
+                    g2.drawImage(frame, drawX, drawY, drawWidth, drawHeight, null);
+                }
+                return;
+            }
+        }
+
+        // 3. Các trạng thái còn lại của Player (giữ nguyên code cũ của nhóm)
         String spriteKey = getPlayerSpriteKey(player);
         long now = System.currentTimeMillis();
         BufferedImage[] pickupFrames = animations.getFrames("player.pickup");
@@ -520,7 +573,7 @@ public class GameRenderer {
         String state = player.isDead() ? "death"
                 : pickupStartTime > 0 && now < pickupEndTime ? "pickup"
                 : interactStartTime > 0 && now >= interactStartTime && now < interactEndTime ? "interact"
-                : hurtStartTime > 0 && hurtElapsed  >= 0 && hurtElapsed < Player.HURT_ANIMATION_DURATION_MS ? "hurt"
+                : hurtStartTime > 0 && hurtElapsed >= 0 && hurtElapsed < Player.HURT_ANIMATION_DURATION_MS ? "hurt"
                 : player.isDashing() ? "dash"
                 : player.isAttacking() ? "attack"
                 : player.isMoving() ? "walk" : "idle";
@@ -542,12 +595,9 @@ public class GameRenderer {
                 case "death" -> (int) Math.min(deathElapsedMs / PLAYER_DEATH_FRAME_DURATION_MS, lastFrame);
                 case "pickup" -> (int) ((now - pickupStartTime) / PLAYER_PICKUP_FRAME_DURATION_MS);
                 case "interact" -> (int) ((now - interactStartTime) / PLAYER_INTERACT_FRAME_DURATION_MS);
-                case "hurt" -> Math.min((int) (hurtElapsed
-                        * frames.length / Player.HURT_ANIMATION_DURATION_MS), lastFrame);
-                case "dash" -> Math.min((int) ((now - player.getDashStartTime())
-                        * frames.length / Player.DASH_DURATION_MS), lastFrame);
-                case "attack" -> Math.min((int) ((now - player.getAttackAnimationStartTime())
-                        / frameDuration), lastFrame);
+                case "hurt" -> Math.min((int) (hurtElapsed * frames.length / Player.HURT_ANIMATION_DURATION_MS), lastFrame);
+                case "dash" -> Math.min((int) ((now - player.getDashStartTime()) * frames.length / Player.DASH_DURATION_MS), lastFrame);
+                case "attack" -> Math.min((int) ((now - player.getAttackAnimationStartTime()) / frameDuration), lastFrame);
                 default -> (int) ((now / frameDuration) % frames.length);
             };
             BufferedImage frame = frames[frameIndex];
@@ -558,7 +608,6 @@ public class GameRenderer {
             int drawX = x + (w - drawWidth) / 2;
             int drawY = y + h - drawHeight;
 
-            Rectangle feet = player.getHurtBounds();
             if (spriteKey.equals("player_bat")) {
                 float[] bodyOffsets = switch (state) {
                     case "idle" -> BAT_IDLE_BODY_OFFSETS;
@@ -583,12 +632,10 @@ public class GameRenderer {
                 g2.drawImage(frame, drawX, drawY, drawWidth, drawHeight, null);
             }
         } else {
-            // Fallback when player sprite assets are unavailable.
             g2.setColor(new Color(52, 152, 219));
             g2.fillOval(x, y, w, h);
         }
     }
-
     private void renderProjectiles(Graphics2D g2, List<Projectile> projectiles) {
         g2.setColor(new Color(255, 220, 90));
         for (Projectile projectile : projectiles) {
@@ -1484,6 +1531,51 @@ public class GameRenderer {
             vfxG.dispose();
         }
     }
+    private BufferedImage[] loadCustomFrames(String prefix, int frameCount) {
+    if (prefix == null || frameCount <= 0) return null;
+    String key = prefix + "#" + frameCount;
+    if (customSpriteCache.containsKey(key)) {
+        BufferedImage[] cached = customSpriteCache.get(key);
+        return cached.length > 0 ? cached : null;
+    }
+
+    BufferedImage[] frames = new BufferedImage[frameCount];
+    String cleanPrefix = prefix.startsWith("/") ? prefix : "/" + prefix;
+
+    for (int i = 0; i < frameCount; i++) {
+        String p1 = cleanPrefix + "_" + i + ".png";
+        String p2 = String.format("%s_%02d.png", cleanPrefix, i + 1);
+        BufferedImage img = readSingleImage(p1);
+        if (img == null) {
+            img = readSingleImage(p2);
+        }
+        if (img == null) {
+            customSpriteCache.put(key, new BufferedImage[0]);
+            return null;
+        }
+        frames[i] = img;
+    }
+
+    customSpriteCache.put(key, frames);
+    return frames;
+}
+
+private BufferedImage readSingleImage(String cleanPath) {
+    try (java.io.InputStream is = getClass().getResourceAsStream(cleanPath)) {
+        if (is != null) {
+            return javax.imageio.ImageIO.read(is);
+        }
+    } catch (java.io.IOException ignored) {
+    }
+    java.io.File file = new java.io.File("assets", cleanPath.substring(1));
+    if (file.exists()) {
+        try {
+            return javax.imageio.ImageIO.read(file);
+        } catch (java.io.IOException ignored) {
+        }
+    }
+    return null;
+}
 
 }
 

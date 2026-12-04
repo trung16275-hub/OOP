@@ -1,5 +1,5 @@
 package screens;
-
+import model.weapon.AlmondWater;
 import audio.SoundId;
 import audio.SoundService;
 import game.MainGame;
@@ -83,6 +83,12 @@ public class GamePanel extends JPanel implements Runnable {
         if (room != null) {
             room.getPickups().addAll(StartingLoadout.createSpawnPickups(player));
         }
+
+        // Thêm bình Almond Water (5 lần dùng) vào danh sách vũ khí để test
+        AlmondWater almondWater = new AlmondWater(5);
+        this.weapons.add(almondWater);
+        // Bỏ comment dòng dưới nếu muốn nhân vật cầm sẵn ngay lúc mới vào game:
+        // player.equip(almondWater);
 
     }
 
