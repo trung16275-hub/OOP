@@ -467,6 +467,10 @@ public class Room {
         return doors.containsKey(dir);
     }
 
+    boolean isDoorLocked(Direction dir) {
+        return lockedDoors.contains(dir);
+    }
+
     public List<Enemy> getEnemies() {
         return enemies;
     }
@@ -515,6 +519,7 @@ public class Room {
         return index < 0 ? null : pickups.get(index);
     }
 
+    /** Returns a note to read or an item that was fully collected. */
     /** Returns the collected item or a note to read in place. */
     public Pickup collectNearestPickup(Player player, List<Weapon> weapons) {
         int index = findNearestPickupIndex(player.getMovementBounds());
@@ -524,6 +529,12 @@ public class Room {
         Pickup pickup = pickups.get(index);
         Pickup remaining = pickup.collect(player, weapons);
         if (remaining == pickup) {
+            // Đọc note tại chỗ, kể cả note trong đồ đạc.
+            if (pickup instanceof NotePickup) return pickup;
+            if (pickup instanceof ContainerPickup container && container.contents() instanceof NotePickup note) {
+                return note;
+            }
+            return null;
             return pickup instanceof NotePickup ? pickup : null;
         }
         player.startPickupAnimation();

@@ -24,6 +24,10 @@ public record NotePickup(RoomProp prop, String noteId, String prompt, boolean st
     @Override
     public Pickup collect(Player player, List<Weapon> weapons) {
         SoundService.play(SoundId.INTERACT_NOTE_OPEN);
+<<<<<<< HEAD
         return staysOnFloor ? this : null;
+=======
+        return this;
+>>>>>>> origin/floor1_ver2
     }
 }

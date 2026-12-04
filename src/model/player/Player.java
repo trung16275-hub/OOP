@@ -311,6 +311,10 @@ public class Player extends Combatant {
         }
     }
 
+    public void dieSilently() {
+        super.takeDamage(getHp());
+    }
+
     public void equip(Weapon weapon) {
         this.currentWeapon = weapon;
         if (weapon != null) {

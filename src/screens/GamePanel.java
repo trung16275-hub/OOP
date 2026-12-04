@@ -3,6 +3,8 @@ package screens;
 import audio.SoundId;
 import audio.SoundService;
 import game.MainGame;
+import game.DarknessController;
+import game.DarknessState;
 import game.StartingLoadout;
 import game.SteamHazard;
 import game.SteamState;
@@ -63,6 +65,8 @@ public class GamePanel extends JPanel implements Runnable {
     // Renderer
     private GameRenderer renderer;
     private EnemyNote openNote;
+    private final DarknessController darkness = new DarknessController();
+    private long lastUpdateNanos;
 
     public GamePanel(MainGame mainFrame) {
         setPreferredSize(new Dimension(MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT));
@@ -77,6 +81,7 @@ public class GamePanel extends JPanel implements Runnable {
     }
 
     public void initNewGame() {
+        lastUpdateNanos = 0;
         SoundService.stopAllSfxLoops();
         clearRoomProjectilesAndEffects();
         renderer.clearRoomTransitionVfx();
@@ -88,11 +93,6 @@ public class GamePanel extends JPanel implements Runnable {
         this.weapons = StartingLoadout.createWeapons();
         player.equip(weapons.get(0));
         createFloor();
-
-        if (room != null) {
-            room.getPickups().addAll(StartingLoadout.createSpawnPickups(player));
-        }
-
     }
 
     private void toggleWeapon() {
@@ -129,6 +129,13 @@ public class GamePanel extends JPanel implements Runnable {
     private void update() {
         synchronized (stateLock) {
             long now = System.nanoTime();
+            double seconds = lastUpdateNanos == 0 ? 0 : (now - lastUpdateNanos) / 1_000_000_000.0;
+            lastUpdateNanos = now;
+            if (darkness.isJumpscare()) {
+                if (darkness.updateJumpscare(seconds)) endGame();
+                return;
+            }
+            long now = System.nanoTime();
             updateFloorInfection(now);
             updateSteamHazards(now);
             if (keyH.consumeMutePress()) {
@@ -137,6 +144,20 @@ public class GamePanel extends JPanel implements Runnable {
                 }
             }
             boolean closeNote = keyH.consumeCloseNotePress();
+            if (!player.isDead()) {
+                DarknessState previous = darkness.getState();
+                darkness.update(worldMap, player, seconds);
+                // Đóng note ngay khi đèn bắt đầu nhấp nháy để người chơi kịp chạy.
+                if (openNote != null && previous != DarknessState.WARNING
+                        && darkness.getState() == DarknessState.WARNING) {
+                    keyH.consumePickupPress();
+                    openNote = null;
+                }
+                if (previous != DarknessState.DARKNESS && stopForDarknessDeath()) {
+                    openNote = null;
+                    return;
+                }
+            }
             if (openNote != null) {
                 SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
                 boolean toggleNote = keyH.consumePickupPress();
@@ -152,6 +173,7 @@ public class GamePanel extends JPanel implements Runnable {
             renderer.updateVfx(0.016);
             if (!player.isDead()) {
                 updateState();
+                if (darkness.isJumpscare()) return;
             }
             if (player.isDead()) {
                 SoundService.stopAllSfxLoops();
@@ -163,6 +185,12 @@ public class GamePanel extends JPanel implements Runnable {
                 }
             }
         }
+    }
+
+    private boolean stopForDarknessDeath() {
+        if (!darkness.checkDarknessDeath(currentFloor, room, player)) return false;
+        SoundService.stopAllSfxLoops();
+        return true;
     }
 
     private void updateFloorInfection(long now) {
@@ -246,6 +274,7 @@ public class GamePanel extends JPanel implements Runnable {
         double previousX = player.getX();
         double previousY = player.getY();
         player.updateMovement(moveX, moveY, room);
+        if (stopForDarknessDeath()) return;
         if (keyH.consumePickupPress()) {
             String noteId = room.findNearbyEnemyNote(player.getMovementBounds());
             if (noteId != null) {
@@ -297,7 +326,15 @@ public class GamePanel extends JPanel implements Runnable {
         // 2. Kiểm tra chuyển phòng
         Direction doorDir = room.checkDoorTrigger(player.getMovementBounds());
         if (doorDir != null) {
-            Room nextRoom = worldMap.moveTo(doorDir);
+            Room destination = worldMap.getRoom(room.getGridX() + doorDir.getDx(), room.getGridY() + doorDir.getDy());
+            boolean canEnter = destination != null
+                    && (currentFloor != 1 || darkness.canEnter(destination, doorDir, player));
+            if (!canEnter) {
+                player.setX(previousX);
+                player.setY(previousY);
+                player.syncFlashlightPosition();
+            }
+            Room nextRoom = canEnter ? worldMap.moveTo(doorDir) : room;
             if (nextRoom != room) {
                 this.room = nextRoom;
                 this.room.setPlayer(player);
@@ -353,6 +390,7 @@ if (e instanceof Deathmoth deathmoth) {
         updateEnemyProjectiles();
         updateRoomEffects();
         player.applyKnockback(room);
+        if (stopForDarknessDeath()) return;
 
         //4. Cap nhat phong
         if (room != null) {
@@ -408,6 +446,7 @@ if (e instanceof Deathmoth deathmoth) {
     }
 
     private void createFloor() {
+        darkness.reset();
         lastInfectionTickNanos = 0;
         lastSteamUpdateNanos = 0;
         lastSteamExposureNanos = 0;
@@ -428,7 +467,7 @@ if (e instanceof Deathmoth deathmoth) {
             player.setX(spawnCenter.x);
             player.setY(spawnCenter.y);
             player.syncFlashlightPosition();
-            if (weapons.stream().noneMatch(Firearm.class::isInstance)) {
+            if (currentFloor > 1 && weapons.stream().noneMatch(Firearm.class::isInstance)) {
                 room.getPickups().addAll(StartingLoadout.createFirearmPickups(player, currentFloor));
             }
 
@@ -569,8 +608,12 @@ if (e instanceof Deathmoth deathmoth) {
                         RenderingHints.VALUE_INTERPOLATION_BILINEAR);
             }
             synchronized (stateLock) {
+                if (darkness.isJumpscare()) {
+                    renderer.renderDarknessJumpscare(g2, darkness.getJumpscareProgress());
+                    return;
+                }
                 renderer.render(g2, player, room, worldMap, projectiles, getPlayerDeathElapsedMs(),
-                        enemyProjectiles, roomEffects, getSteamBlurStrength(System.nanoTime()));
+                        enemyProjectiles, roomEffects, darkness, getSteamBlurStrength(System.nanoTime()));
                 if (openNote != null) {
                     renderer.renderEnemyNote(g2, openNote);
                 }

@@ -27,6 +27,7 @@ public class WorldMap {
 
         }
         this.keysCollected = 0;
+        this.bossRoomUnlocked = floorLevel != 1;
         this.floorCleared = false;
 
         this.grid = new Room[GRID_SIZE][GRID_SIZE];
@@ -72,7 +73,7 @@ public class WorldMap {
         int targetX = currentRoom.getGridX() + dir.getDx();
         int targetY = currentRoom.getGridY() + dir.getDy();
 
-        if (hasRoom(targetX, targetY)) {
+        if (hasRoom(targetX, targetY) && (bossRoomUnlocked || !leadsToBoss(currentRoom, dir))) {
             Room nextRoom = grid[targetX][targetY];
             if (nextRoom.getRoomType() == Room.RoomType.BOSS && !isBossRoomUnlocked()) {
                 return currentRoom;
@@ -94,6 +95,15 @@ public class WorldMap {
             return null;
         }
         return grid[gx][gy];
+    }
+
+    public Room getUnlockedNeighbor(Room room, Direction direction) {
+        // Cửa phòng chưa ghé có thể đang đóng dù không bị khóa.
+        if (!room.hasDoor(direction) || room.isDoorLocked(direction)) return null;
+        Room neighbor = getRoom(room.getGridX() + direction.getDx(), room.getGridY() + direction.getDy());
+        Direction reverse = direction.opposite();
+        if (neighbor == null || !neighbor.hasDoor(reverse) || neighbor.isDoorLocked(reverse)) return null;
+        return neighbor;
     }
 
     public int getFloorLevel() {
