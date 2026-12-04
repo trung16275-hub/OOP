@@ -131,30 +131,37 @@ public class GameRenderer {
 
     void render(Graphics2D g2, Player player, Room room, WorldMap worldMap,
                 List<Projectile> projectiles, long playerDeathElapsedMs,
-                List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects, float steamBlurStrength) {
+                List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects,
+                DarknessController darkness, float steamBlurStrength) {
         if (steamBlurStrength > 0) {
             if (steamScreenEffect == null) steamScreenEffect = new SteamScreenEffect();
-            steamScreenEffect.render(g2, steamBlurStrength, scene -> renderWorld(scene, player, room,
-                    projectiles, playerDeathElapsedMs, enemyProjectiles, roomEffects));
+            steamScreenEffect.render(g2, steamBlurStrength, scene -> renderWorld(scene, player, room, worldMap,
+                    projectiles, playerDeathElapsedMs, enemyProjectiles, roomEffects, darkness));
         } else {
-            renderWorld(g2, player, room, projectiles, playerDeathElapsedMs, enemyProjectiles, roomEffects);
+            renderWorld(g2, player, room, worldMap, projectiles, playerDeathElapsedMs,
+                    enemyProjectiles, roomEffects, darkness);
         }
 
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         if (player != null && !player.isDead()) {
             Rectangle playerBounds = player.getMovementBounds();
             String noteId = room.findNearbyEnemyNote(playerBounds);
-            if (noteId != null && EnemyNote.find(noteId) != null) {
+            boolean nearBossDoor = worldMap != null && worldMap.isNearLockedBossDoor(playerBounds);
+            if (nearBossDoor && worldMap.getKeysCollected() >= worldMap.getKeysRequired()) {
+                renderPickupPrompt(g2, "Mở cửa phòng boss");
+            } else if (noteId != null && EnemyNote.find(noteId) != null) {
                 renderPickupPrompt(g2, "Đọc hồ sơ");
             } else {
                 Pickup pickup = room.findNearestPickup(playerBounds);
                 if (pickup != null) {
                     renderPickupPrompt(g2, pickup.prompt());
+                } else if (nearBossDoor) {
+                    renderPickupPrompt(g2, "Cần đủ " + worldMap.getKeysRequired() + " chìa khóa");
                 }
             }
         }
 
-        if (worldMap != null) {
+        if (worldMap != null && worldMap.getFloorLevel() != 1) {
             renderMiniMap(g2, worldMap);
         }
         if (player != null) {
@@ -168,7 +175,21 @@ public class GameRenderer {
 
     }
 
-    private void renderWorld(Graphics2D g2, Player player, Room room,
+    private void renderFloorProgress(Graphics2D g2, Player player, WorldMap worldMap) {
+        boolean showInfection = worldMap.getTheme() == FloorTheme.LEVEL_2_PIPEDREAM;
+        g2.setColor(new Color(20, 26, 18, 200));
+        g2.fillRoundRect(10, 94, 150, showInfection ? 40 : 24, 8, 8);
+        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        if (showInfection) {
+            g2.setColor(new Color(190, 230, 147));
+            g2.drawString("Infection " + player.getInfection() + "%", 20, 110);
+        }
+        g2.setColor(Color.WHITE);
+        g2.drawString("Chìa khóa " + worldMap.getKeysCollected() + "/" + worldMap.getKeysRequired(),
+                20, showInfection ? 126 : 110);
+    }
+
+    private void renderWorld(Graphics2D g2, Player player, Room room, WorldMap worldMap,
                              List<Projectile> projectiles, long playerDeathElapsedMs,
                              List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects, DarknessController darkness) {
         // 1. Fill entire screen with the abyss/void color BEFORE camera translation
@@ -243,36 +264,6 @@ public class GameRenderer {
             }
         }
         g2.translate(camX, camY);
-        if (player != null && !player.isDead()) {
-            Rectangle playerBounds = player.getMovementBounds();
-            String noteId = room.findNearbyEnemyNote(playerBounds);
-            if (noteId != null && EnemyNote.find(noteId) != null) {
-                renderPickupPrompt(g2, "Đọc hồ sơ");
-            } else {
-                Pickup pickup = room.findNearestPickup(playerBounds);
-                if (pickup != null) {
-                    renderPickupPrompt(g2, pickup.prompt());
-                }
-            }
-        }
-
-        if (worldMap != null) {
-            if (worldMap.getFloorLevel() == 1) {
-                g2.setColor(new Color(35, 28, 22, 185));
-                g2.fillRoundRect(10, 94, 142, 24, 7, 7);
-                g2.setColor(new Color(245, 229, 183));
-                g2.setFont(new Font("SansSerif", Font.BOLD, 13));
-                g2.drawString("Thẻ khóa " + worldMap.getKeysCollected() + "/" + worldMap.getKeysRequired(), 20, 111);
-            } else {
-                renderMiniMap(g2, worldMap);
-            }
-        }
-        if (player != null) {
-            renderPlayerStats(g2, player);
-        }
-
-        renderRoomTransitionVfx(g2);
-
     }
 
     private void renderDoorWarning(Graphics2D g, Player player, int camX, int camY) {

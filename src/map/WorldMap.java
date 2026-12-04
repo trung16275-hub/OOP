@@ -1,5 +1,6 @@
 package map;
 
+import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -27,7 +28,6 @@ public class WorldMap {
 
         }
         this.keysCollected = 0;
-        this.bossRoomUnlocked = floorLevel != 1;
         this.floorCleared = false;
 
         this.grid = new Room[GRID_SIZE][GRID_SIZE];
@@ -151,9 +151,6 @@ public class WorldMap {
     public void collectKey () {
         if (keysCollected < keysRequired) {
             keysCollected++;
-            if (keysCollected == keysRequired && !isBossRoomUnlocked()) {
-                unlockBossRoom();
-            }
         }
     }
 
@@ -181,7 +178,23 @@ public class WorldMap {
         return false;
     }
 
-    public void unlockBossRoom() {
+    public boolean isNearLockedBossDoor(Rectangle playerBounds) {
+        if (bossRoomUnlocked || currentRoom == null) return false;
+        for (Direction dir : currentRoom.getDoors().keySet()) {
+            if (leadsToBoss(currentRoom, dir) && currentRoom.isNearDoor(dir, playerBounds)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean tryUnlockBossRoom(Rectangle playerBounds) {
+        if (keysCollected < keysRequired || !isNearLockedBossDoor(playerBounds)) return false;
+        unlockBossRoom();
+        return true;
+    }
+
+    private void unlockBossRoom() {
         this.bossRoomUnlocked = true;
         Room bossRoom = getBossRoom();
         if (bossRoom == null) return;

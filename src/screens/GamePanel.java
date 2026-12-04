@@ -90,8 +90,7 @@ public class GamePanel extends JPanel implements Runnable {
 
         this.player = new Player();
         this.playerDeathStartNanos = 0;
-        this.weapons = StartingLoadout.createWeapons();
-        player.equip(weapons.get(0));
+        this.weapons = new ArrayList<>();
         createFloor();
     }
 
@@ -135,7 +134,6 @@ public class GamePanel extends JPanel implements Runnable {
                 if (darkness.updateJumpscare(seconds)) endGame();
                 return;
             }
-            long now = System.nanoTime();
             updateFloorInfection(now);
             updateSteamHazards(now);
             if (keyH.consumeMutePress()) {
@@ -276,20 +274,24 @@ public class GamePanel extends JPanel implements Runnable {
         player.updateMovement(moveX, moveY, room);
         if (stopForDarknessDeath()) return;
         if (keyH.consumePickupPress()) {
-            String noteId = room.findNearbyEnemyNote(player.getMovementBounds());
-            if (noteId != null) {
-                openNote = EnemyNote.find(noteId);
-                if (openNote != null) {
-                    SoundService.play(SoundId.INTERACT_NOTE_OPEN);
-                    SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
-                    return;
+            if (worldMap.tryUnlockBossRoom(player.getMovementBounds())) {
+                SoundService.play(SoundId.WORLD_DOOR_UNLOCK);
+            } else {
+                String noteId = room.findNearbyEnemyNote(player.getMovementBounds());
+                if (noteId != null) {
+                    openNote = EnemyNote.find(noteId);
+                    if (openNote != null) {
+                        SoundService.play(SoundId.INTERACT_NOTE_OPEN);
+                        SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
+                        return;
+                    }
                 }
-            }
-            if (room.collectNearestPickup(player, weapons) instanceof NotePickup note) {
-                openNote = EnemyNote.find(note.noteId());
-                if (openNote != null) {
-                    SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
-                    return;
+                if (room.collectNearestPickup(player, weapons) instanceof NotePickup note) {
+                    openNote = EnemyNote.find(note.noteId());
+                    if (openNote != null) {
+                        SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
+                        return;
+                    }
                 }
             }
             if (player.isDead()) {
@@ -425,10 +427,7 @@ if (e instanceof Deathmoth deathmoth) {
                         player.stopAttackAnimation();
                     } else if (currentFloor == FloorTheme.LEVEL_3_OFFICE.getFloorLevel()) {
                         weapons.removeIf(Pistol.class::isInstance);
-                        if (weapons.isEmpty()) {
-                            weapons.addAll(StartingLoadout.createWeapons());
-                        }
-                        player.equip(weapons.get(0));
+                        player.equip(weapons.isEmpty() ? null : weapons.get(0));
                         player.stopAttackAnimation();
                     }
                     createFloor();

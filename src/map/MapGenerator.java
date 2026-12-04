@@ -7,14 +7,18 @@ import model.boss.Boss4;
 import model.boss.boss2.Boss2;
 import model.creep.AttackCreep;
 import model.creep.Deathmoth;
-import model.creep.Duck;
 import model.creep.Wretch;
 import model.pickup.AmmoPickup;
+import model.pickup.BossKeyPickup;
+import model.pickup.FirearmPickup;
 import model.pickup.FloorKeyPickup;
 import model.pickup.NotePickup;
 import model.pickup.AntidotePickup;
+import model.pickup.WeaponPickup;
 import model.player.Player;
 import model.prop.RoomProp;
+import model.weapon.firearm.Pistol;
+import model.weapon.melee.Bat;
 import screens.lighting.LightSource;
 
 import java.awt.*;
@@ -113,10 +117,12 @@ public class MapGenerator {
         populateLights(map);
         if (floorLevel == 1) placeFloor1Notes(map);
 
-        List<Room> normalRooms = placeBossKeys(map);
-        if (floorLevel == 2) {
-            placeFloor2Pickups(map, normalRooms);
-            placeSteamHazards(map);
+        if (floorLevel != 1) {
+            List<Room> normalRooms = placeBossKeys(map);
+            if (floorLevel == 2) {
+                placeFloor2Pickups(map, normalRooms);
+                placeSteamHazards(map);
+            }
         }
         return map;
     }
@@ -133,6 +139,16 @@ public class MapGenerator {
             if (!spots.isEmpty()) {
                 Point spot = spots.get(rand.nextInt(spots.size()));
                 room.getPickups().add(new FloorKeyPickup(spot.x, spot.y, map));
+                if (placed == 0) {
+                    Point pistolSpot = choosePickupSpot(room);
+                    room.getPickups().add(new FirearmPickup(
+                            new RoomProp("/pickups/pistol.png", pistolSpot.x, pistolSpot.y, 32, 32, false),
+                            new Pistol(true)));
+                } else if (placed == 1) {
+                    Point batSpot = choosePickupSpot(room);
+                    room.getPickups().add(new WeaponPickup(
+                            batSpot.x, batSpot.y, "/pickups/weapon/item_baseball_bat.png", new Bat()));
+                }
                 if (++placed == map.getKeysRequired()) return;
             }
         }
@@ -159,7 +175,7 @@ public class MapGenerator {
                 if (spots.isEmpty()) continue;
 
                 Point spot = spots.get(rand.nextInt(spots.size()));
-                room.getPickups().add(new NotePickup(spot.x, spot.y, noteIds.get(placed), "Đọc mẩu giấy"));
+                room.getPickups().add(new NotePickup(spot.x, spot.y, noteIds.get(placed), "Đọc mẩu giấy", true));
                 if (++placed == noteIds.size()) return;
             }
         }
@@ -414,13 +430,7 @@ private void populateEnemies(WorldMap map, int floorLevel) {
         } else if (r.getRoomType() == Room.RoomType.NORMAL) {
             Enemy creep = null;
 
-<<<<<<< HEAD
             if (floorLevel == 2) {
-=======
-            if (floorLevel == 1 && creepSpawned == 0) {
-                creep = new Duck();
-            } else if (floorLevel == 2) {
->>>>>>> origin/main
                 if (creepSpawned == 0) {
                     creep = new Wretch();
                 } else if (creepSpawned == 1) {

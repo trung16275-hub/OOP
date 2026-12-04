@@ -1,6 +1,5 @@
 package game;
 
-import java.util.ArrayList;
 import java.util.List;
 import model.player.Player;
 import model.pickup.AmmoPickup;
@@ -10,18 +9,12 @@ import model.pickup.KevlarArmorPickup;
 import model.pickup.LiquidPain;
 import model.pickup.Pickup;
 import model.prop.RoomProp;
-import model.weapon.Weapon;
 import model.weapon.firearm.Ak47;
 import model.weapon.firearm.Firearm;
 import model.weapon.firearm.Pistol;
-import model.weapon.melee.Bat;
 
 public final class StartingLoadout {
     private StartingLoadout() {
-    }
-
-    public static List<Weapon> createWeapons() {
-        return new ArrayList<>(List.of(new Bat()));
     }
 
     public static List<Pickup> createFirearmPickups(Player player, int floorLevel) {

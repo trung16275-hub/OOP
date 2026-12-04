@@ -22,10 +22,8 @@ import java.util.Random;
 import java.util.Set;
 
 public final class DarknessController {
-    private static final int FIRST_NORMAL_MIN = 8;
-    private static final int FIRST_NORMAL_MAX = 10;
-    private static final int NORMAL_MIN = 5;
-    private static final int NORMAL_MAX = 8;
+    private static final int NORMAL_MIN = 12;
+    private static final int NORMAL_MAX = 14;
     private static final double WARNING_SECONDS = 4;
     private static final double DARKNESS_SECONDS = 5;
     private static final double RECOVERY_SECONDS = 1;
@@ -57,7 +55,7 @@ public final class DarknessController {
 
     public void reset() {
         jumpscareElapsed = -1;
-        startNormal(FIRST_NORMAL_MIN, FIRST_NORMAL_MAX);
+        startNormal(NORMAL_MIN, NORMAL_MAX);
     }
 
     public boolean applies(int floor, Room room) {
