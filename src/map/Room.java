@@ -3,6 +3,7 @@ package map;
 import model.Enemy;
 import model.Combatant;
 import model.prop.RoomProp;
+import model.prop.SpecimenContainer;
 import model.pickup.ContainerPickup;
 import model.pickup.Pickup;
 import model.player.Player;
@@ -23,6 +24,7 @@ public class Room {
         SPAWN,
         SHOP,
         BOSS,
+        EXIT,
         NORMAL;
     }
 
@@ -55,6 +57,7 @@ public class Room {
     private final String[][] floorTileOverrides;
     private final String[][] wallTileOverrides;
     private List<RoomProp> props = new ArrayList<>();
+    private List<SpecimenContainer> specimenContainers = List.of();
     private final List<RoomDecal> floorDecals = new ArrayList<>();
     private final List<RoomDecal> wallDecals = new ArrayList<>();
 
@@ -405,6 +408,9 @@ public class Room {
             }
         }
 
+        for (SpecimenContainer container : specimenContainers) {
+            if (container.collidesWith(bounds)) return true;
+        }
         return false;
     }
 
@@ -474,6 +480,14 @@ public class Room {
 
     public List<RoomProp> getProps() {
         return props;
+    }
+
+    public List<SpecimenContainer> getSpecimenContainers() {
+        return specimenContainers;
+    }
+
+    public void setSpecimenContainers(List<SpecimenContainer> containers) {
+        specimenContainers = List.copyOf(containers);
     }
 
     public void addProp(RoomProp prop) {

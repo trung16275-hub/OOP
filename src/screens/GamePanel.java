@@ -2,6 +2,7 @@ package screens;
 
 import audio.SoundId;
 import audio.SoundService;
+import game.ExperimentController;
 import game.MainGame;
 import game.StartingLoadout;
 import map.Direction;
@@ -119,6 +120,10 @@ public class GamePanel extends JPanel implements Runnable {
 
     private void update() {
         synchronized (stateLock) {
+            ExperimentController experiment = worldMap.getExperiment();
+            if (experiment != null) {
+                experiment.update(System.nanoTime());
+            }
             if (keyH.consumeMutePress()) {
                 if (!SoundService.get().toggleMute()) {
                     SoundService.play(SoundId.UI_CLICK);
@@ -193,7 +198,7 @@ public class GamePanel extends JPanel implements Runnable {
         double previousX = player.getX();
         double previousY = player.getY();
         player.updateMovement(moveX, moveY, room);
-        if (keyH.consumePickupPress()) {
+        if (keyH.consumePickupPress() && !tryInsertExperimentKey()) {
             String noteId = room.findNearbyEnemyNote(player.getMovementBounds());
             if (noteId != null) {
                 openNote = EnemyNote.find(noteId);
@@ -246,6 +251,8 @@ public class GamePanel extends JPanel implements Runnable {
         if (doorDir != null) {
             Room nextRoom = worldMap.moveTo(doorDir);
             if (nextRoom != room) {
+                boolean changesSpecimenAmbience = !room.getSpecimenContainers().isEmpty()
+                        || !nextRoom.getSpecimenContainers().isEmpty();
                 this.room = nextRoom;
                 this.room.setPlayer(player);
                 this.room.setVisited(true);
@@ -254,9 +261,15 @@ public class GamePanel extends JPanel implements Runnable {
                 player.setY(spawnPos.y);
                 player.syncFlashlightPosition();
                 clearRoomProjectilesAndEffects();
+                // Cửa thoát dẫn vào phòng Duller và đóng lại sau lưng người chơi.
+                if (worldMap.getExperiment() != null && room.getRoomType() == Room.RoomType.BOSS
+                        && !room.isCleared()) {
+                    room.closeDoors();
+                }
                 room.getEnemies().forEach(Enemy::onRoomEntered);
                 renderer.triggerRoomTransitionVfx();
                 SoundService.play(SoundId.WORLD_VHS_TRANSITION);
+                if (changesSpecimenAmbience) updateFloorAmbient();
                 updateRoomAmbientOverlay();
             }
         }
@@ -347,6 +360,14 @@ if (e instanceof Deathmoth deathmoth) {
 
     }
 
+    private boolean tryInsertExperimentKey() {
+        ExperimentController experiment = worldMap.getExperiment();
+        if (experiment == null || !experiment.tryInsertKey(player.getMovementBounds())) return false;
+        player.startInteractAnimation();
+        SoundService.play(worldMap.isBossRoomUnlocked() ? SoundId.WORLD_DOOR_UNLOCK : SoundId.UI_CLICK);
+        return true;
+    }
+
     private void createFloor() {
         clearRoomProjectilesAndEffects();
         worldMap = mapGenerator.generateFloor(currentFloor, 8);
@@ -361,9 +382,13 @@ if (e instanceof Deathmoth deathmoth) {
 
         if (room != null) {
             room.setVisited(true);
-            Point spawnCenter = room.getCenterSpawnPosition(player.getWidth(),player.getHeight());
-            player.setX(spawnCenter.x);
-            player.setY(spawnCenter.y);
+            Point spawn = room.getCenterSpawnPosition(player.getWidth(), player.getHeight());
+            if (worldMap.getExperiment() != null) {
+                Point free = room.findFreePosition(player, spawn.x, spawn.y, List.of());
+                if (free != null) spawn = free;
+            }
+            player.setX(spawn.x);
+            player.setY(spawn.y);
             player.syncFlashlightPosition();
             if (weapons.size() == 1) {
                 room.getPickups().addAll(StartingLoadout.createFirearmPickups(player, currentFloor));
@@ -428,6 +453,10 @@ if (e instanceof Deathmoth deathmoth) {
 
     private void updateFloorAmbient() {
         if (worldMap == null) {
+            return;
+        }
+        if (room != null && !room.getSpecimenContainers().isEmpty()) {
+            SoundService.setAmbient(null);
             return;
         }
         SoundId floorAmbient = switch (worldMap.getTheme()) {
