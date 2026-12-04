@@ -1,7 +1,7 @@
 package screens.lighting;
 
 import game.MainGame;
-import model.hazard.SafeZone;
+import model.floor.darkness.SafeZone;
 import map.FloorTheme;
 import map.Room;
 import model.player.Player;

@@ -1,8 +1,8 @@
 package map;
 
-import game.ExitTerminal;
-import model.prop.SpecimenContainer;
-import model.prop.SpecimenType;
+import model.floor.experiment.ExitTerminal;
+import model.floor.experiment.SpecimenContainer;
+import model.floor.experiment.SpecimenType;
 import screens.lighting.LightSource;
 import java.awt.Color;
 import model.pickup.AmmoPickup;
@@ -782,7 +782,7 @@ public final class RoomTemplate {
     // FLOOR 3: LEVEL_3_OFFICE ("The Office")
     // =========================================================================
 
-    private static void applySpecimenRoomLayout(Room room) {
+    static List<SpecimenContainer> applySpecimenRoomLayout(Room room) {
         int centerX = room.getWidth() * Room.TILE_SIZE / 2;
         int centerY = room.getCenterSpawnPosition(0, 0).y;
         int top = (room.getPadY() + 5) * Room.TILE_SIZE;
@@ -791,14 +791,13 @@ public final class RoomTemplate {
         int left = centerX - 5 * Room.TILE_SIZE - tankSize / 2;
         int right = centerX + 5 * Room.TILE_SIZE - tankSize / 2;
         List<SpecimenContainer> containers = List.of(
-                new SpecimenContainer(SpecimenType.DULLER, left, top, tankSize, tankSize),
-                new SpecimenContainer(SpecimenType.FACELING, left, bottom, tankSize, tankSize),
-                new SpecimenContainer(SpecimenType.WRETCH, right, top, tankSize, tankSize),
-                new SpecimenContainer(SpecimenType.DUCK, right, bottom, tankSize, tankSize));
-        room.setSpecimenContainers(containers);
+                createSpecimenTank(room, SpecimenType.DULLER, left, top, tankSize, tankSize),
+                createSpecimenTank(room, SpecimenType.FACELING, left, bottom, tankSize, tankSize),
+                createSpecimenTank(room, SpecimenType.WRETCH, right, top, tankSize, tankSize),
+                createSpecimenTank(room, SpecimenType.DUCK, right, bottom, tankSize, tankSize));
 
         for (SpecimenContainer container : containers) {
-            Rectangle bounds = container.getBounds();
+            Rectangle bounds = container.getProp().getBounds();
             room.addLight(new LightSource(LightSource.Type.POINT,
                     bounds.getCenterX(), bounds.getCenterY(), 118f,
                     new Color(125, 199, 218), 0.57f, false));
@@ -806,6 +805,14 @@ public final class RoomTemplate {
         room.addLight(new LightSource(LightSource.Type.OVERHEAD_PANEL,
                 centerX, centerY,
                 195f, new Color(148, 184, 218), 0.44f, false));
+        return containers;
+    }
+
+    private static SpecimenContainer createSpecimenTank(Room room, SpecimenType type,
+                                                        int x, int y, int width, int height) {
+        RoomProp prop = new RoomProp(type.getIdleSpritePath(), x, y, width, height, true);
+        room.addProp(prop);
+        return new SpecimenContainer(type, prop);
     }
 
     static ExitTerminal applyExitRoomLayout(Room room) {

@@ -1,4 +1,4 @@
-package model.hazard;
+package model.floor.pipedream;
 
 import map.Direction;
 import model.player.Player;

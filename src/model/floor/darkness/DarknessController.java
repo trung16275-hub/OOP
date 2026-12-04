@@ -1,9 +1,10 @@
-package model.hazard;
+package model.floor.darkness;
 
 import map.Direction;
 import map.FloorTheme;
 import map.Room;
 import map.WorldMap;
+import model.floor.FloorMechanic;
 import model.player.Player;
 import screens.lighting.LightSource;
 
@@ -19,7 +20,7 @@ import java.util.Random;
  * Manages the Floor 1 darkness/blackout cycle: flickering warning, safe light zones,
  * door gating, blackout damage & jumpscare, Smiler placement, and floor key relocation.
  */
-public final class DarknessController {
+public final class DarknessController implements FloorMechanic {
     private static final int APPLICABLE_FLOOR = FloorTheme.LEVEL_0_LOBBY.getFloorLevel();
     private static final int NORMAL_MIN_SECONDS = 15;
     private static final int NORMAL_MAX_SECONDS = 18;
@@ -48,6 +49,7 @@ public final class DarknessController {
     private double doorWarning;
     private double darknessDamageCooldown;
     private double jumpscareElapsed = -1;
+    private boolean warningJustStarted;
 
     public DarknessController() {
         this(new Random());
@@ -55,12 +57,13 @@ public final class DarknessController {
 
     public DarknessController(Random random) {
         this.random = random;
-        this.keyRelocator = new DarknessKeyRelocator(new Random());
+        this.keyRelocator = new DarknessKeyRelocator(new Random(random.nextLong()));
         reset();
     }
 
     public void reset() {
         jumpscareElapsed = -1;
+        warningJustStarted = false;
         startNormal(NORMAL_MIN_SECONDS, NORMAL_MAX_SECONDS);
     }
 
@@ -77,11 +80,14 @@ public final class DarknessController {
         return applies(floor, room) && state == DarknessState.DARKNESS;
     }
 
+    @Override
     public void update(WorldMap world, Player player, double seconds) {
+        warningJustStarted = false;
         Room room = world.getCurrentRoom();
         if (!applies(world.getFloorLevel(), room) || player.isDead()) {
             return;
         }
+        DarknessState previous = state;
         elapsed += seconds;
         doorWarning = Math.max(0, doorWarning - seconds);
         if (state == DarknessState.DARKNESS) {
@@ -91,6 +97,37 @@ public final class DarknessController {
             return;
         }
         advancePhase(world, room, player);
+        warningJustStarted = previous != DarknessState.WARNING && state == DarknessState.WARNING;
+    }
+
+    @Override
+    public boolean checkImmediateDanger(WorldMap world, Room room, Player player) {
+        return checkDarknessDeath(world.getFloorLevel(), room, player);
+    }
+
+    @Override
+    public boolean canEnterRoom(Room destination, Direction dir, Player player) {
+        return canEnter(destination, dir, player);
+    }
+
+    @Override
+    public boolean isHandlingDeath() {
+        return isJumpscare();
+    }
+
+    @Override
+    public boolean advanceDeathHandling(double seconds) {
+        return updateJumpscare(seconds);
+    }
+
+    @Override
+    public boolean shouldInterruptNote() {
+        return warningJustStarted;
+    }
+
+    @Override
+    public boolean stunsKeyAmbushHowlers(Room room) {
+        return isThreatening(APPLICABLE_FLOOR, room);
     }
 
     private void advancePhase(WorldMap world, Room room, Player player) {

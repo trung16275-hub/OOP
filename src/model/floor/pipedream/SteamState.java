@@ -1,4 +1,4 @@
-package model.hazard;
+package model.floor.pipedream;
 
 public enum SteamState {
     NORMAL,

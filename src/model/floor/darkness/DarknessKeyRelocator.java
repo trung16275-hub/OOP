@@ -1,10 +1,10 @@
-package model.hazard;
+package model.floor.darkness;
 
 import map.Direction;
 import map.Room;
 import map.WorldMap;
-import model.pickup.key.Floor1KeyPickup;
 import model.pickup.Pickup;
+import model.pickup.key.Floor1KeyPickup;
 import model.player.Player;
 
 import java.awt.Point;

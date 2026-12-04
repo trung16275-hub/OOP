@@ -1,13 +1,17 @@
-package game;
+package model.floor.experiment;
 
+import audio.SoundId;
+import audio.SoundService;
 import map.Room;
 import map.WorldMap;
 import model.Enemy;
 import model.creep.Duck;
 import model.creep.Faceling;
 import model.creep.Wretch;
-import model.prop.SpecimenContainer;
-import model.prop.SpecimenType;
+import model.floor.FloorMechanic;
+import model.pickup.Pickup;
+import model.pickup.key.Floor3KeyPickup;
+import model.player.Player;
 
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -17,17 +21,20 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
 
-public final class ExperimentController {
+/** Coordinates the Floor 3 containment experiment, key insertion, and specimen escapes. */
+public final class ExperimentController implements FloorMechanic {
     private final WorldMap world;
+    private final Room specimenRoom;
     private final Room exitRoom;
     private final ExitTerminal terminal;
     private final List<SpecimenContainer> releaseOrder;
     private final Random random;
     private boolean carryingKey;
 
-    public ExperimentController(WorldMap world, Room exitRoom, ExitTerminal terminal,
+    public ExperimentController(WorldMap world, Room specimenRoom, Room exitRoom, ExitTerminal terminal,
                                 List<SpecimenContainer> specimens, Random random) {
         this.world = world;
+        this.specimenRoom = specimenRoom;
         this.exitRoom = exitRoom;
         this.terminal = terminal;
         this.random = random;
@@ -57,12 +64,52 @@ public final class ExperimentController {
         return ExitTerminal.KEYS_REQUIRED;
     }
 
+    public Room getSpecimenRoom() {
+        return specimenRoom;
+    }
+
     public Room getExitRoom() {
         return exitRoom;
     }
 
     public ExitTerminal getTerminal() {
         return terminal;
+    }
+
+    @Override
+    public boolean handlesKeyProgression() {
+        return true;
+    }
+
+    @Override
+    public boolean spawnsFloorLoadout() {
+        return false;
+    }
+
+    @Override
+    public boolean tryInteract(WorldMap world, Player player) {
+        if (!tryInsertKey(player.getMovementBounds())) {
+            return false;
+        }
+        player.startInteractAnimation();
+        SoundService.play(world.isBossRoomUnlocked() ? SoundId.WORLD_DOOR_UNLOCK : SoundId.UI_CLICK);
+        return true;
+    }
+
+    @Override
+    public String getInteractionPrompt(WorldMap world, Room room, Rectangle playerBounds) {
+        if (room == exitRoom && terminal.isNear(playerBounds) && !terminal.isUnlocked()) {
+            return carryingKey ? "C?m ch?a kh?a" : "C?n m?t ch?a kh?a ?? c?m";
+        }
+        return null;
+    }
+
+    @Override
+    public String getPickupPrompt(Pickup pickup) {
+        if (pickup instanceof Floor3KeyPickup && carryingKey) {
+            return "B?n ?ang mang m?t ch?a kh?a";
+        }
+        return FloorMechanic.super.getPickupPrompt(pickup);
     }
 
     public boolean tryInsertKey(Rectangle playerBounds) {
@@ -72,18 +119,12 @@ public final class ExperimentController {
         if (inserted < releaseOrder.size()) {
             SpecimenContainer specimen = releaseOrder.get(inserted);
             if (specimen.getType() != SpecimenType.DULLER && !spawnEscapee(specimen.getType())) return false;
-            specimen.release();
+            specimen.release(specimenRoom);
         }
         terminal.insertKey();
         carryingKey = false;
         if (terminal.isUnlocked()) world.unlockBossRoom();
         return true;
-    }
-
-    public void update(long nowNanos) {
-        for (SpecimenContainer container : releaseOrder) {
-            container.update(nowNanos);
-        }
     }
 
     private boolean spawnEscapee(SpecimenType type) {
