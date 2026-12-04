@@ -1,9 +1,5 @@
 package screens;
 
-import game.ExperimentController;
-import model.pickup.key.Floor3KeyPickup;
-import model.prop.ContainerState;
-import model.prop.SpecimenContainer;
 import game.MainGame;
 import map.*;
 import model.Combatant;
@@ -15,11 +11,14 @@ import model.boss.Boss1;
 import model.boss.Boss4;
 import model.boss.boss2.Boss2;
 import model.creep.ScaldHound;
-import model.hazard.DarknessController;
-import model.hazard.DarknessState;
-import model.hazard.SafeZone;
-import model.hazard.SteamHazard;
-import model.hazard.SteamState;
+import model.floor.FloorMechanic;
+import model.floor.darkness.DarknessController;
+import model.floor.darkness.DarknessState;
+import model.floor.darkness.SafeZone;
+import model.floor.experiment.ExperimentController;
+import model.floor.pipedream.PipeDreamMechanic;
+import model.floor.pipedream.SteamHazard;
+import model.floor.pipedream.SteamState;
 import model.note.EnemyNote;
 import model.pickup.ContainerPickup;
 import model.pickup.Pickup;
@@ -139,46 +138,49 @@ public class GameRenderer {
 
     void render(Graphics2D g2, Player player, Room room, WorldMap worldMap,
                 List<Projectile> projectiles, long playerDeathElapsedMs) {
-        render(g2, player, room, worldMap, projectiles, playerDeathElapsedMs, List.of(), List.of(), null, 0);
+        render(g2, player, room, worldMap, projectiles, playerDeathElapsedMs, List.of(), List.of());
     }
 
     void render(Graphics2D g2, Player player, Room room, WorldMap worldMap,
                 List<Projectile> projectiles, long playerDeathElapsedMs,
-                List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects,
-                DarknessController darkness, float steamBlurStrength) {
+                List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects) {
+        FloorMechanic mechanic = worldMap == null ? FloorMechanic.NONE : worldMap.getMechanic();
+        if (mechanic instanceof DarknessController darkness && darkness.isJumpscare()) {
+            renderDarknessJumpscare(g2, darkness.getJumpscareProgress());
+            return;
+        }
+
+        float steamBlurStrength = mechanic instanceof PipeDreamMechanic pipeDream
+                ? pipeDream.getSteamBlurStrength()
+                : 0f;
         if (steamBlurStrength > 0) {
             if (steamScreenEffect == null) steamScreenEffect = new SteamScreenEffect();
             steamScreenEffect.render(g2, steamBlurStrength, scene -> renderWorld(scene, player, room, worldMap,
-                    projectiles, playerDeathElapsedMs, enemyProjectiles, roomEffects, darkness));
+                    projectiles, playerDeathElapsedMs, enemyProjectiles, roomEffects));
         } else {
             renderWorld(g2, player, room, worldMap, projectiles, playerDeathElapsedMs,
-                    enemyProjectiles, roomEffects, darkness);
+                    enemyProjectiles, roomEffects);
         }
 
-        ExperimentController experiment = worldMap == null ? null : worldMap.getExperiment();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         if (player != null && !player.isDead()) {
             Rectangle playerBounds = player.getMovementBounds();
             String noteId = room.findNearbyEnemyNote(playerBounds);
             boolean nearBossDoor = worldMap != null && worldMap.isNearLockedBossDoor(playerBounds);
-            if (experiment != null && room == experiment.getExitRoom()
-                    && experiment.getTerminal().isNear(playerBounds) && !experiment.getTerminal().isUnlocked()) {
-                if (experiment.isCarryingKey()) {
-                    renderPickupPrompt(g2, "C?m ch?a kh?a");
-                } else {
-                    renderPickupPrompt(g2, "C?n m?t ch?a kh?a ?? c?m");
-                }
-            } else if (nearBossDoor && experiment == null && worldMap.getKeysCollected() >= worldMap.getKeysRequired()) {
+            String mechanicPrompt = mechanic.getInteractionPrompt(worldMap, room, playerBounds);
+            if (mechanicPrompt != null) {
+                renderPickupPrompt(g2, mechanicPrompt);
+            } else if (nearBossDoor && !mechanic.handlesKeyProgression()
+                    && worldMap.getKeysCollected() >= worldMap.getKeysRequired()) {
                 renderPickupPrompt(g2, "Mở cửa phòng boss");
             } else if (EnemyNote.exists(noteId)) {
                 renderPickupPrompt(g2, "Đọc hồ sơ");
             } else {
                 Pickup pickup = room.findNearestPickup(playerBounds);
-                if (pickup instanceof Floor3KeyPickup && experiment != null && experiment.isCarryingKey()) {
-                    renderPickupPrompt(g2, "B?n ?ang mang m?t ch?a kh?a");
-                } else if (pickup != null) {
-                    renderPickupPrompt(g2, pickup.prompt());
-                } else if (nearBossDoor && experiment == null) {
+                String pickupPrompt = mechanic.getPickupPrompt(pickup);
+                if (pickupPrompt != null) {
+                    renderPickupPrompt(g2, pickupPrompt);
+                } else if (nearBossDoor && !mechanic.handlesKeyProgression()) {
                     renderPickupPrompt(g2, "Cần đủ " + worldMap.getKeysRequired() + " chìa khóa");
                 }
             }
@@ -188,12 +190,11 @@ public class GameRenderer {
             renderMiniMap(g2, worldMap);
         }
         if (player != null) {
-            if (worldMap != null && worldMap.getTheme() == FloorTheme.LEVEL_2_PIPEDREAM
-                    && player.getInfection() >= 100 && !player.isDead()) {
+            if (mechanic instanceof PipeDreamMechanic && player.getInfection() >= 100 && !player.isDead()) {
                 renderInfectionWarningBorder(g2);
             }
             renderPlayerStats(g2, player);
-            if (experiment != null) {
+            if (mechanic instanceof ExperimentController experiment) {
                 renderExperimentHud(g2, experiment, room);
             } else if (worldMap != null) {
                 renderFloorProgress(g2, player, worldMap);
@@ -223,7 +224,7 @@ public class GameRenderer {
     }
 
     private void renderFloorProgress(Graphics2D g2, Player player, WorldMap worldMap) {
-        boolean showInfection = worldMap.getTheme() == FloorTheme.LEVEL_2_PIPEDREAM;
+        boolean showInfection = worldMap.getMechanic() instanceof PipeDreamMechanic;
         boolean maxInfection = showInfection && player.getInfection() >= 100;
         g2.setColor(new Color(20, 26, 18, 200));
         g2.fillRoundRect(10, 94, maxInfection ? 160 : 150, showInfection ? 40 : 24, 8, 8);
@@ -239,7 +240,7 @@ public class GameRenderer {
 
     private void renderWorld(Graphics2D g2, Player player, Room room, WorldMap worldMap,
                              List<Projectile> projectiles, long playerDeathElapsedMs,
-                             List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects, DarknessController darkness) {
+                             List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects) {
         // 1. Fill entire screen with the abyss/void color BEFORE camera translation
         g2.setColor(Color.BLACK);
         g2.fillRect(0, 0, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
@@ -277,7 +278,9 @@ public class GameRenderer {
 
         g2.translate(camX, camY); // reset before rendering HUD/minimap
 
-        boolean cycle = darkness != null && worldMap != null && darkness.isActive()
+        FloorMechanic mechanic = worldMap == null ? FloorMechanic.NONE : worldMap.getMechanic();
+        DarknessController darkness = mechanic instanceof DarknessController d ? d : null;
+        boolean cycle = darkness != null && darkness.isActive()
                 && darkness.applies(worldMap.getFloorLevel(), room);
         boolean blackout = cycle && darkness.getState() == DarknessState.DARKNESS;
         float power = cycle ? darkness.getRoomPower() : 1f;
@@ -293,8 +296,7 @@ public class GameRenderer {
             renderDoorWarning(g2, player, camX, camY);
         }
         renderCombatTelegraphs(g2, room, player);
-        ExperimentController experiment = worldMap == null ? null : worldMap.getExperiment();
-        if (experiment != null && room == experiment.getExitRoom()) {
+        if (mechanic instanceof ExperimentController experiment && room == experiment.getExitRoom()) {
             renderExitTerminal(g2, experiment);
             renderExitSign(g2, worldMap, room);
         }
@@ -1518,7 +1520,7 @@ public class GameRenderer {
             hud.drawString(progress, 18, 109);
             hud.drawString(carry, 18, 125);
             String name = null;
-            if (!room.getSpecimenContainers().isEmpty()) {
+            if (room == experiment.getSpecimenRoom()) {
                 name = "Specimen Room · Phòng vật mẫu";
             } else if (room == experiment.getExitRoom()) {
                 name = experiment.getTerminal().isUnlocked() ? "ACCESS GRANTED" : "Phòng thoát hiểm";
@@ -1580,37 +1582,9 @@ public class GameRenderer {
         }
     }
 
-    private void renderSpecimenContainer(Graphics2D g2, SpecimenContainer container, Rectangle bounds) {
-        if (container.getState() == ContainerState.BROKEN) {
-            BufferedImage[] frames = gifCache.computeIfAbsent(container.getBrokenSpritePath(), this::loadGifFrames);
-            if (frames.length > 0) {
-                BufferedImage frame = frames[container.getBrokenFrame(frames.length)];
-                g2.drawImage(frame, bounds.x, bounds.y, bounds.width, bounds.height, null);
-            }
-            return;
-        }
-
-        BufferedImage idle = getCachedImage(container.getIdleSpritePath());
-        if (idle == null) return;
-
-        // Sheet vật mẫu có sẵn buồng kính, chia thành 5 cột và 2 hàng.
-        int frame = container.getIdleFrame();
-        int col = frame % 5;
-        int row = frame / 5;
-        g2.drawImage(idle, bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height,
-                col * idle.getWidth() / 5, row * idle.getHeight() / 2,
-                (col + 1) * idle.getWidth() / 5, (row + 1) * idle.getHeight() / 2, null);
-    }
-
     private void renderEntitiesAndPropsYSorted(Graphics2D g2, Room room, Player player, long playerDeathElapsedMs) {
         record RenderEntry(int sortY, Runnable draw) {}
         List<RenderEntry> entries = new ArrayList<>();
-        for (SpecimenContainer container : room.getSpecimenContainers()) {
-            Rectangle bounds = container.getBounds();
-            entries.add(new RenderEntry(bounds.y + bounds.height, () -> renderSpecimenContainer(g2, container, bounds)));
-        }
-
-
 
         for (RoomProp prop : room.getProps()) {
             BufferedImage sprite = getCachedImage(prop.spriteKey());

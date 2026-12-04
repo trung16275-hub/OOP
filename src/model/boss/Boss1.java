@@ -2,8 +2,6 @@ package model.boss;
 
 import audio.SoundId;
 import audio.SoundService;
-import java.awt.Point;
-import java.util.List;
 import map.Room;
 import model.pickup.FirearmPickup;
 import model.pickup.Pickup;
@@ -11,13 +9,16 @@ import model.player.Player;
 import model.prop.RoomProp;
 import model.weapon.firearm.Shotgun;
 
+import java.awt.*;
+import java.util.List;
+
 public class Boss1 extends Boss {
 
     private static final String DEFAULT_NAME = "The Fluorescent Sovereign";
     private static final int DEFAULT_MAX_HP = 210;
     private static final int DEFAULT_SPEED = 3;
     private static final int DEFAULT_BASE_DAMAGE = 30;
-    private static final double DEFAULT_DETECTION_RANGE = 300;
+    private static final double DEFAULT_DETECTION_RANGE = 900;
     private static final double DEFAULT_HITBOX_RADIUS = 60;
     private static final int DEFAULT_WIDTH = 180;
     private static final int DEFAULT_HEIGHT = 180;

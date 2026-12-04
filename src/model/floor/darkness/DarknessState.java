@@ -1,4 +1,4 @@
-package model.hazard;
+package model.floor.darkness;
 
 public enum DarknessState {
     NORMAL,

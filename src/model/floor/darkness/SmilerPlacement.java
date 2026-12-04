@@ -1,4 +1,4 @@
-package model.hazard;
+package model.floor.darkness;
 
 import map.Room;
 import map.TileType;

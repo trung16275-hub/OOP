@@ -1,7 +1,7 @@
 package map;
 
-import game.ExitTerminal;
-import game.ExperimentController;
+import model.floor.FloorMechanic;
+import model.floor.experiment.ExitTerminal;
 
 import java.awt.Rectangle;
 import java.util.ArrayList;
@@ -20,7 +20,7 @@ public class WorldMap {
     private Room currentRoom;
     private Room spawnRoom;
 
-    private ExperimentController experiment;
+    private FloorMechanic mechanic = FloorMechanic.NONE;
     private boolean bossRoomUnlocked;
     private boolean floorCleared;
 
@@ -154,7 +154,7 @@ public class WorldMap {
     public boolean isFloorCleared () { return floorCleared; }
 
     public void collectKey () {
-        if (experiment == null && keysCollected < keysRequired) {
+        if (!mechanic.handlesKeyProgression() && keysCollected < keysRequired) {
             keysCollected++;
         }
     }
@@ -167,12 +167,12 @@ public class WorldMap {
         return bossRoomUnlocked;
     }
 
-    public ExperimentController getExperiment() {
-        return experiment;
+    public FloorMechanic getMechanic() {
+        return mechanic;
     }
 
-    void setExperiment(ExperimentController experiment) {
-        this.experiment = experiment;
+    public void setMechanic(FloorMechanic mechanic) {
+        this.mechanic = mechanic != null ? mechanic : FloorMechanic.NONE;
     }
 
     public boolean leadsToBoss(Room room, Direction dir) {
@@ -202,7 +202,7 @@ public class WorldMap {
     }
 
     public boolean tryUnlockBossRoom(Rectangle playerBounds) {
-        if (experiment != null || keysCollected < keysRequired || !isNearLockedBossDoor(playerBounds)) return false;
+        if (mechanic.handlesKeyProgression() || keysCollected < keysRequired || !isNearLockedBossDoor(playerBounds)) return false;
         unlockBossRoom();
         return true;
     }

@@ -25,7 +25,7 @@ public class Boss2 extends Boss {
     private static final int DEFAULT_MAX_HP = 240;
     private static final int DEFAULT_SPEED = 2;
     private static final int DEFAULT_BASE_DAMAGE = 10;
-    private static final double DEFAULT_DETECTION_RANGE = 300;
+    private static final double DEFAULT_DETECTION_RANGE = 900;
     private static final double DEFAULT_HITBOX_RADIUS = 50;
     private static final int DEFAULT_WIDTH = 160;
     private static final int DEFAULT_HEIGHT = 160;

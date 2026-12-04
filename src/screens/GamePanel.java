@@ -2,38 +2,29 @@ package screens;
 
 import audio.SoundId;
 import audio.SoundService;
-import game.ExperimentController;
 import game.MainGame;
-import map.Direction;
-import map.FloorTheme;
-import map.MapGenerator;
-import map.Room;
-import map.TileType;
-import map.WorldMap;
+import map.*;
 import model.Enemy;
 import model.Projectile;
 import model.RoomEffect;
-import model.hazard.DarknessController;
-import model.hazard.DarknessState;
-import model.hazard.SteamHazard;
-import model.hazard.SteamState;
-import model.note.EnemyNote;
-import model.pickup.StartingLoadout;
-import model.weapon.Weapon;
-import model.weapon.firearm.Firearm;
 import model.creep.Deathmoth;
 import model.creep.Howler;
+import model.floor.FloorMechanic;
+import model.note.EnemyNote;
+import model.pickup.NotePickup;
+import model.pickup.StartingLoadout;
+import model.player.Player;
+import model.weapon.Weapon;
+import model.weapon.firearm.Firearm;
 import screens.input.KeyHandler;
-import screens.lighting.*;
 
+import javax.swing.*;
 import java.awt.*;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import javax.swing.*;
-import model.pickup.NotePickup;
-import model.player.Player;
+
 public class GamePanel extends JPanel implements Runnable {
     private MainGame mainFrame;
     private Thread gameThread;
@@ -55,14 +46,6 @@ public class GamePanel extends JPanel implements Runnable {
     private WorldMap worldMap;
     private Room room;
     private int currentFloor;
-    private static final long INFECTION_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(2);
-    private static final int MAX_INFECTION_DAMAGE = 5;
-    private static final double MAX_INFECTION_SLOW_MULTIPLIER = 0.65;
-    private static final Object INFECTION_SLOW_SOURCE = new Object();
-    private long lastInfectionTickNanos;
-    private static final long STEAM_SCREEN_RECOVERY_NANOS = TimeUnit.SECONDS.toNanos(3);
-    private long lastSteamUpdateNanos;
-    private long lastSteamExposureNanos;
 
     // Key Handling
     private KeyHandler keyH = new KeyHandler();
@@ -70,7 +53,6 @@ public class GamePanel extends JPanel implements Runnable {
     // Renderer
     private GameRenderer renderer;
     private EnemyNote openNote;
-    private final DarknessController darkness = new DarknessController();
     private long lastUpdateNanos;
 
     public GamePanel(MainGame mainFrame) {
@@ -144,14 +126,11 @@ public class GamePanel extends JPanel implements Runnable {
             long now = System.nanoTime();
             double seconds = lastUpdateNanos == 0 ? 0 : (now - lastUpdateNanos) / 1_000_000_000.0;
             lastUpdateNanos = now;
-            if (darkness.isJumpscare()) {
-                if (darkness.updateJumpscare(seconds)) endGame();
+            FloorMechanic mechanic = worldMap.getMechanic();
+            if (mechanic.isHandlingDeath()) {
+                if (mechanic.advanceDeathHandling(seconds)) endGame();
                 return;
             }
-            ExperimentController experiment = worldMap.getExperiment();
-            if (experiment != null) experiment.update(now);
-            updateFloorInfection(now);
-            updateSteamHazards(now);
             if (keyH.consumeMutePress()) {
                 if (!SoundService.get().toggleMute()) {
                     SoundService.play(SoundId.UI_CLICK);
@@ -159,15 +138,16 @@ public class GamePanel extends JPanel implements Runnable {
             }
             boolean closeNote = keyH.consumeCloseNotePress();
             if (!player.isDead()) {
-                DarknessState previous = darkness.getState();
-                darkness.update(worldMap, player, seconds);
-                // Đóng note ngay khi đèn bắt đầu nhấp nháy để người chơi kịp chạy.
-                if (openNote != null && previous != DarknessState.WARNING
-                        && darkness.getState() == DarknessState.WARNING) {
+                mechanic.update(worldMap, player, seconds);
+                // Đóng note ngay khi đèn bắt đầu nhấp nháy hoặc nhân vật chết vì môi trường.
+                if (openNote != null && mechanic.shouldInterruptNote()) {
                     keyH.consumePickupPress();
                     openNote = null;
                 }
-                if (stopForDarknessDeath()) {
+                if (player.isDead()) {
+                    openNote = null;
+                }
+                if (stopForFloorDanger()) {
                     openNote = null;
                     return;
                 }
@@ -188,7 +168,7 @@ public class GamePanel extends JPanel implements Runnable {
             renderer.updateVfx(0.016);
             if (!player.isDead()) {
                 updateState();
-                if (darkness.isJumpscare()) return;
+                if (mechanic.isHandlingDeath()) return;
             }
             if (player.isDead()) {
                 SoundService.stopAllSfxLoops();
@@ -202,75 +182,10 @@ public class GamePanel extends JPanel implements Runnable {
         }
     }
 
-    private boolean stopForDarknessDeath() {
-        if (!darkness.checkDarknessDeath(currentFloor, room, player)) return false;
+    private boolean stopForFloorDanger() {
+        if (!worldMap.getMechanic().checkImmediateDanger(worldMap, room, player)) return false;
         SoundService.stopAllSfxLoops();
         return true;
-    }
-
-    private void updateFloorInfection(long now) {
-        if (currentFloor != FloorTheme.LEVEL_2_PIPEDREAM.getFloorLevel() || player.isDead()) {
-            player.getMovementEffects().removeSlow(INFECTION_SLOW_SOURCE);
-            return;
-        }
-        if (player.getInfection() >= 100) {
-            player.getMovementEffects().applySlow(
-                    INFECTION_SLOW_SOURCE, MAX_INFECTION_SLOW_MULTIPLIER, 500_000_000L);
-        } else {
-            player.getMovementEffects().removeSlow(INFECTION_SLOW_SOURCE);
-        }
-        if (lastInfectionTickNanos == 0) {
-            lastInfectionTickNanos = now;
-            return;
-        }
-
-        // Tính theo thời gian ở tầng, kể cả khi đang đứng yên hoặc đọc note.
-        long ticks = (now - lastInfectionTickNanos) / INFECTION_INTERVAL_NANOS;
-        if (ticks > 0) {
-            long totalTicks = Math.min(100, ticks);
-            for (long i = 0; i < totalTicks; i++) {
-                if (player.getInfection() < 100) {
-                    player.changeInfection(1);
-                } else {
-                    player.takeDirectDamage(MAX_INFECTION_DAMAGE);
-                    if (player.isDead()) {
-                        openNote = null;
-                        break;
-                    }
-                }
-            }
-            lastInfectionTickNanos += ticks * INFECTION_INTERVAL_NANOS;
-            if (player.getInfection() >= 100 && !player.isDead()) {
-                player.getMovementEffects().applySlow(
-                        INFECTION_SLOW_SOURCE, MAX_INFECTION_SLOW_MULTIPLIER, 500_000_000L);
-            }
-        }
-    }
-
-    private void updateSteamHazards(long now) {
-        if (currentFloor != FloorTheme.LEVEL_2_PIPEDREAM.getFloorLevel() || player.isDead()) return;
-        double seconds = lastSteamUpdateNanos == 0 ? 0 : (now - lastSteamUpdateNanos) / 1_000_000_000.0;
-        lastSteamUpdateNanos = now;
-        // Các phòng khác vẫn chạy chu kỳ, nhưng chỉ phòng hiện tại có thể gây sát thương.
-        for (Room floorRoom : worldMap.getRooms()) {
-            Player occupant = floorRoom == room ? player : null;
-            for (SteamHazard hazard : floorRoom.getSteamHazards()) {
-                SteamState previous = hazard.getState();
-                if (hazard.update(seconds, occupant)) {
-                    lastSteamExposureNanos = now;
-                }
-                if (occupant != null && previous == SteamState.NORMAL && hazard.getState() == SteamState.WARNING) {
-                    SoundService.play(SoundId.ENEMY_ACID_SIZZLE);
-                }
-            }
-        }
-        if (player.isDead()) openNote = null;
-    }
-
-    private float getSteamBlurStrength(long now) {
-        if (lastSteamExposureNanos == 0) return 0;
-        float elapsed = (float) (now - lastSteamExposureNanos) / STEAM_SCREEN_RECOVERY_NANOS;
-        return Math.max(0, 1 - elapsed);
     }
 
     private long getPlayerDeathElapsedMs() {
@@ -322,8 +237,8 @@ public class GamePanel extends JPanel implements Runnable {
         double previousX = player.getX();
         double previousY = player.getY();
         player.updateMovement(moveX, moveY, room);
-        if (stopForDarknessDeath()) return;
-        if (keyH.consumePickupPress() && !tryInsertExperimentKey()) {
+        if (stopForFloorDanger()) return;
+        if (keyH.consumePickupPress() && !worldMap.getMechanic().tryInteract(worldMap, player)) {
             if (worldMap.tryUnlockBossRoom(player.getMovementBounds())) {
                 SoundService.play(SoundId.WORLD_DOOR_UNLOCK);
             } else {
@@ -380,7 +295,7 @@ public class GamePanel extends JPanel implements Runnable {
         if (doorDir != null) {
             Room destination = worldMap.getRoom(room.getGridX() + doorDir.getDx(), room.getGridY() + doorDir.getDy());
             boolean canEnter = destination != null
-                    && (currentFloor != 1 || darkness.canEnter(destination, doorDir, player));
+                    && worldMap.getMechanic().canEnterRoom(destination, doorDir, player);
             if (!canEnter) {
                 player.setX(previousX);
                 player.setY(previousY);
@@ -416,7 +331,7 @@ public class GamePanel extends JPanel implements Runnable {
                 }
             }
 
-            boolean stunHowlers = darkness.isThreatening(currentFloor, room);
+            boolean stunHowlers = worldMap.getMechanic().stunsKeyAmbushHowlers(room);
             List<Enemy> enemiesToReplace = new ArrayList<>();
             for (Enemy e : enemies) {
                 if (e instanceof Howler howler && howler.isKeyAmbush()) {
@@ -456,7 +371,7 @@ if (e instanceof Deathmoth deathmoth) {
         updateEnemyProjectiles();
         updateRoomEffects();
         player.applyKnockback(room);
-        if (stopForDarknessDeath()) return;
+        if (stopForFloorDanger()) return;
 
         //4. Cap nhat phong
         if (room != null) {
@@ -503,21 +418,9 @@ if (e instanceof Deathmoth deathmoth) {
 
     }
 
-    private boolean tryInsertExperimentKey() {
-        ExperimentController experiment = worldMap.getExperiment();
-        if (experiment == null || !experiment.tryInsertKey(player.getMovementBounds())) return false;
-        player.startInteractAnimation();
-        SoundService.play(worldMap.isBossRoomUnlocked() ? SoundId.WORLD_DOOR_UNLOCK : SoundId.UI_CLICK);
-        return true;
-    }
-
     private void createFloor() {
-        darkness.reset();
-        lastInfectionTickNanos = 0;
-        lastSteamUpdateNanos = 0;
-        lastSteamExposureNanos = 0;
-        if (currentFloor != FloorTheme.LEVEL_2_PIPEDREAM.getFloorLevel() && player != null) {
-            player.changeInfection(-player.getInfection());
+        if (worldMap != null && player != null) {
+            worldMap.getMechanic().onFloorExit(player);
         }
         clearRoomProjectilesAndEffects();
         worldMap = mapGenerator.generateFloor(currentFloor, 8);
@@ -536,7 +439,7 @@ if (e instanceof Deathmoth deathmoth) {
             player.setX(spawnCenter.x);
             player.setY(spawnCenter.y);
             player.syncFlashlightPosition();
-            if (worldMap.getExperiment() == null) {
+            if (worldMap.getMechanic().spawnsFloorLoadout()) {
                 room.getPickups().addAll(StartingLoadout.createFloorLoadout(player, weapons, currentFloor));
             }
 
@@ -684,16 +587,12 @@ if (e instanceof Deathmoth deathmoth) {
 
     private void renderFrame(Graphics2D g2) {
         synchronized (stateLock) {
-            if (darkness.isJumpscare()) {
-                renderer.renderDarknessJumpscare(g2, darkness.getJumpscareProgress());
-                return;
-            }
             renderer.render(g2, player, room, worldMap, projectiles, getPlayerDeathElapsedMs(),
-                    enemyProjectiles, roomEffects, darkness, getSteamBlurStrength(System.nanoTime()));
-            if (openNote != null) {
+                    enemyProjectiles, roomEffects);
+            if (!worldMap.getMechanic().isHandlingDeath() && openNote != null) {
                 renderer.renderEnemyNote(g2, openNote);
             }
-            if (SoundService.get().isMuted()) {
+            if (!worldMap.getMechanic().isHandlingDeath() && SoundService.get().isMuted()) {
                 drawMutedBadge(g2);
             }
         }

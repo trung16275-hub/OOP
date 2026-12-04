@@ -1,8 +1,11 @@
 package map;
 
-import game.ExperimentController;
-import game.ExitTerminal;
-import model.hazard.SteamHazard;
+import model.floor.darkness.DarknessController;
+import model.floor.experiment.ExitTerminal;
+import model.floor.experiment.ExperimentController;
+import model.floor.experiment.SpecimenContainer;
+import model.floor.pipedream.PipeDreamMechanic;
+import model.floor.pipedream.SteamHazard;
 import model.Enemy;
 import model.boss.Boss1;
 import model.boss.Boss4;
@@ -127,24 +130,27 @@ public class MapGenerator {
         // Sinh quái vật vào các phòng
         if (exitRoom != null) {
             placeFloor3Pickups(map);
+            List<SpecimenContainer> specimens = RoomTemplate.applySpecimenRoomLayout(spawnRoom);
             ExitTerminal terminal = RoomTemplate.applyExitRoomLayout(exitRoom);
-            map.setExperiment(new ExperimentController(map, exitRoom, terminal,
-                    spawnRoom.getSpecimenContainers(), new Random(rand.nextLong())));
+            map.setMechanic(new ExperimentController(map, spawnRoom, exitRoom, terminal,
+                    specimens, new Random(rand.nextLong())));
         }
 
         populateEnemies(map, floorLevel);
-        if (floorLevel == 1) placeFloorKeys(map);
+        if (floorLevel == 1) {
+            map.setMechanic(new DarknessController(new Random(rand.nextLong())));
+            placeFloorKeys(map);
+        }
 
         // Thêm đèn
         populateLights(map);
         if (floorLevel == 1) placeFloor1Notes(map);
 
         if (floorLevel == 2) {
+            map.setMechanic(new PipeDreamMechanic());
             List<Room> normalRooms = placeBossKeys(map);
-            if (floorLevel == 2) {
-                placeFloor2Pickups(map, normalRooms);
-                placeSteamHazards(map);
-            }
+            placeFloor2Pickups(map, normalRooms);
+            placeSteamHazards(map);
         }
         return map;
     }
@@ -571,7 +577,7 @@ private void populateEnemies(WorldMap map, int floorLevel) {
                 case LEVEL_0_LOBBY -> RoomTemplate.applyFloor1Layout(r, rand, map);
                 case LEVEL_2_PIPEDREAM -> RoomTemplate.applyFloor2Layout(r, rand, ammoKind, map);
                 case LEVEL_3_OFFICE -> {
-                    if (r.getRoomType() != Room.RoomType.EXIT) {
+                    if (r.getRoomType() != Room.RoomType.SPAWN && r.getRoomType() != Room.RoomType.EXIT) {
                         RoomTemplate.applyFloor3Layout(r, rand, ammoKind, map);
                     }
                 }
@@ -582,7 +588,7 @@ private void populateEnemies(WorldMap map, int floorLevel) {
     private void populateLights(WorldMap map) {
         FloorTheme theme = map.getTheme();
         for (Room r : map.getRooms()) {
-            if (!r.getSpecimenContainers().isEmpty()) continue;
+            if (theme == FloorTheme.LEVEL_3_OFFICE && r.getRoomType() == Room.RoomType.SPAWN) continue;
             int innerLeftPx = (r.getPadX() + 2) * Room.TILE_SIZE;
             int innerWidthPx = (r.getWidth() - (r.getPadX() + 2) * 2) * Room.TILE_SIZE;
             int wallY = (r.getPadY() + 2) * Room.TILE_SIZE;

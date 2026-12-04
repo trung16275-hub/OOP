@@ -2,17 +2,19 @@ package model.boss;
 
 import audio.SoundId;
 import audio.SoundService;
-import model.player.Player;
 import map.Room;
-import java.awt.Rectangle;
 import map.TileType;
+import model.player.Player;
+
+import java.awt.*;
+
 public class Boss4 extends Boss {
 
     private static final String DEFAULT_NAME = "Duller";
     private static final int DEFAULT_MAX_HP = 300;
     private static final int DEFAULT_SPEED = 3;
     private static final int DEFAULT_BASE_DAMAGE = 25;
-    private static final double DEFAULT_DETECTION_RANGE = 450.0;
+    private static final double DEFAULT_DETECTION_RANGE = 900;
     private static final double DEFAULT_HITBOX_RADIUS = 28.0;
     private static final int DEFAULT_WIDTH = 60;
     private static final int DEFAULT_HEIGHT = 90;
@@ -177,12 +179,12 @@ private void ejectFromWall(Room room) {
         }
     }
 }
-    
+
 
     // =========================================================
     // CHIÊU 1: WALL SNATCH (Thò tay xuyên tường tóm & kéo)
     // =========================================================
-    
+
     /**
      * @param player
      * @param room
@@ -461,7 +463,7 @@ private void handleInWall(Player player, Room room, long now) {
         }
     }
 
-    
+
     // =========================================================
     // CÁC HÀM HỖ TRỢ DI CHUYỂN & TƯỜNG
     // =========================================================
@@ -679,7 +681,7 @@ private boolean hasWallBetween(double x1, double y1, double x2, double y2, Room 
     }
     return false;
 }
-    
+
     public boolean isSnatchTelegraphing() {
         return state == State.WALL_SNATCH && snatchPhase == SnatchPhase.TELEGRAPH;
     }

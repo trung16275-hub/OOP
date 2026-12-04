@@ -1,10 +1,9 @@
 package map;
 
-import model.hazard.SteamHazard;
+import model.floor.pipedream.SteamHazard;
 import model.Enemy;
 import model.Combatant;
 import model.prop.RoomProp;
-import model.prop.SpecimenContainer;
 import model.pickup.ContainerPickup;
 import model.pickup.NotePickup;
 import model.pickup.Pickup;
@@ -59,7 +58,6 @@ public class Room {
     private final String[][] floorTileOverrides;
     private final String[][] wallTileOverrides;
     private List<RoomProp> props = new ArrayList<>();
-    private List<SpecimenContainer> specimenContainers = List.of();
     private final List<RoomDecal> floorDecals = new ArrayList<>();
     private final List<RoomDecal> wallDecals = new ArrayList<>();
     private final List<Point> pillarCenters = new ArrayList<>();
@@ -423,10 +421,6 @@ public class Room {
                 return true;
             }
         }
-
-        for (SpecimenContainer container : specimenContainers) {
-            if (container.collidesWith(bounds)) return true;
-        }
         return false;
     }
 
@@ -510,16 +504,21 @@ public class Room {
         return props;
     }
 
-    public List<SpecimenContainer> getSpecimenContainers() {
-        return specimenContainers;
-    }
-
-    public void setSpecimenContainers(List<SpecimenContainer> containers) {
-        specimenContainers = List.copyOf(containers);
-    }
-
     public void addProp(RoomProp prop) {
         props.add(prop);
+    }
+
+    /** Swaps an existing prop instance in place, returning false if it is absent. */
+    public boolean replaceProp(RoomProp current, RoomProp replacement) {
+        if (current == null || replacement == null) {
+            return false;
+        }
+        int index = props.indexOf(current);
+        if (index < 0) {
+            return false;
+        }
+        props.set(index, replacement);
+        return true;
     }
 
     public RoomSize getRoomSize() {
@@ -644,10 +643,7 @@ public class Room {
         if (remaining == null) {
             pickups.remove(index);
             if (pickup instanceof ContainerPickup container) {
-                int propIndex = props.indexOf(container.prop());
-                if (propIndex >= 0) {
-                    props.set(propIndex, container.openedProp());
-                }
+                replaceProp(container.prop(), container.openedProp());
                 return container.contents();
             }
             return pickup;
