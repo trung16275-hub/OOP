@@ -207,7 +207,10 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
                 List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects) {
         ExperimentController experiment = worldMap == null ? null : worldMap.getExperiment();
         boolean inExitRoom = experiment != null && room == experiment.getExitRoom();
+<<<<<<< HEAD
 >>>>>>> 4d7404af193444eecd0820304acae4402fc837b8
+=======
+>>>>>>> origin/floor3_ver1
         // 1. Fill entire screen with the abyss/void color BEFORE camera translation
         g2.setColor(Color.BLACK);
         g2.fillRect(0, 0, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
@@ -253,6 +256,7 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
         lightSystem.render(g2, player, room, camX, camY, power, zone, blackout);
         g2.translate(-camX, -camY);
 <<<<<<< HEAD
+<<<<<<< HEAD
         if (blackout) {
             for (Point point : darkness.getSmilers(room)) {
                 renderApparition(g2, room, player, point, 0.88f);
@@ -264,12 +268,17 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
         renderCombatTelegraphs(g2, room, player);
         if (SHOW_COMBAT_DEBUG && !blackout) {
 =======
+=======
+>>>>>>> origin/floor3_ver1
         if (inExitRoom) {
             renderExitTerminal(g2, experiment);
             renderExitSign(g2, worldMap, room);
         }
         if (SHOW_COMBAT_DEBUG && experiment == null) {
+<<<<<<< HEAD
 >>>>>>> 4d7404af193444eecd0820304acae4402fc837b8
+=======
+>>>>>>> origin/floor3_ver1
             for (Enemy enemy : room.getEnemies()) {
                 if (enemy != null && !enemy.isDead()
                         && !(enemy instanceof Boss4 boss4 && boss4.isSubmergedInWall())) {

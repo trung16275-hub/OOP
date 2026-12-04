@@ -1,6 +1,11 @@
 package map;
 
+<<<<<<< HEAD
 import game.SteamHazard;
+=======
+import game.ExperimentController;
+import game.ExitTerminal;
+>>>>>>> origin/floor3_ver1
 import model.Enemy;
 import model.boss.Boss1;
 import model.boss.Boss4;
@@ -12,6 +17,7 @@ import model.creep.ScaldHound;
 import model.creep.Stalker;
 import model.creep.Wretch;
 import model.pickup.AmmoPickup;
+<<<<<<< HEAD
 import model.pickup.BossKeyPickup;
 import model.pickup.FirearmPickup;
 import model.pickup.FloorKeyPickup;
@@ -19,6 +25,10 @@ import model.pickup.NotePickup;
 import model.pickup.AntidotePickup;
 import model.pickup.WeaponPickup;
 import model.player.Player;
+=======
+import model.pickup.Floor3KeyPickup;
+import model.pickup.NotePickup;
+>>>>>>> origin/floor3_ver1
 import model.prop.RoomProp;
 import model.weapon.firearm.Pistol;
 import model.weapon.melee.Bat;
@@ -58,7 +68,14 @@ public class MapGenerator {
     public WorldMap generateFloor(int floorLevel, int targetRooms) {
         if (floorLevel == 1) targetRooms = Math.max(5, targetRooms);
         WorldMap map = new WorldMap(floorLevel);
+<<<<<<< HEAD
         targetRooms = Math.max(map.getKeysRequired() + 2, targetRooms);
+=======
+        if (map.getTheme() == FloorTheme.LEVEL_3_OFFICE) {
+            int normalRooms = Math.max(map.getKeysRequired(), EXPERIMENT_NOTE_IDS.size());
+            targetRooms = Math.max(targetRooms, normalRooms + 3);
+        }
+>>>>>>> origin/floor3_ver1
         int spawnX = 3;
         int spawnY = 3;
 
@@ -140,6 +157,7 @@ public class MapGenerator {
         return map;
     }
 
+<<<<<<< HEAD
     private void placeFloorKeys(WorldMap map) {
         List<Room> candidates = new ArrayList<>();
         for (Room room : map.getRooms()) {
@@ -196,11 +214,28 @@ public class MapGenerator {
     }
 
     private List<Room> placeBossKeys(WorldMap map) {
+=======
+    private Room reserveFloor3Exit(WorldMap map, Room spawnRoom) {
+        Direction[] directions = Direction.values();
+        Direction direction = directions[rand.nextInt(directions.length)];
+        int exitX = spawnRoom.getGridX() + direction.getDx();
+        int exitY = spawnRoom.getGridY() + direction.getDy();
+        Room exitRoom = new Room(Room.RoomSize.SCREEN, Room.RoomType.EXIT);
+        // Chừa trước cặp phòng Exit–Boss để nhánh ngẫu nhiên không cần đi qua cửa khóa.
+        map.addRoom(exitX, exitY, exitRoom);
+        map.addRoom(exitX + direction.getDx(), exitY + direction.getDy(),
+                new Room(Room.RoomSize.BIG, Room.RoomType.BOSS));
+        return exitRoom;
+    }
+
+    private void placeFloor3Pickups(WorldMap map) {
+>>>>>>> origin/floor3_ver1
         List<Room> rooms = new ArrayList<>();
         for (Room room : map.getRooms()) {
             if (room.getRoomType() == Room.RoomType.NORMAL) rooms.add(room);
         }
         Collections.shuffle(rooms, rand);
+<<<<<<< HEAD
         List<Room> keyRooms = rooms.subList(0, map.getKeysRequired());
         for (Room room : keyRooms) {
             Point keySpot = choosePickupSpot(room);
@@ -350,17 +385,60 @@ public class MapGenerator {
         List<Point> spots = new ArrayList<>();
         for (int y = 1; y < room.getHeight() - 1; y++) {
             for (int x = 1; x < room.getWidth() - 1; x++) {
+=======
+        int placed = 0;
+        for (Room room : rooms) {
+            List<Point> spots = findFloor3PickupSpots(room);
+            if (!spots.isEmpty()) {
+                Point spot = spots.get(rand.nextInt(spots.size()));
+                room.getPickups().add(new Floor3KeyPickup(spot.x, spot.y, map));
+                if (++placed == map.getKeysRequired()) break;
+            }
+        }
+        if (placed != map.getKeysRequired()) {
+            throw new IllegalStateException("Không đủ chỗ đặt khóa an ninh tầng 3");
+        }
+
+        List<String> noteIds = new ArrayList<>(EXPERIMENT_NOTE_IDS);
+        Collections.shuffle(noteIds, rand);
+        Collections.shuffle(rooms, rand);
+        int notesPlaced = 0;
+        for (Room room : rooms) {
+            List<Point> spots = findFloor3PickupSpots(room);
+            if (!spots.isEmpty()) {
+                Point spot = spots.get(rand.nextInt(spots.size()));
+                room.getPickups().add(new NotePickup(spot.x, spot.y, noteIds.get(notesPlaced),
+                        "Đọc ghi chú"));
+                if (++notesPlaced == noteIds.size()) return;
+            }
+        }
+        throw new IllegalStateException("Không đủ chỗ đặt ghi chú tầng 3");
+    }
+
+    private List<Point> findFloor3PickupSpots(Room room) {
+        List<Point> spots = new ArrayList<>();
+        for (int y = room.getPadY() + 4; y < room.getHeight() - room.getPadY() - 2; y++) {
+            for (int x = room.getPadX() + 2; x < room.getWidth() - room.getPadX() - 2; x++) {
+>>>>>>> origin/floor3_ver1
                 if (room.getTile(x, y) != TileType.FLOOR || room.isInDoorCorridor(x, y)) continue;
                 int px = x * Room.TILE_SIZE;
                 int py = y * Room.TILE_SIZE;
                 Rectangle clearance = new Rectangle(px - 8, py - 8, 48, 48);
                 if (!room.checkCollision(clearance) && room.findNearestPickup(clearance) == null) {
+<<<<<<< HEAD
                     spots.add(new Point(px + 4, py + 8));
                 }
             }
         }
         if (spots.isEmpty()) throw new IllegalStateException("Không đủ chỗ đặt vật phẩm");
         return spots.get(rand.nextInt(spots.size()));
+=======
+                    spots.add(new Point(px + 4, py + 4));
+                }
+            }
+        }
+        return spots;
+>>>>>>> origin/floor3_ver1
     }
 
     private int countAdjacentRooms(WorldMap map, int gx, int gy) {
@@ -446,6 +524,7 @@ private void populateEnemies(WorldMap map, int floorLevel) {
             r.setCleared(false);
 
         } else if (r.getRoomType() == Room.RoomType.NORMAL) {
+<<<<<<< HEAD
             Enemy creep = switch (floorLevel) {
                 case 2 -> switch (creepSpawned) {
                     case 0 -> new Wretch();
@@ -462,6 +541,19 @@ private void populateEnemies(WorldMap map, int floorLevel) {
                 };
                 default -> null;
             };
+=======
+            Enemy creep = null;
+
+            if (floorLevel == 1 && creepSpawned == 0) {
+                creep = new AttackCreep();
+            } else if (floorLevel == 2) {
+                if (creepSpawned == 0) {
+                    creep = new Wretch();
+                } else if (creepSpawned == 1) {
+                    creep = new Deathmoth();
+                }
+            }
+>>>>>>> origin/floor3_ver1
 
             if (creep != null) {
                 spawnCreep(r, creep);
