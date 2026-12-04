@@ -1,12 +1,11 @@
 package game;
 
 import model.prop.RoomProp;
-import model.prop.SpecimenType;
 
 import java.awt.Rectangle;
 
 public final class ExitTerminal {
-    public static final int KEYS_REQUIRED = SpecimenType.values().length;
+    public static final int KEYS_REQUIRED = 5;
     private static final int INTERACTION_REACH = 24;
 
     private final RoomProp prop;

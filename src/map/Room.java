@@ -1,6 +1,6 @@
 package map;
 
-import game.SteamHazard;
+import model.hazard.SteamHazard;
 import model.Enemy;
 import model.Combatant;
 import model.prop.RoomProp;
@@ -563,6 +563,60 @@ public class Room {
             }
         }
         return spots;
+    }
+
+    /** Finds a walkable, non-overlapping floor spot near the given world center, optionally avoiding the center portal. */
+    public Point findDropPosition(double centerX, double centerY, int propW, int propH, boolean avoidPortal) {
+        int dropX = (int) Math.round(centerX - propW / 2.0);
+        int dropY = (int) Math.round(centerY - propH / 2.0);
+        int midX = width / 2;
+        int midY = height / 2;
+        Rectangle portalReserve = new Rectangle(
+                (midX - 1) * TILE_SIZE - 8,
+                (midY - 1) * TILE_SIZE - 8,
+                2 * TILE_SIZE + 16,
+                2 * TILE_SIZE + 16
+        );
+        if (isValidDropPosition(dropX, dropY, propW, propH, avoidPortal, portalReserve)) {
+            return new Point(dropX, dropY);
+        }
+
+        Point best = null;
+        double bestDistSq = Double.MAX_VALUE;
+        for (int ty = 1; ty < height - 1; ty++) {
+            for (int tx = 1; tx < width - 1; tx++) {
+                if (getTile(tx, ty) != TileType.FLOOR) continue;
+                int cx = tx * TILE_SIZE + Math.max(0, (TILE_SIZE - propW) / 2);
+                int cy = ty * TILE_SIZE + Math.max(0, (TILE_SIZE - propH) / 2);
+                if (!isValidDropPosition(cx, cy, propW, propH, avoidPortal, portalReserve)) continue;
+                double distSq = Point.distanceSq(cx, cy, dropX, dropY);
+                if (distSq < bestDistSq) {
+                    bestDistSq = distSq;
+                    best = new Point(cx, cy);
+                }
+            }
+        }
+        return best != null ? best : new Point(dropX, dropY);
+    }
+
+    private boolean isValidDropPosition(int x, int y, int w, int h,
+                                        boolean avoidPortal, Rectangle portalReserve) {
+        if (x < 0 || y < 0 || x + w > width * TILE_SIZE || y + h > height * TILE_SIZE) {
+            return false;
+        }
+        Rectangle box = new Rectangle(x, y, w, h);
+        if (checkCollision(box)) {
+            return false;
+        }
+        if (avoidPortal && box.intersects(portalReserve)) {
+            return false;
+        }
+        for (Pickup pickup : pickups) {
+            if (pickup.prop().getBounds().intersects(box)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public Pickup findNearestPickup(Rectangle playerBounds) {

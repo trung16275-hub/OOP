@@ -1,12 +1,10 @@
 package screens;
 
 import game.ExperimentController;
+import model.pickup.key.Floor3KeyPickup;
+import model.prop.ContainerState;
+import model.prop.SpecimenContainer;
 import game.MainGame;
-import game.DarknessController;
-import game.DarknessState;
-import game.SafeZone;
-import game.SteamHazard;
-import game.SteamState;
 import map.*;
 import model.Combatant;
 import model.Enemy;
@@ -17,17 +15,23 @@ import model.boss.Boss1;
 import model.boss.Boss4;
 import model.boss.boss2.Boss2;
 import model.creep.ScaldHound;
+import model.hazard.DarknessController;
+import model.hazard.DarknessState;
+import model.hazard.SafeZone;
+import model.hazard.SteamHazard;
+import model.hazard.SteamState;
+import model.note.EnemyNote;
 import model.pickup.ContainerPickup;
-import model.pickup.Floor3KeyPickup;
 import model.pickup.Pickup;
 import model.player.Player;
-import model.prop.ContainerState;
 import model.prop.RoomProp;
-import model.prop.SpecimenContainer;
 import model.weapon.melee.Bat;
-import model.weapon.AlmondWater;
+import model.weapon.firearm.Ak47;
 import model.weapon.firearm.Firearm;
 import model.weapon.firearm.Pistol;
+import model.weapon.firearm.Shotgun;
+import screens.effects.SmilerRenderer;
+import screens.effects.SteamScreenEffect;
 import screens.lighting.LightSystem;
 
 import javax.imageio.ImageIO;
@@ -37,7 +41,6 @@ import java.awt.*;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
-import java.awt.image.AffineTransformOp;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.FileInputStream;
@@ -49,7 +52,7 @@ import java.util.List;
 
 public class GameRenderer {
     private final SmilerRenderer smilerRenderer = new SmilerRenderer();
-    private static final boolean SHOW_COMBAT_DEBUG = true;
+    private static final boolean SHOW_COMBAT_DEBUG = false;
 
     // Thời gian hiển thị mỗi frame; tăng giá trị để animation chậm hơn.
     private static final int PLAYER_IDLE_FRAME_DURATION_MS = 250;
@@ -100,7 +103,7 @@ public class GameRenderer {
     private final Map<String, BufferedImage> decalCache = new HashMap<>();
     private final Map<String, BufferedImage[]> gifCache = new HashMap<>();
 
-private final java.util.Map<String, BufferedImage[]> customSpriteCache = new java.util.HashMap<>();
+
     //Light System
     private final LightSystem lightSystem = new LightSystem();
     private SteamScreenEffect steamScreenEffect;
@@ -140,7 +143,6 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
 
     void render(Graphics2D g2, Player player, Room room, WorldMap worldMap,
                 List<Projectile> projectiles, long playerDeathElapsedMs,
-<<<<<<< HEAD
                 List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects,
                 DarknessController darkness, float steamBlurStrength) {
         if (steamBlurStrength > 0) {
@@ -152,31 +154,47 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
                     enemyProjectiles, roomEffects, darkness);
         }
 
+        ExperimentController experiment = worldMap == null ? null : worldMap.getExperiment();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         if (player != null && !player.isDead()) {
             Rectangle playerBounds = player.getMovementBounds();
             String noteId = room.findNearbyEnemyNote(playerBounds);
             boolean nearBossDoor = worldMap != null && worldMap.isNearLockedBossDoor(playerBounds);
-            if (nearBossDoor && worldMap.getKeysCollected() >= worldMap.getKeysRequired()) {
+            if (experiment != null && room == experiment.getExitRoom()
+                    && experiment.getTerminal().isNear(playerBounds) && !experiment.getTerminal().isUnlocked()) {
+                if (experiment.isCarryingKey()) {
+                    renderPickupPrompt(g2, "C?m ch?a kh?a");
+                } else {
+                    renderPickupPrompt(g2, "C?n m?t ch?a kh?a ?? c?m");
+                }
+            } else if (nearBossDoor && experiment == null && worldMap.getKeysCollected() >= worldMap.getKeysRequired()) {
                 renderPickupPrompt(g2, "Mở cửa phòng boss");
-            } else if (noteId != null && EnemyNote.find(noteId) != null) {
+            } else if (EnemyNote.exists(noteId)) {
                 renderPickupPrompt(g2, "Đọc hồ sơ");
             } else {
                 Pickup pickup = room.findNearestPickup(playerBounds);
-                if (pickup != null) {
+                if (pickup instanceof Floor3KeyPickup && experiment != null && experiment.isCarryingKey()) {
+                    renderPickupPrompt(g2, "B?n ?ang mang m?t ch?a kh?a");
+                } else if (pickup != null) {
                     renderPickupPrompt(g2, pickup.prompt());
-                } else if (nearBossDoor) {
+                } else if (nearBossDoor && experiment == null) {
                     renderPickupPrompt(g2, "Cần đủ " + worldMap.getKeysRequired() + " chìa khóa");
                 }
             }
         }
 
-        if (worldMap != null && worldMap.getFloorLevel() != 1) {
+        if (worldMap != null) {
             renderMiniMap(g2, worldMap);
         }
         if (player != null) {
+            if (worldMap != null && worldMap.getTheme() == FloorTheme.LEVEL_2_PIPEDREAM
+                    && player.getInfection() >= 100 && !player.isDead()) {
+                renderInfectionWarningBorder(g2);
+            }
             renderPlayerStats(g2, player);
-            if (worldMap != null) {
+            if (experiment != null) {
+                renderExperimentHud(g2, experiment, room);
+            } else if (worldMap != null) {
                 renderFloorProgress(g2, player, worldMap);
             }
         }
@@ -186,14 +204,32 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
 
     }
 
+    private void renderInfectionWarningBorder(Graphics2D g2) {
+        double pulse = 0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 220.0);
+        int alpha = (int) Math.round(32 + 36 * pulse);
+        int thickness = 18;
+        Graphics2D border = (Graphics2D) g2.create();
+        try {
+            border.setColor(new Color(145, 35, 30, alpha));
+            border.fillRect(0, 0, MainGame.WINDOW_WIDTH, thickness);
+            border.fillRect(0, MainGame.WINDOW_HEIGHT - thickness, MainGame.WINDOW_WIDTH, thickness);
+            border.fillRect(0, thickness, thickness, MainGame.WINDOW_HEIGHT - thickness * 2);
+            border.fillRect(MainGame.WINDOW_WIDTH - thickness, thickness,
+                    thickness, MainGame.WINDOW_HEIGHT - thickness * 2);
+        } finally {
+            border.dispose();
+        }
+    }
+
     private void renderFloorProgress(Graphics2D g2, Player player, WorldMap worldMap) {
         boolean showInfection = worldMap.getTheme() == FloorTheme.LEVEL_2_PIPEDREAM;
+        boolean maxInfection = showInfection && player.getInfection() >= 100;
         g2.setColor(new Color(20, 26, 18, 200));
-        g2.fillRoundRect(10, 94, 150, showInfection ? 40 : 24, 8, 8);
+        g2.fillRoundRect(10, 94, maxInfection ? 160 : 150, showInfection ? 40 : 24, 8, 8);
         g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
         if (showInfection) {
-            g2.setColor(new Color(190, 230, 147));
-            g2.drawString("Infection " + player.getInfection() + "%", 20, 110);
+            g2.setColor(maxInfection ? new Color(255, 95, 85) : new Color(190, 230, 147));
+            g2.drawString("Infection " + player.getInfection() + "%" + (maxInfection ? " !" : ""), 20, 110);
         }
         g2.setColor(Color.WHITE);
         g2.drawString("Chìa khóa " + worldMap.getKeysCollected() + "/" + worldMap.getKeysRequired(),
@@ -203,14 +239,6 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
     private void renderWorld(Graphics2D g2, Player player, Room room, WorldMap worldMap,
                              List<Projectile> projectiles, long playerDeathElapsedMs,
                              List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects, DarknessController darkness) {
-=======
-                List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects) {
-        ExperimentController experiment = worldMap == null ? null : worldMap.getExperiment();
-        boolean inExitRoom = experiment != null && room == experiment.getExitRoom();
-<<<<<<< HEAD
->>>>>>> 4d7404af193444eecd0820304acae4402fc837b8
-=======
->>>>>>> origin/floor3_ver1
         // 1. Fill entire screen with the abyss/void color BEFORE camera translation
         g2.setColor(Color.BLACK);
         g2.fillRect(0, 0, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
@@ -228,8 +256,8 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
         g2.translate(-camX, -camY);
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         // 3. Render room & entities
-        renderRoom(g2, room);
-        renderDecals(g2, room.getFloorDecals());
+        renderRoom(g2, room, camX, camY);
+        renderDecals(g2, room.getFloorDecals(), camX, camY);
         renderRoomEffects(g2, roomEffects);
 
         for (Pickup pickup : room.getPickups()) {
@@ -238,12 +266,12 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
             }
         }
 
-        renderWallAmbientOcclusion(g2, room);
+        renderWallAmbientOcclusion(g2, room, camX, camY);
 
         renderEntitiesAndPropsYSorted(g2, room, player, playerDeathElapsedMs);
         renderProjectiles(g2, projectiles);
         renderEnemyProjectiles(g2, enemyProjectiles);
-        renderForegroundLowerWalls(g2, room);
+        renderForegroundLowerWalls(g2, room, camX, camY);
         renderSteamHazards(g2, room);
 
         g2.translate(camX, camY); // reset before rendering HUD/minimap
@@ -255,8 +283,6 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
         SafeZone zone = cycle ? darkness.getSafeZone(room) : null;
         lightSystem.render(g2, player, room, camX, camY, power, zone, blackout);
         g2.translate(-camX, -camY);
-<<<<<<< HEAD
-<<<<<<< HEAD
         if (blackout) {
             for (Point point : darkness.getSmilers(room)) {
                 renderApparition(g2, room, player, point, 0.88f);
@@ -266,19 +292,12 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
             renderDoorWarning(g2, player, camX, camY);
         }
         renderCombatTelegraphs(g2, room, player);
-        if (SHOW_COMBAT_DEBUG && !blackout) {
-=======
-=======
->>>>>>> origin/floor3_ver1
-        if (inExitRoom) {
+        ExperimentController experiment = worldMap == null ? null : worldMap.getExperiment();
+        if (experiment != null && room == experiment.getExitRoom()) {
             renderExitTerminal(g2, experiment);
             renderExitSign(g2, worldMap, room);
         }
-        if (SHOW_COMBAT_DEBUG && experiment == null) {
-<<<<<<< HEAD
->>>>>>> 4d7404af193444eecd0820304acae4402fc837b8
-=======
->>>>>>> origin/floor3_ver1
+        if (SHOW_COMBAT_DEBUG && !blackout) {
             for (Enemy enemy : room.getEnemies()) {
                 if (enemy != null && !enemy.isDead()
                         && !(enemy instanceof Boss4 boss4 && boss4.isSubmergedInWall())) {
@@ -298,7 +317,6 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
             }
         }
         g2.translate(camX, camY);
-<<<<<<< HEAD
     }
 
     private void renderDoorWarning(Graphics2D g, Player player, int camX, int camY) {
@@ -313,39 +331,6 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
         g.setColor(new Color(255, 217, 155));
         g.drawString(text, x, y);
     }
-=======
-        if (player != null && !player.isDead()) {
-            Rectangle playerBounds = player.getMovementBounds();
-            String noteId = room.findNearbyEnemyNote(playerBounds);
-            if (inExitRoom && experiment.getTerminal().isNear(playerBounds)
-                    && !experiment.getTerminal().isUnlocked()) {
-                if (experiment.isCarryingKey()) {
-                    renderPickupPrompt(g2, "Cắm chìa khóa");
-                } else {
-                    renderPrompt(g2, "", "Cần một chìa khóa để cắm");
-                }
-            } else if (noteId != null && EnemyNote.find(noteId) != null) {
-                renderPickupPrompt(g2, "Đọc hồ sơ");
-            } else {
-                Pickup pickup = room.findNearestPickup(playerBounds);
-                if (pickup instanceof Floor3KeyPickup && experiment != null && experiment.isCarryingKey()) {
-                    renderPrompt(g2, "", "Bạn đang mang một chìa khóa");
-                } else if (pickup != null) {
-                    renderPickupPrompt(g2, pickup.prompt());
-                }
-            }
-        }
-
-        if (worldMap != null) {
-            renderMiniMap(g2, worldMap);
-        }
-        if (experiment != null) {
-            renderExperimentHud(g2, experiment, room);
-        }
-        if (player != null) {
-            renderPlayerStats(g2, player);
-        }
->>>>>>> 4d7404af193444eecd0820304acae4402fc837b8
 
     private void renderApparition(Graphics2D g, Room room, Player player, Point point, float opacity) {
         if (point == null || player == null || opacity <= 0f) return;
@@ -367,23 +352,23 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
     //Load theme refer to floor
     public void loadTheme(FloorTheme theme) {
         String path = theme.getAssetsPath();
-        basefloorImage = AssetLoader.loadImage(path + "tile_floor_backrooms.png");
-        basewallImage = AssetLoader.loadImage(path + "wall_baseboard.png");
-        wallTopRimImage = AssetLoader.loadImage(path + "wall_top_rim.png");
+        BufferedImage rawBaseFloor = AssetLoader.loadImage(path + "tile_floor_backrooms.png");
+        if (theme == FloorTheme.LEVEL_0_LOBBY && rawBaseFloor != null) {
+            calibrateFloor1PaletteTint(rawBaseFloor);
+        }
+        basefloorImage = toPremultiplied(rawBaseFloor);
+        basewallImage = toPremultiplied(AssetLoader.loadImage(path + "wall_baseboard.png"));
+        wallTopRimImage = toPremultiplied(AssetLoader.loadImage(path + "wall_top_rim.png"));
         wallBotRimImage = (theme == FloorTheme.LEVEL_2_PIPEDREAM)
                 ? basewallImage
-                : AssetLoader.loadImage(path + "wall_bottom_rim.png");
+                : toPremultiplied(AssetLoader.loadImage(path + "wall_bottom_rim.png"));
 
-        if (theme == FloorTheme.LEVEL_0_LOBBY && basefloorImage != null) {
-            calibrateFloor1PaletteTint(basefloorImage);
-        }
-
-        wallBorderBottomImage = AssetLoader.loadImage(path + "wall_border.png");
+        wallBorderBottomImage = toPremultiplied(AssetLoader.loadImage(path + "wall_border.png"));
         wallBorderLeftImage = rotate90Clockwise(wallBorderBottomImage);
         wallBorderTopImage = rotate90Clockwise(wallBorderLeftImage);
         wallBorderRightImage = rotate90Clockwise(wallBorderTopImage);
 
-        wallCornerBottomLeftImage = AssetLoader.loadImage(path + "wall_corner.png");
+        wallCornerBottomLeftImage = toPremultiplied(AssetLoader.loadImage(path + "wall_corner.png"));
         wallCornerTopLeftImage = rotate90Clockwise(wallCornerBottomLeftImage);
         wallCornerTopRightImage = rotate90Clockwise(wallCornerTopLeftImage);
         wallCornerBottomRightImage = rotate90Clockwise(wallCornerTopRightImage);
@@ -393,7 +378,7 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
             case LEVEL_2_PIPEDREAM -> path + "wall_doorway_opened.png";
             case LEVEL_3_OFFICE -> path + "wall_doorway_opened.png";
         };
-        doorClosedImage = AssetLoader.loadImage(path + "wall_doorway_closed.png");
+        doorClosedImage = toPremultiplied(AssetLoader.loadImage(path + "wall_doorway_closed.png"));
         lightSystem.setTheme(theme);
     }
 
@@ -466,9 +451,8 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
                     RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 
             BufferedImage portrait = getCachedImage(note.imagePath());
-            String[] bodyLines = note.body().split("\\R");
             int width = portrait == null ? 700 : 900;
-            int height = Math.max(270, 155 + (bodyLines.length - 1) * 28);
+            int height = 270;
             int x = (MainGame.WINDOW_WIDTH - width) / 2;
             int y = (MainGame.WINDOW_HEIGHT - height) / 2;
             Color accent = new Color(46, 211, 111);
@@ -511,29 +495,26 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
             overlay.setColor(new Color(209, 228, 216));
             overlay.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 19));
             int lineY = y + 110;
-            for (String line : bodyLines) {
+            for (String line : note.body().split("\\R")) {
                 overlay.drawString(line, x + 28, lineY);
                 lineY += 28;
             }
 
             overlay.setColor(accent);
             overlay.setFont(new Font(Font.MONOSPACED, Font.BOLD, 15));
-            overlay.drawString("[F] Đóng", x + 28, y + height - 24);
+            overlay.drawString("[E] Đóng", x + 28, y + height - 24);
         } finally {
             overlay.dispose();
         }
     }
 
     private void renderPickupPrompt(Graphics2D g2, String text) {
-        renderPrompt(g2, "[F]", text);
-    }
-
-    private void renderPrompt(Graphics2D g2, String key, String text) {
         Graphics2D prompt = (Graphics2D) g2.create();
         try {
             prompt.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 14));
+            String key = "[E]";
             FontMetrics metrics = prompt.getFontMetrics();
-            int infoOffset = key.isEmpty() ? 16 : 30 + metrics.stringWidth(key);
+            int infoOffset = 16 + metrics.stringWidth(key) + 14;
             int width = infoOffset + metrics.stringWidth(text) + 16;
             int height = metrics.getHeight() + 12;
             int x = (MainGame.WINDOW_WIDTH - width) / 2;
@@ -561,7 +542,14 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
             hud.scale(0.75, 0.75);
             int x = 0;
             int y = 0;
-            int width = 200;
+            hud.setFont(new Font("Minecraftia", Font.BOLD, 18));
+            Firearm equippedFirearm = player.getCurrentWeapon() instanceof Firearm firearm ? firearm : null;
+            String ammoText = equippedFirearm != null
+                    ? equippedFirearm.getAmmo() + " / " + equippedFirearm.getReserveAmmo()
+                    : null;
+            int width = ammoText == null
+                    ? 200
+                    : Math.max(200, 140 + hud.getFontMetrics().stringWidth(ammoText) + 12);
             int height = 104;
 
             // Khung HUD ngoài.
@@ -569,8 +557,6 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
             hud.fillRoundRect(x, y, width, height, 8, 8);
             hud.setColor(new Color(215, 196, 150, 100));
             hud.drawRoundRect(x, y, width - 1, height - 1, 8, 8);
-
-            hud.setFont(new Font("Minecraftia", Font.BOLD, 18));
 
             // Thanh HP.
             if (heartImage != null) {
@@ -600,13 +586,23 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
             }
             hud.drawString(String.valueOf(player.getArmor()), x + 43, y + 64);
 
-            // Số đạn ở hàng dưới, bên phải.
-            if (player.getCurrentWeapon() instanceof Firearm firearm) {
+            // Số đạn ở hàng dưới, bên phải (băng đạn / dự trữ).
+            if (equippedFirearm != null) {
                 if (bulletImage != null) {
                     hud.drawImage(bulletImage, x + 100, y + 33, 50, 50, null);
                 }
-                hud.drawString(firearm.getAmmo() + " / " + firearm.getMagazineSize(),
-                        x + 140, y + 64);
+                boolean reloading = equippedFirearm.isReloading();
+                hud.setColor(reloading ? new Color(255, 210, 110) : Color.WHITE);
+                hud.drawString(ammoText, x + 140, y + 64);
+                if (reloading) {
+                    int reloadBarW = 46;
+                    int reloadBarH = 4;
+                    hud.setColor(new Color(45, 32, 25));
+                    hud.fillRect(x + 140, y + 68, reloadBarW, reloadBarH);
+                    hud.setColor(new Color(255, 210, 110));
+                    hud.fillRect(x + 140, y + 68,
+                            (int) Math.round(reloadBarW * equippedFirearm.getReloadProgress()), reloadBarH);
+                }
             }
 
                 // Dash cooldown indicator: empty while recharging, full when Q is ready.
@@ -668,9 +664,7 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
                     }
                     mini.fillRoundRect(x, y, cellSize, cellSize, 2, 2);
 
-                    // Chỉ hiện dấu boss tầng 3 sau khi người chơi đã bước qua cửa EXIT.
-                    if (room.getRoomType() == Room.RoomType.BOSS
-                            && (worldMap.getExperiment() == null || room.isVisited())) {
+                    if (room.getRoomType() == Room.RoomType.BOSS) {
                         mini.setColor(Color.RED);
                         mini.fillOval(x + 3, y + 3, cellSize - 6, cellSize - 6);
                     }
@@ -691,15 +685,21 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
         g2.fillRect(0, 0, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
     }
     private String getPlayerSpriteKey(Player player) {
-    if (player.getCurrentWeapon() == null || player.getCurrentWeapon() instanceof AlmondWater) {
+        if (player.getCurrentWeapon() instanceof Pistol) {
+            return "player_pistol";
+        }
+        if (player.getCurrentWeapon() instanceof Shotgun) {
+            return "player_shotgun";
+        }
+        if (player.getCurrentWeapon() instanceof Ak47) {
+            return "player_ak47";
+        }
+        if (player.getCurrentWeapon() instanceof Bat) {
+            return "player_bat";
+        }
         return "player_unarmed";
     }
-    if (player.getCurrentWeapon() instanceof Pistol) {
-        return "player_pistol";
-    }
-    String weaponName = player.getCurrentWeapon().getName();
-    return "Bat".equalsIgnoreCase(weaponName) ? "player_bat" : "player_ak47";
-}
+
     int getPlayerDeathDurationMs(Player player) {
         BufferedImage[] frames = animations.getFrames(getPlayerSpriteKey(player) + ".death");
         return frames == null ? 0 : frames.length * PLAYER_DEATH_FRAME_DURATION_MS;
@@ -710,59 +710,6 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
         int y = (int) player.getY();
         int w = player.getWidth();
         int h = player.getHeight();
-        Rectangle feet = player.getHurtBounds();
-
-        // 1. Vẽ vòng tỏa hương Almond Water dưới chân nhân vật (trong 4 giây hiệu lực)
-        if (player.getCurrentWeapon() instanceof AlmondWater almondWater && almondWater.isAuraActive()) {
-            double progress = almondWater.getAuraProgress();
-            double maxR = almondWater.getRepelRadius();
-            double expandFactor = Math.min(1.0, progress / 0.1);
-            int r = (int) (maxR * expandFactor);
-            float alpha = (float) Math.max(0.08, 0.35 * (1.0 - progress));
-
-            int cx = feet.x + feet.width / 2;
-            int cy = feet.y + feet.height / 2;
-
-            java.awt.Composite oldComp = g2.getComposite();
-            g2.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, alpha));
-            g2.setColor(new Color(235, 222, 195));
-            g2.fillOval(cx - r, cy - r, r * 2, r * 2);
-
-            g2.setComposite(java.awt.AlphaComposite.getInstance(
-                    java.awt.AlphaComposite.SRC_OVER, Math.min(0.65f, alpha * 2.0f)));
-            g2.drawOval(cx - r, cy - r, r * 2, r * 2);
-            g2.setComposite(oldComp);
-        }
-
-        // 2. Nếu đang mở nắp chai Almond Water -> phát 6 frame repel_0..5
-        if (!player.isDead()
-                && player.getCurrentWeapon() instanceof AlmondWater almondWater
-                && almondWater.isOpeningAnimationActive()) {
-            BufferedImage[] openFrames = loadCustomFrames("/player/almondwater/repel", 6);
-            if (openFrames != null && openFrames.length > 0) {
-                int frameIndex = almondWater.getOpenFrameIndex(openFrames.length);
-                BufferedImage frame = openFrames[frameIndex];
-
-                float scale = (float) h / frame.getHeight();
-                int drawHeight = Math.round(frame.getHeight() * scale);
-                int drawWidth = Math.round(frame.getWidth() * scale);
-                int drawX = x + (w - drawWidth) / 2;
-                int drawY = y + h - drawHeight;
-
-                int shadowW = Math.round(feet.width * 1.15f);
-                int shadowH = Math.max(8, Math.round(shadowW * 0.35f));
-                renderContactShadow(g2, feet.x + feet.width / 2, feet.y + feet.height + 2, shadowW, shadowH);
-
-                if (player.isFacingLeft()) {
-                    g2.drawImage(frame, drawX + drawWidth, drawY, -drawWidth, drawHeight, null);
-                } else {
-                    g2.drawImage(frame, drawX, drawY, drawWidth, drawHeight, null);
-                }
-                return;
-            }
-        }
-
-        // 3. Các trạng thái còn lại của Player (giữ nguyên code cũ của nhóm)
         String spriteKey = getPlayerSpriteKey(player);
         long now = System.currentTimeMillis();
         BufferedImage[] pickupFrames = animations.getFrames("player.pickup");
@@ -788,7 +735,7 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
         String state = player.isDead() ? "death"
                 : pickupStartTime > 0 && now < pickupEndTime ? "pickup"
                 : interactStartTime > 0 && now >= interactStartTime && now < interactEndTime ? "interact"
-                : hurtStartTime > 0 && hurtElapsed >= 0 && hurtElapsed < Player.HURT_ANIMATION_DURATION_MS ? "hurt"
+                : hurtStartTime > 0 && hurtElapsed  >= 0 && hurtElapsed < Player.HURT_ANIMATION_DURATION_MS ? "hurt"
                 : player.isDashing() ? "dash"
                 : player.isAttacking() ? "attack"
                 : player.isMoving() ? "walk" : "idle";
@@ -810,9 +757,12 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
                 case "death" -> (int) Math.min(deathElapsedMs / PLAYER_DEATH_FRAME_DURATION_MS, lastFrame);
                 case "pickup" -> (int) ((now - pickupStartTime) / PLAYER_PICKUP_FRAME_DURATION_MS);
                 case "interact" -> (int) ((now - interactStartTime) / PLAYER_INTERACT_FRAME_DURATION_MS);
-                case "hurt" -> Math.min((int) (hurtElapsed * frames.length / Player.HURT_ANIMATION_DURATION_MS), lastFrame);
-                case "dash" -> Math.min((int) ((now - player.getDashStartTime()) * frames.length / Player.DASH_DURATION_MS), lastFrame);
-                case "attack" -> Math.min((int) ((now - player.getAttackAnimationStartTime()) / frameDuration), lastFrame);
+                case "hurt" -> Math.min((int) (hurtElapsed
+                        * frames.length / Player.HURT_ANIMATION_DURATION_MS), lastFrame);
+                case "dash" -> Math.min((int) ((now - player.getDashStartTime())
+                        * frames.length / Player.DASH_DURATION_MS), lastFrame);
+                case "attack" -> Math.min((int) ((now - player.getAttackAnimationStartTime())
+                        / frameDuration), lastFrame);
                 default -> (int) ((now / frameDuration) % frames.length);
             };
             BufferedImage frame = frames[frameIndex];
@@ -823,6 +773,7 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
             int drawX = x + (w - drawWidth) / 2;
             int drawY = y + h - drawHeight;
 
+            Rectangle feet = player.getHurtBounds();
             if (spriteKey.equals("player_bat")) {
                 float[] bodyOffsets = switch (state) {
                     case "idle" -> BAT_IDLE_BODY_OFFSETS;
@@ -847,10 +798,12 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
                 g2.drawImage(frame, drawX, drawY, drawWidth, drawHeight, null);
             }
         } else {
+            // Fallback when player sprite assets are unavailable.
             g2.setColor(new Color(52, 152, 219));
             g2.fillOval(x, y, w, h);
         }
     }
+
     private void renderProjectiles(Graphics2D g2, List<Projectile> projectiles) {
         g2.setColor(new Color(255, 220, 90));
         for (Projectile projectile : projectiles) {
@@ -1059,12 +1012,16 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
     private static final Color DOOR_OPEN_COLOR = new Color(20, 20, 25);
     private static final Color DOOR_CLOSED_COLOR = new Color(139, 128, 0);
 
-    private void renderRoom(Graphics2D g2, Room room) {
+    private void renderRoom(Graphics2D g2, Room room, int camX, int camY) {
         int tileSize = Room.TILE_SIZE;
         BufferedImage portalImg = getCachedImage(portalSpritePath);
+        int minTileX = Math.max(0, camX / tileSize);
+        int maxTileX = Math.min(room.getWidth() - 1, (camX + MainGame.WINDOW_WIDTH - 1) / tileSize);
+        int minTileY = Math.max(0, camY / tileSize);
+        int maxTileY = Math.min(room.getHeight() - 1, (camY + MainGame.WINDOW_HEIGHT - 1) / tileSize);
 
-        for (int x = 0; x < room.getWidth(); x++) {
-            for (int y = 0; y < room.getHeight(); y++) {
+        for (int x = minTileX; x <= maxTileX; x++) {
+            for (int y = minTileY; y <= maxTileY; y++) {
                 TileType type = room.getTile(x, y);
                 int px = x * tileSize;
                 int py = y * tileSize;
@@ -1105,7 +1062,7 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
                 }
             }
         }
-        renderDecals(g2, room.getWallDecals());
+        renderDecals(g2, room.getWallDecals(), camX, camY);
 
         // The portal spans the four center tiles set by Room.spawnPortal().
         int centerX = room.getWidth() / 2;
@@ -1151,10 +1108,15 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
                 || isLowerWallBorder(room, x + 1, y));
     }
 
-    private void renderForegroundLowerWalls(Graphics2D g2, Room room) {
+    private void renderForegroundLowerWalls(Graphics2D g2, Room room, int camX, int camY) {
         int tileSize = Room.TILE_SIZE;
-        for (int x = 0; x < room.getWidth(); x++) {
-            for (int y = 0; y < room.getHeight(); y++) {
+        int minTileX = Math.max(0, camX / tileSize);
+        int maxTileX = Math.min(room.getWidth() - 1, (camX + MainGame.WINDOW_WIDTH - 1) / tileSize);
+        int minTileY = Math.max(0, camY / tileSize);
+        int maxTileY = Math.min(room.getHeight() - 1, (camY + MainGame.WINDOW_HEIGHT - 1) / tileSize);
+
+        for (int x = minTileX; x <= maxTileX; x++) {
+            for (int y = minTileY; y <= maxTileY; y++) {
                 if (isForegroundLowerWallTile(room, x, y)) {
                     renderWallTile(g2, room, x, y, x * tileSize, y * tileSize, tileSize);
                 } else if (y == room.getHeight() - 1 && room.getTile(x, y) == TileType.DOOR_CLOSED) {
@@ -1249,7 +1211,7 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
 
     private void initShadowSprites() {
         // 1. Soft oval contact shadow (for entities and bullet)
-        contactShadowImage = new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB);
+        contactShadowImage = new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB_PRE);
         Graphics2D sg = contactShadowImage.createGraphics();
         sg.setPaint(new RadialGradientPaint(
                 32f, 16f, 32f,
@@ -1272,7 +1234,7 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
         aoSouthImage = createGradientStrip(ts, 8,  0, 8, 0, 0, 60);     // subtle
     }
     private BufferedImage createGradientStrip(int w, int h, int x1, int y1, int x2, int y2, int maxAlpha) {
-        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB_PRE);
         Graphics2D g = img.createGraphics();
         g.setPaint(new GradientPaint(x1, y1, new Color(0, 0, 0, maxAlpha), x2, y2, new Color(0, 0, 0, 0)));
         g.fillRect(0, 0, w, h);
@@ -1284,11 +1246,15 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
         g2.drawImage(contactShadowImage, centerX - width / 2, footY - height / 2, width, height, null);
     }
 
-    private void renderWallAmbientOcclusion(Graphics2D g2, Room room) {
+    private void renderWallAmbientOcclusion(Graphics2D g2, Room room, int camX, int camY) {
         int ts = Room.TILE_SIZE;
+        int minTileX = Math.max(0, camX / ts);
+        int maxTileX = Math.min(room.getWidth() - 1, (camX + MainGame.WINDOW_WIDTH - 1) / ts);
+        int minTileY = Math.max(0, camY / ts);
+        int maxTileY = Math.min(room.getHeight() - 1, (camY + MainGame.WINDOW_HEIGHT - 1) / ts);
 
-        for (int x = 0; x < room.getWidth(); x++) {
-            for (int y = 0; y < room.getHeight(); y++) {
+        for (int x = minTileX; x <= maxTileX; x++) {
+            for (int y = minTileY; y <= maxTileY; y++) {
                 if (!isWalkable(room, x, y)) continue;
 
                 int px = x * ts;
@@ -1310,12 +1276,17 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
         }
     }
 
-    private void renderDecals(Graphics2D g2, List<RoomDecal> decals) {
+    private void renderDecals(Graphics2D g2, List<RoomDecal> decals, int camX, int camY) {
         if (decals == null || decals.isEmpty()) {
             return;
         }
         Composite oldComp = g2.getComposite();
         for (RoomDecal decal : decals) {
+            int pad = Math.max(decal.width(), decal.height());
+            if (decal.x() + pad < camX || decal.x() - pad > camX + MainGame.WINDOW_WIDTH
+                    || decal.y() + pad < camY || decal.y() - pad > camY + MainGame.WINDOW_HEIGHT) {
+                continue;
+            }
             BufferedImage img = getCachedImage(decal.spritePath());
             if (img == null) {
                 continue;
@@ -1328,6 +1299,17 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
             drawDecalImage(g2, img, decal);
         }
         g2.setComposite(oldComp);
+    }
+
+    private static BufferedImage toPremultiplied(BufferedImage src) {
+        if (src == null || src.getType() == BufferedImage.TYPE_INT_ARGB_PRE) {
+            return src;
+        }
+        BufferedImage out = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_ARGB_PRE);
+        Graphics2D g = out.createGraphics();
+        g.drawImage(src, 0, 0, null);
+        g.dispose();
+        return out;
     }
 
     private BufferedImage getCachedImage(String path) {
@@ -1344,13 +1326,15 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
         }
         return decalCache.computeIfAbsent(path, p -> {
             BufferedImage raw = AssetLoader.loadImage(p);
-            if (raw != null && needsFloor1FloorTint(p)) {
-                return applyRgbTint(raw, floor1TintR, floor1TintG, floor1TintB);
+            if (raw == null) {
+                return null;
             }
-            if (raw != null && p.startsWith("/floor1/tiles_addon/wall_wallpaper_")) {
-                return harmonizeFloor1WallTile(raw);
+            if (needsFloor1FloorTint(p)) {
+                raw = applyRgbTint(raw, floor1TintR, floor1TintG, floor1TintB);
+            } else if (p.startsWith("/floor1/tiles_addon/wall_wallpaper_")) {
+                raw = harmonizeFloor1WallTile(raw);
             }
-            return raw;
+            return toPremultiplied(raw);
         });
     }
 
@@ -1611,11 +1595,12 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
     private void renderEntitiesAndPropsYSorted(Graphics2D g2, Room room, Player player, long playerDeathElapsedMs) {
         record RenderEntry(int sortY, Runnable draw) {}
         List<RenderEntry> entries = new ArrayList<>();
-
         for (SpecimenContainer container : room.getSpecimenContainers()) {
             Rectangle bounds = container.getBounds();
             entries.add(new RenderEntry(bounds.y + bounds.height, () -> renderSpecimenContainer(g2, container, bounds)));
         }
+
+
 
         for (RoomProp prop : room.getProps()) {
             BufferedImage sprite = getCachedImage(prop.spriteKey());
@@ -1745,7 +1730,7 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
 
     /** Pre-bakes a soft organic carpet wear smudge to break up repeating floor tiles. */
     private BufferedImage createFloorWearPatch(int size) {
-        BufferedImage patch = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage patch = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB_PRE);
         Graphics2D g = patch.createGraphics();
         float center = size / 2.0f;
         g.setPaint(new RadialGradientPaint(
@@ -1781,18 +1766,19 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
     }
 
     private static BufferedImage rotate90Clockwise(BufferedImage src) {
+        if (src == null) {
+            return null;
+        }
         int width = src.getWidth();
         int height = src.getHeight();
-
-        int type = (src.getType() == 0) ? BufferedImage.TYPE_INT_ARGB : src.getType();
+        int type = (src.getType() == 0) ? BufferedImage.TYPE_INT_ARGB_PRE : src.getType();
         BufferedImage dest = new BufferedImage(height, width, type);
-
-        AffineTransform transform = new AffineTransform();
-        transform.translate(height, 0);
-        transform.rotate(Math.PI / 2);
-
-        AffineTransformOp op = new AffineTransformOp(transform, AffineTransformOp.TYPE_BILINEAR);
-        return op.filter(src, dest);
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                dest.setRGB(height - 1 - y, x, src.getRGB(x, y));
+            }
+        }
+        return dest;
     }
 
     public LightSystem getLightSystem() { return lightSystem; }
@@ -1864,51 +1850,6 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
             vfxG.dispose();
         }
     }
-    private BufferedImage[] loadCustomFrames(String prefix, int frameCount) {
-    if (prefix == null || frameCount <= 0) return null;
-    String key = prefix + "#" + frameCount;
-    if (customSpriteCache.containsKey(key)) {
-        BufferedImage[] cached = customSpriteCache.get(key);
-        return cached.length > 0 ? cached : null;
-    }
-
-    BufferedImage[] frames = new BufferedImage[frameCount];
-    String cleanPrefix = prefix.startsWith("/") ? prefix : "/" + prefix;
-
-    for (int i = 0; i < frameCount; i++) {
-        String p1 = cleanPrefix + "_" + i + ".png";
-        String p2 = String.format("%s_%02d.png", cleanPrefix, i + 1);
-        BufferedImage img = readSingleImage(p1);
-        if (img == null) {
-            img = readSingleImage(p2);
-        }
-        if (img == null) {
-            customSpriteCache.put(key, new BufferedImage[0]);
-            return null;
-        }
-        frames[i] = img;
-    }
-
-    customSpriteCache.put(key, frames);
-    return frames;
-}
-
-private BufferedImage readSingleImage(String cleanPath) {
-    try (java.io.InputStream is = getClass().getResourceAsStream(cleanPath)) {
-        if (is != null) {
-            return javax.imageio.ImageIO.read(is);
-        }
-    } catch (java.io.IOException ignored) {
-    }
-    java.io.File file = new java.io.File("assets", cleanPath.substring(1));
-    if (file.exists()) {
-        try {
-            return javax.imageio.ImageIO.read(file);
-        } catch (java.io.IOException ignored) {
-        }
-    }
-    return null;
-}
 
     private void renderCombatTelegraphs(Graphics2D g2, Room room, Player player) {
         if (room == null) {

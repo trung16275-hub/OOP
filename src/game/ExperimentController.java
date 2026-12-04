@@ -68,13 +68,14 @@ public final class ExperimentController {
     public boolean tryInsertKey(Rectangle playerBounds) {
         if (world.getCurrentRoom() != exitRoom || !terminal.canInsertKey(carryingKey, playerBounds)) return false;
 
-        SpecimenContainer specimen = releaseOrder.get(getKeysInserted());
-        if (specimen.getType() != SpecimenType.DULLER && !spawnEscapee(specimen.getType())) return false;
-
-        // Mỗi lần cắm khóa chuyển đúng một buồng sang trạng thái vỡ, kể cả khi ở xa.
+        int inserted = getKeysInserted();
+        if (inserted < releaseOrder.size()) {
+            SpecimenContainer specimen = releaseOrder.get(inserted);
+            if (specimen.getType() != SpecimenType.DULLER && !spawnEscapee(specimen.getType())) return false;
+            specimen.release();
+        }
         terminal.insertKey();
         carryingKey = false;
-        specimen.release();
         if (terminal.isUnlocked()) world.unlockBossRoom();
         return true;
     }
@@ -113,8 +114,4 @@ public final class ExperimentController {
         }
         return false;
     }
-<<<<<<< HEAD
 }
-=======
-}
->>>>>>> origin/floor3_ver1

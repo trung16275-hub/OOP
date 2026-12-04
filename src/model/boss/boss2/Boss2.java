@@ -3,10 +3,16 @@ package model.boss.boss2;
 
 import audio.SoundId;
 import audio.SoundService;
+import model.Enemy;
 import model.boss.Boss;
 import model.Projectile;
+import model.pickup.FirearmPickup;
+import model.pickup.Pickup;
 import model.player.Player;
+import model.prop.RoomProp;
+import model.weapon.firearm.Ak47;
 import map.Room;
+import java.awt.Point;
 import java.util.List;
 
 public class Boss2 extends Boss {
@@ -347,6 +353,29 @@ public class Boss2 extends Boss {
                 createMinionAt(room, getX() - 10, getY() + 28),
                 createMinionAt(room, getX() + 65, getY() + 28)
         );
+    }
+
+    @Override
+    public List<Pickup> createDeathDrops(Room room) {
+        return createFinalAk47Drop(this, room);
+    }
+
+    static List<Pickup> createFinalAk47Drop(Enemy source, Room room) {
+        if (room == null) {
+            return List.of();
+        }
+        boolean lastBoss2Entity = room.getEnemies().stream()
+                .noneMatch(e -> e != source && (e instanceof Boss2 || e instanceof Boss2Minion));
+        if (!lastBoss2Entity) {
+            return List.of();
+        }
+        int propW = 48;
+        int propH = 48;
+        Point spot = room.findDropPosition(source.getCenterX(), source.getCenterY(), propW, propH, true);
+        return List.of(new FirearmPickup(
+                new RoomProp("/pickups/ak47.png", spot.x, spot.y, propW, propH, false),
+                new Ak47(true)
+        ));
     }
 
     private Boss2Minion createMinionAt(Room room, double spawnX, double spawnY) {

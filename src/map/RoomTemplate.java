@@ -1,6 +1,10 @@
 package map;
 
 import game.ExitTerminal;
+import model.prop.SpecimenContainer;
+import model.prop.SpecimenType;
+import screens.lighting.LightSource;
+import java.awt.Color;
 import model.pickup.AmmoPickup;
 import model.pickup.BandagePickup;
 import model.pickup.ContainerPickup;
@@ -8,11 +12,7 @@ import model.pickup.KevlarArmorPickup;
 import model.pickup.NotePickup;
 import model.pickup.Pickup;
 import model.prop.RoomProp;
-import model.prop.SpecimenContainer;
-import model.prop.SpecimenType;
-import screens.lighting.LightSource;
 
-import java.awt.Color;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.ArrayList;
@@ -782,28 +782,30 @@ public final class RoomTemplate {
     // FLOOR 3: LEVEL_3_OFFICE ("The Office")
     // =========================================================================
 
-    static void applySpecimenRoomLayout(Room room) {
+    private static void applySpecimenRoomLayout(Room room) {
         int centerX = room.getWidth() * Room.TILE_SIZE / 2;
-        int tankY = (room.getPadY() + 4) * Room.TILE_SIZE + 48;
+        int centerY = room.getCenterSpawnPosition(0, 0).y;
+        int top = (room.getPadY() + 5) * Room.TILE_SIZE;
         int tankSize = 96;
-        // Hai dãy để trống giữa phòng, bao gồm vị trí xuất phát và chỗ nhặt vũ khí.
-        int[] offsets = {-360, -248, 152, 264};
-        SpecimenType[] specimens = SpecimenType.values();
-        List<SpecimenContainer> containers = new ArrayList<>();
-        for (int i = 0; i < specimens.length; i++) {
-            int tankX = centerX + offsets[i];
-            containers.add(new SpecimenContainer(specimens[i], tankX, tankY, tankSize, tankSize));
-            int floorY = (tankY + tankSize) / Room.TILE_SIZE;
-            for (int tx = tankX / Room.TILE_SIZE; tx < (tankX + tankSize) / Room.TILE_SIZE; tx++) {
-                room.setFloorTileOverride(tx, floorY, "/floor3/tiles/floor_linoleum_hazard_trim.png");
-            }
-            room.addLight(new LightSource(LightSource.Type.POINT,
-                    tankX + tankSize / 2.0, tankY + tankSize, 118f,
-                    new Color(86, 204, 205), 0.57f, false));
-        }
+        int bottom = 2 * centerY - top - tankSize;
+        int left = centerX - 5 * Room.TILE_SIZE - tankSize / 2;
+        int right = centerX + 5 * Room.TILE_SIZE - tankSize / 2;
+        List<SpecimenContainer> containers = List.of(
+                new SpecimenContainer(SpecimenType.DULLER, left, top, tankSize, tankSize),
+                new SpecimenContainer(SpecimenType.FACELING, left, bottom, tankSize, tankSize),
+                new SpecimenContainer(SpecimenType.WRETCH, right, top, tankSize, tankSize),
+                new SpecimenContainer(SpecimenType.DUCK, right, bottom, tankSize, tankSize));
         room.setSpecimenContainers(containers);
+
+        for (SpecimenContainer container : containers) {
+            Rectangle bounds = container.getBounds();
+            room.addLight(new LightSource(LightSource.Type.POINT,
+                    bounds.getCenterX(), bounds.getCenterY(), 118f,
+                    new Color(125, 199, 218), 0.57f, false));
+        }
         room.addLight(new LightSource(LightSource.Type.OVERHEAD_PANEL,
-                centerX, tankY + 150, 195f, new Color(102, 166, 219), 0.53f, false));
+                centerX, centerY,
+                195f, new Color(148, 184, 218), 0.44f, false));
     }
 
     static ExitTerminal applyExitRoomLayout(Room room) {
@@ -836,16 +838,13 @@ public final class RoomTemplate {
             return pickupAnchors;
         }
 
-        paintFloor3TilesAndWalls(room, rand, worldMap);
-
         Room.RoomType type = room.getRoomType();
         if (type == Room.RoomType.SPAWN) {
-            addFloor3SpawnRoomProps(room, rand);
-            addSpawnNote(room);
-            addOfficeClutter(room, rand, worldMap);
+            applySpecimenRoomLayout(room);
             return pickupAnchors;
         }
 
+        paintFloor3TilesAndWalls(room, rand, worldMap);
         String[] pattern;
         boolean allowMirror = true;
         if (type == Room.RoomType.BOSS) {
@@ -1033,6 +1032,7 @@ public final class RoomTemplate {
         int floorMinX = room.getPadX() + 2;
         int floorMaxX = room.getWidth() - room.getPadX() - 3;
         int floorMinY = room.getPadY() + 4;
+
         RoomProp plant = new RoomProp("/floor3/props_addon/prop_potted_dead_plant.png",
                 (floorMinX + 2) * Room.TILE_SIZE,
                 (floorMinY + 2) * Room.TILE_SIZE,
@@ -1315,17 +1315,31 @@ public final class RoomTemplate {
     private static void addContainerPickup(Room room, RoomProp prop, String openSpritePath,
                                            Random rand, AmmoPickup.Kind ammoKind, boolean allowNotes) {
         Pickup contents = switch (rand.nextInt(4)) {
-            case 0 -> new AmmoPickup(prop.x(), prop.y(), ammoKind);
+            case 0 -> new AmmoPickup(prop.x(), prop.y(), pickContainerAmmoKind(ammoKind, rand));
             case 1 -> new BandagePickup(prop.x(), prop.y());
             case 2 -> new KevlarArmorPickup(prop.x(), prop.y());
             default -> {
-                if (!allowNotes) yield new AmmoPickup(prop.x(), prop.y(), ammoKind);
+                if (!allowNotes) yield new AmmoPickup(prop.x(), prop.y(), pickContainerAmmoKind(ammoKind, rand));
                 yield rand.nextBoolean()
                         ? new NotePickup(prop.x(), prop.y(), "shift_log", "Ghi chép ca trực")
                         : new NotePickup(prop.x(), prop.y(), "lost_memo", "Tờ nhắn để lại");
             }
         };
         room.getPickups().add(new ContainerPickup(prop, openSpritePath, contents));
+    }
+
+    private static AmmoPickup.Kind pickContainerAmmoKind(AmmoPickup.Kind primaryKind, Random rand) {
+        int roll = rand.nextInt(100);
+        if (primaryKind == AmmoPickup.Kind.SHOTGUN) {
+            return roll < 60 ? AmmoPickup.Kind.SHOTGUN : AmmoPickup.Kind.PISTOL;
+        }
+        if (primaryKind == AmmoPickup.Kind.AK47) {
+            if (roll < 60) {
+                return AmmoPickup.Kind.AK47;
+            }
+            return roll < 85 ? AmmoPickup.Kind.SHOTGUN : AmmoPickup.Kind.PISTOL;
+        }
+        return primaryKind;
     }
 
     private static boolean canPlaceWallDecal(Room room, RoomDecal decal) {

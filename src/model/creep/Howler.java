@@ -4,16 +4,24 @@ import audio.SoundId;
 import audio.SoundService;
 import map.Room;
 import model.Combatant;
+import model.pickup.AmmoPickup;
+import model.pickup.BandagePickup;
+import model.pickup.Pickup;
 import model.player.Player;
+
+import java.awt.Point;
+import java.util.List;
+import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Floor 1 glass-cannon corridor sprinter: screeches on first sight, then weaves rapidly toward the player.
  */
 public class Howler extends Creep {
 
-    private static final int MAX_HP = 35;
+    private static final int MAX_HP = 30;
     private static final int BASE_SPEED = 2;
-    private static final int DAMAGE = 10;
+    private static final int DAMAGE = 6;
 
     private static final double DETECTION_RANGE = 340.0;
     private static final double HITBOX_RADIUS = 22.0;
@@ -27,6 +35,10 @@ public class Howler extends Creep {
 
     private static final int DEATH_FRAME_COUNT = 4;
     private static final int DEATH_FRAME_DURATION_MS = 110;
+    private static final double AMMO_DROP_CHANCE = 0.40;
+    private static final double BANDAGE_DROP_CHANCE = 0.25;
+    private static final int MIN_AMMO_DROP = 10;
+    private static final int MAX_AMMO_DROP = 15;
 
     private final boolean keyAmbush;
     private boolean darknessStunned;
@@ -197,5 +209,25 @@ public class Howler extends Creep {
             deathAnimationStartMs = System.currentTimeMillis();
         }
         return System.currentTimeMillis() - deathAnimationStartMs >= (long) DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_MS;
+    }
+
+    @Override
+    public List<Pickup> createDeathDrops(Room room) {
+        return createDeathDrops(room, ThreadLocalRandom.current());
+    }
+
+    List<Pickup> createDeathDrops(Room room, Random rng) {
+        double roll = rng.nextDouble();
+        if (roll >= AMMO_DROP_CHANCE + BANDAGE_DROP_CHANCE) {
+            return List.of();
+        }
+        Point spot = room != null
+                ? room.findDropPosition(getCenterX(), getCenterY(), 32, 30, false)
+                : new Point((int) Math.round(getCenterX() - 16), (int) Math.round(getCenterY() - 15));
+        if (roll < AMMO_DROP_CHANCE) {
+            int rounds = MIN_AMMO_DROP + rng.nextInt(MAX_AMMO_DROP - MIN_AMMO_DROP + 1);
+            return List.of(new AmmoPickup(spot.x, spot.y, rounds, AmmoPickup.Kind.PISTOL));
+        }
+        return List.of(new BandagePickup(spot.x, spot.y));
     }
 }

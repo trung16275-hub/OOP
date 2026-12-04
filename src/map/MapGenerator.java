@@ -1,11 +1,8 @@
 package map;
 
-<<<<<<< HEAD
-import game.SteamHazard;
-=======
 import game.ExperimentController;
 import game.ExitTerminal;
->>>>>>> origin/floor3_ver1
+import model.hazard.SteamHazard;
 import model.Enemy;
 import model.boss.Boss1;
 import model.boss.Boss4;
@@ -17,21 +14,16 @@ import model.creep.ScaldHound;
 import model.creep.Stalker;
 import model.creep.Wretch;
 import model.pickup.AmmoPickup;
-<<<<<<< HEAD
-import model.pickup.BossKeyPickup;
+import model.pickup.key.KeyPickup;
 import model.pickup.FirearmPickup;
-import model.pickup.FloorKeyPickup;
+import model.pickup.key.Floor1KeyPickup;
+import model.pickup.key.Floor2KeyPickup;
+import model.pickup.key.Floor3KeyPickup;
 import model.pickup.NotePickup;
 import model.pickup.AntidotePickup;
-import model.pickup.WeaponPickup;
 import model.player.Player;
-=======
-import model.pickup.Floor3KeyPickup;
-import model.pickup.NotePickup;
->>>>>>> origin/floor3_ver1
 import model.prop.RoomProp;
 import model.weapon.firearm.Pistol;
-import model.weapon.melee.Bat;
 import screens.lighting.LightSource;
 
 import java.awt.*;
@@ -68,20 +60,15 @@ public class MapGenerator {
     public WorldMap generateFloor(int floorLevel, int targetRooms) {
         if (floorLevel == 1) targetRooms = Math.max(5, targetRooms);
         WorldMap map = new WorldMap(floorLevel);
-<<<<<<< HEAD
         targetRooms = Math.max(map.getKeysRequired() + 2, targetRooms);
-=======
-        if (map.getTheme() == FloorTheme.LEVEL_3_OFFICE) {
-            int normalRooms = Math.max(map.getKeysRequired(), EXPERIMENT_NOTE_IDS.size());
-            targetRooms = Math.max(targetRooms, normalRooms + 3);
-        }
->>>>>>> origin/floor3_ver1
+        if (map.getTheme() == FloorTheme.LEVEL_3_OFFICE) targetRooms = Math.max(targetRooms, map.getKeysRequired() + 3);
         int spawnX = 3;
         int spawnY = 3;
 
         // 1. Khởi tạo phòng SPAWN tại trung tâm (3, 3)
         Room spawnRoom = new Room(Room.RoomSize.SCREEN, Room.RoomType.SPAWN);
         map.addRoom(spawnX, spawnY, spawnRoom);
+
         Room exitRoom = map.getTheme() == FloorTheme.LEVEL_3_OFFICE ? reserveFloor3Exit(map, spawnRoom) : null;
         int branchTarget = exitRoom == null ? targetRooms : targetRooms - 2;
 
@@ -90,9 +77,13 @@ public class MapGenerator {
 
         // 2. Thuật toán rẽ nhánh ngẫu nhiên (Random Walk / Branching)
         Direction[] directions = Direction.values();
+        List<Direction> explorationDoors = List.of(Direction.SOUTH, Direction.WEST, Direction.EAST);
         while (roomPositions.size() < branchTarget) {
-            Point current = roomPositions.get(rand.nextInt(roomPositions.size()));
-            Direction dir = directions[rand.nextInt(directions.length)];
+            boolean placeSpawnNeighbor = exitRoom != null && roomPositions.size() <= explorationDoors.size();
+            Point current = placeSpawnNeighbor ? roomPositions.getFirst()
+                    : roomPositions.get(rand.nextInt(roomPositions.size()));
+            Direction dir = placeSpawnNeighbor ? explorationDoors.get(roomPositions.size() - 1)
+                    : directions[rand.nextInt(directions.length)];
 
             int nx = current.x + dir.getDx();
             int ny = current.y + dir.getDy();
@@ -124,7 +115,7 @@ public class MapGenerator {
             }
         }
 
-        // Hai tầng đầu vẫn dùng phòng xa nhất cho boss.
+        // Chọn 1 phòng bình thường xa spawn nhất làm boss room
         if (exitRoom == null) setBossRoom(map, spawnRoom);
 
         // Đục cửa đối xứng giữa các phòng kề nhau
@@ -132,6 +123,8 @@ public class MapGenerator {
 
         // Áp dụng layout phòng định sẵn
         applyRoomLayouts(map, floorLevel);
+
+        // Sinh quái vật vào các phòng
         if (exitRoom != null) {
             placeFloor3Pickups(map);
             ExitTerminal terminal = RoomTemplate.applyExitRoomLayout(exitRoom);
@@ -139,7 +132,6 @@ public class MapGenerator {
                     spawnRoom.getSpecimenContainers(), new Random(rand.nextLong())));
         }
 
-        // Sinh quái vật vào các phòng
         populateEnemies(map, floorLevel);
         if (floorLevel == 1) placeFloorKeys(map);
 
@@ -147,7 +139,7 @@ public class MapGenerator {
         populateLights(map);
         if (floorLevel == 1) placeFloor1Notes(map);
 
-        if (floorLevel != 1) {
+        if (floorLevel == 2) {
             List<Room> normalRooms = placeBossKeys(map);
             if (floorLevel == 2) {
                 placeFloor2Pickups(map, normalRooms);
@@ -157,7 +149,6 @@ public class MapGenerator {
         return map;
     }
 
-<<<<<<< HEAD
     private void placeFloorKeys(WorldMap map) {
         List<Room> candidates = new ArrayList<>();
         for (Room room : map.getRooms()) {
@@ -169,16 +160,12 @@ public class MapGenerator {
             List<Point> spots = room.findFloorPickupSpots();
             if (!spots.isEmpty()) {
                 Point spot = spots.get(rand.nextInt(spots.size()));
-                room.getPickups().add(new FloorKeyPickup(spot.x, spot.y, map));
+                room.getPickups().add(new Floor1KeyPickup(spot.x, spot.y, map));
                 if (placed == 0) {
                     Point pistolSpot = choosePickupSpot(room);
                     room.getPickups().add(new FirearmPickup(
                             new RoomProp("/pickups/pistol.png", pistolSpot.x, pistolSpot.y, 32, 32, false),
                             new Pistol(true)));
-                } else if (placed == 1) {
-                    Point batSpot = choosePickupSpot(room);
-                    room.getPickups().add(new WeaponPickup(
-                            batSpot.x, batSpot.y, "/pickups/weapon/item_baseball_bat.png", new Bat()));
                 }
                 if (++placed == map.getKeysRequired()) return;
             }
@@ -214,32 +201,19 @@ public class MapGenerator {
     }
 
     private List<Room> placeBossKeys(WorldMap map) {
-=======
-    private Room reserveFloor3Exit(WorldMap map, Room spawnRoom) {
-        Direction[] directions = Direction.values();
-        Direction direction = directions[rand.nextInt(directions.length)];
-        int exitX = spawnRoom.getGridX() + direction.getDx();
-        int exitY = spawnRoom.getGridY() + direction.getDy();
-        Room exitRoom = new Room(Room.RoomSize.SCREEN, Room.RoomType.EXIT);
-        // Chừa trước cặp phòng Exit–Boss để nhánh ngẫu nhiên không cần đi qua cửa khóa.
-        map.addRoom(exitX, exitY, exitRoom);
-        map.addRoom(exitX + direction.getDx(), exitY + direction.getDy(),
-                new Room(Room.RoomSize.BIG, Room.RoomType.BOSS));
-        return exitRoom;
-    }
-
-    private void placeFloor3Pickups(WorldMap map) {
->>>>>>> origin/floor3_ver1
         List<Room> rooms = new ArrayList<>();
         for (Room room : map.getRooms()) {
             if (room.getRoomType() == Room.RoomType.NORMAL) rooms.add(room);
         }
         Collections.shuffle(rooms, rand);
-<<<<<<< HEAD
         List<Room> keyRooms = rooms.subList(0, map.getKeysRequired());
         for (Room room : keyRooms) {
             Point keySpot = choosePickupSpot(room);
-            room.getPickups().add(new BossKeyPickup(keySpot.x, keySpot.y, map));
+            room.getPickups().add(switch (map.getTheme()) {
+                case LEVEL_0_LOBBY -> new Floor1KeyPickup(keySpot.x, keySpot.y, map);
+                case LEVEL_2_PIPEDREAM -> new Floor2KeyPickup(keySpot.x, keySpot.y, map);
+                case LEVEL_3_OFFICE -> new Floor3KeyPickup(keySpot.x, keySpot.y, map);
+            });
         }
         return rooms;
     }
@@ -273,8 +247,8 @@ public class MapGenerator {
 
     private void placeSteamHazards(WorldMap map) {
         for (Room room : map.getRooms()) {
-            boolean hasKey = room.getPickups().stream().anyMatch(BossKeyPickup.class::isInstance);
-            int ventsPerWall = hasKey ? 3 : 2;
+            boolean hasKey = room.getPickups().stream().anyMatch(KeyPickup.class::isInstance);
+            int ventsPerWall = hasKey ? 2 : 1;
             List<Rectangle> safeAreas = steamSafeAreas(room);
             for (Direction wall : List.of(Direction.NORTH, Direction.WEST)) {
                 placeOppositeSteamVents(room, wall, safeAreas, ventsPerWall);
@@ -372,7 +346,7 @@ public class MapGenerator {
             areas.add(spawnBounds);
         }
         for (var pickup : room.getPickups()) {
-            if (pickup instanceof BossKeyPickup) {
+            if (pickup instanceof KeyPickup) {
                 Rectangle keyArea = pickup.prop().getBounds();
                 keyArea.grow(Room.TILE_SIZE / 4, Room.TILE_SIZE / 4);
                 areas.add(keyArea);
@@ -385,7 +359,38 @@ public class MapGenerator {
         List<Point> spots = new ArrayList<>();
         for (int y = 1; y < room.getHeight() - 1; y++) {
             for (int x = 1; x < room.getWidth() - 1; x++) {
-=======
+                if (room.getTile(x, y) != TileType.FLOOR || room.isInDoorCorridor(x, y)) continue;
+                int px = x * Room.TILE_SIZE;
+                int py = y * Room.TILE_SIZE;
+                Rectangle clearance = new Rectangle(px - 8, py - 8, 48, 48);
+                if (!room.checkCollision(clearance) && room.findNearestPickup(clearance) == null) {
+                    spots.add(new Point(px + 4, py + 8));
+                }
+            }
+        }
+        if (spots.isEmpty()) throw new IllegalStateException("Không đủ chỗ đặt vật phẩm");
+        return spots.get(rand.nextInt(spots.size()));
+    }
+
+    private Room reserveFloor3Exit(WorldMap map, Room spawnRoom) {
+        Direction direction = Direction.NORTH;
+        int exitX = spawnRoom.getGridX() + direction.getDx();
+        int exitY = spawnRoom.getGridY() + direction.getDy();
+        Room exitRoom = new Room(Room.RoomSize.SCREEN, Room.RoomType.EXIT);
+        // Chừa trước cặp phòng Exit–Boss để nhánh ngẫu nhiên không cần đi qua cửa khóa.
+        exitRoom.setCleared(true);
+        map.addRoom(exitX, exitY, exitRoom);
+        map.addRoom(exitX + direction.getDx(), exitY + direction.getDy(),
+                new Room(Room.RoomSize.BIG, Room.RoomType.BOSS));
+        return exitRoom;
+    }
+
+    private void placeFloor3Pickups(WorldMap map) {
+        List<Room> rooms = new ArrayList<>();
+        for (Room room : map.getRooms()) {
+            if (room.getRoomType() == Room.RoomType.NORMAL) rooms.add(room);
+        }
+        Collections.shuffle(rooms, rand);
         int placed = 0;
         for (Room room : rooms) {
             List<Point> spots = findFloor3PickupSpots(room);
@@ -419,26 +424,16 @@ public class MapGenerator {
         List<Point> spots = new ArrayList<>();
         for (int y = room.getPadY() + 4; y < room.getHeight() - room.getPadY() - 2; y++) {
             for (int x = room.getPadX() + 2; x < room.getWidth() - room.getPadX() - 2; x++) {
->>>>>>> origin/floor3_ver1
                 if (room.getTile(x, y) != TileType.FLOOR || room.isInDoorCorridor(x, y)) continue;
                 int px = x * Room.TILE_SIZE;
                 int py = y * Room.TILE_SIZE;
                 Rectangle clearance = new Rectangle(px - 8, py - 8, 48, 48);
                 if (!room.checkCollision(clearance) && room.findNearestPickup(clearance) == null) {
-<<<<<<< HEAD
-                    spots.add(new Point(px + 4, py + 8));
-                }
-            }
-        }
-        if (spots.isEmpty()) throw new IllegalStateException("Không đủ chỗ đặt vật phẩm");
-        return spots.get(rand.nextInt(spots.size()));
-=======
                     spots.add(new Point(px + 4, py + 4));
                 }
             }
         }
         return spots;
->>>>>>> origin/floor3_ver1
     }
 
     private int countAdjacentRooms(WorldMap map, int gx, int gy) {
@@ -462,6 +457,8 @@ public class MapGenerator {
 
                 Room neighbor = map.getRoom(nx, ny);
                 if (neighbor != null) {
+                    if ((r == exitRoom && neighbor.getRoomType() == Room.RoomType.NORMAL)
+                            || (neighbor == exitRoom && r.getRoomType() == Room.RoomType.NORMAL)) continue;
                     // Tầng 3 chỉ có cửa từ Exit vào Boss, kể cả khi phòng khác nằm kề Boss.
                     if (exitRoom != null
                             && ((r.getRoomType() == Room.RoomType.BOSS && neighbor != exitRoom)
@@ -470,7 +467,10 @@ public class MapGenerator {
                     if (!r.getDoors().containsKey(dir)) {
                         int offset;
 
-                        if (dir == Direction.NORTH || dir == Direction.SOUTH) {
+                        if ((r.getRoomType() == Room.RoomType.SPAWN && neighbor == exitRoom)
+                                || (r == exitRoom && neighbor.getRoomType() == Room.RoomType.SPAWN)) {
+                            offset = r.getWidth() / 2;
+                        } else if (dir == Direction.NORTH || dir == Direction.SOUTH) {
                             int minX = r.getPadX() + 3;
                             int maxX = r.getWidth() - r.getPadX() - 4;
                             offset = minX + rand.nextInt(Math.max(1, maxX - minX + 1));
@@ -524,7 +524,6 @@ private void populateEnemies(WorldMap map, int floorLevel) {
             r.setCleared(false);
 
         } else if (r.getRoomType() == Room.RoomType.NORMAL) {
-<<<<<<< HEAD
             Enemy creep = switch (floorLevel) {
                 case 2 -> switch (creepSpawned) {
                     case 0 -> new Wretch();
@@ -541,31 +540,16 @@ private void populateEnemies(WorldMap map, int floorLevel) {
                 };
                 default -> null;
             };
-=======
-            Enemy creep = null;
-
-            if (floorLevel == 1 && creepSpawned == 0) {
-                creep = new AttackCreep();
-            } else if (floorLevel == 2) {
-                if (creepSpawned == 0) {
-                    creep = new Wretch();
-                } else if (creepSpawned == 1) {
-                    creep = new Deathmoth();
-                }
-            }
->>>>>>> origin/floor3_ver1
 
             if (creep != null) {
                 spawnCreep(r, creep);
                 creepSpawned++;
             } else {
                 r.setCleared(true);
-                if (floorLevel == 3) r.openDoors();
             }
 
         } else {
             r.setCleared(true);
-            if (r.getRoomType() == Room.RoomType.EXIT) r.openDoors();
         }
     }
 }
@@ -587,9 +571,7 @@ private void populateEnemies(WorldMap map, int floorLevel) {
                 case LEVEL_0_LOBBY -> RoomTemplate.applyFloor1Layout(r, rand, map);
                 case LEVEL_2_PIPEDREAM -> RoomTemplate.applyFloor2Layout(r, rand, ammoKind, map);
                 case LEVEL_3_OFFICE -> {
-                    if (r.getRoomType() == Room.RoomType.SPAWN) {
-                        RoomTemplate.applySpecimenRoomLayout(r);
-                    } else if (r.getRoomType() != Room.RoomType.EXIT) {
+                    if (r.getRoomType() != Room.RoomType.EXIT) {
                         RoomTemplate.applyFloor3Layout(r, rand, ammoKind, map);
                     }
                 }
@@ -606,7 +588,6 @@ private void populateEnemies(WorldMap map, int floorLevel) {
             int wallY = (r.getPadY() + 2) * Room.TILE_SIZE;
             boolean isBoss = r.getRoomType() == Room.RoomType.BOSS;
             boolean nearBoss = map.isConnectedToBoss(r);
-            boolean finalBoss = theme == FloorTheme.LEVEL_3_OFFICE && isBoss;
 
             int wallLightCount = (r.getWidth() - r.getPadX() * 2 <= 22) ? 1 : 2;
             if (r.getRoomSize() == Room.RoomSize.BIG) {
@@ -624,8 +605,8 @@ private void populateEnemies(WorldMap map, int floorLevel) {
                     continue;
                 }
 
-                if (theme == FloorTheme.LEVEL_2_PIPEDREAM || finalBoss) {
-                    boolean emergencyRed = finalBoss || isBoss || (nearBoss && i == 0);
+                if (theme == FloorTheme.LEVEL_2_PIPEDREAM) {
+                    boolean emergencyRed = isBoss || (nearBoss && i == 0);
                     LightSource.Type lampType = emergencyRed
                             ? LightSource.Type.BULKHEAD_RED
                             : LightSource.Type.BULKHEAD_AMBER;
@@ -660,7 +641,7 @@ private void populateEnemies(WorldMap map, int floorLevel) {
 
             int maxLightCount = r.getRoomSize() == Room.RoomSize.BIG ? 5 : 3;
             int curLightCount = 0;
-            Color poolTint = ((theme == FloorTheme.LEVEL_2_PIPEDREAM || finalBoss) && isBoss)
+            Color poolTint = (theme == FloorTheme.LEVEL_2_PIPEDREAM && isBoss)
                     ? new Color(255, 130, 110)
                     : theme.getLightTint();
 
@@ -695,7 +676,7 @@ private void populateEnemies(WorldMap map, int floorLevel) {
             }
 
             // Floor 3 accent point lights: lit/flickering vending machines & eerie void wall cracks
-            if (theme == FloorTheme.LEVEL_3_OFFICE && !finalBoss) {
+            if (theme == FloorTheme.LEVEL_3_OFFICE) {
                 for (RoomProp prop : r.getProps()) {
                     if (prop.spriteKey().contains("vending_machine_on")
                             || prop.spriteKey().contains("vending_machine_flicker")) {

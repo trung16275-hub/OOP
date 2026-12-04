@@ -12,17 +12,48 @@ import model.weapon.Weapon;
 /** An ammo box placed in a room. */
 public record AmmoPickup(RoomProp prop, int rounds, Kind kind) implements Pickup {
     public enum Kind {
-        PISTOL("Pistol"),
-        AK47("AK47");
+        PISTOL("Pistol", "/pickups/ammor.png", 15, 32, 30),
+        SHOTGUN("Shotgun", "/pickups/pickup_ammo_shells.png", 8, 26, 32),
+        AK47("AK47", "/pickups/pickup_ammo_rifle.png", 30, 32, 30);
 
         private final String weaponName;
+        private final String spritePath;
+        private final int defaultRounds;
+        private final int propWidth;
+        private final int propHeight;
 
-        Kind(String weaponName) {
+        Kind(String weaponName, String spritePath, int defaultRounds, int propWidth, int propHeight) {
             this.weaponName = weaponName;
+            this.spritePath = spritePath;
+            this.defaultRounds = defaultRounds;
+            this.propWidth = propWidth;
+            this.propHeight = propHeight;
+        }
+
+        public String spritePath() {
+            return spritePath;
+        }
+
+        public int defaultRounds() {
+            return defaultRounds;
+        }
+
+        public int propWidth() {
+            return propWidth;
+        }
+
+        public int propHeight() {
+            return propHeight;
         }
 
         public static Kind forFloor(int floorLevel) {
-            return floorLevel == FloorTheme.LEVEL_3_OFFICE.getFloorLevel() ? AK47 : PISTOL;
+            if (floorLevel == FloorTheme.LEVEL_2_PIPEDREAM.getFloorLevel()) {
+                return SHOTGUN;
+            }
+            if (floorLevel == FloorTheme.LEVEL_3_OFFICE.getFloorLevel()) {
+                return AK47;
+            }
+            return PISTOL;
         }
     }
 
@@ -31,12 +62,16 @@ public record AmmoPickup(RoomProp prop, int rounds, Kind kind) implements Pickup
 
     public AmmoPickup {
         if (rounds < 1 || rounds > MAX_ROUNDS) {
-            throw new IllegalArgumentException("Ammo box must contain 1 to 5 rounds.");
+            throw new IllegalArgumentException("Ammo box must contain 1 to " + MAX_ROUNDS + " rounds.");
         }
     }
 
     public AmmoPickup(int x, int y, Kind kind) {
-        this(new RoomProp(SPRITE_PATH, x, y, 32, 30, false), MAX_ROUNDS, kind);
+        this(x, y, kind.defaultRounds(), kind);
+    }
+
+    public AmmoPickup(int x, int y, int rounds, Kind kind) {
+        this(new RoomProp(kind.spritePath(), x, y, kind.propWidth(), kind.propHeight(), false), rounds, kind);
     }
 
     @Override
