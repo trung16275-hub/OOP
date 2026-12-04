@@ -35,11 +35,16 @@ public abstract class KeyPickup implements Pickup {
     @Override
     public final Pickup collect(Player player, List<Weapon> weapons) {
         if (!collected) {
+            if (!canCollect()) return this;
             collected = true;
             world.collectKey();
             onCollected(player);
         }
         return null;
+    }
+
+    protected boolean canCollect() {
+        return true;
     }
 
     protected void onCollected(Player player) {

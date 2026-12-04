@@ -9,6 +9,33 @@ import java.util.function.Consumer;
 
 // File: src/enemy/Enemy.java
 public abstract class Enemy extends Combatant {
+    private long stunEndsAtNanos = System.nanoTime();
+
+    public void stun(long durationNanos) {
+        stunEndsAtNanos = Math.max(stunEndsAtNanos, System.nanoTime() + durationNanos);
+    }
+
+    public boolean isStunned() {
+        return !isDead() && System.nanoTime() < stunEndsAtNanos;
+    }
+
+    @Override
+    protected final boolean canApplyKnockback() {
+        return !isStunned();
+    }
+
+    public final String getRenderAnimState() {
+        return isVisiblyStunned() ? "idle" : getAnimState();
+    }
+
+    public boolean isVisiblyStunned() {
+        return isStunned();
+    }
+
+    @Override
+    public void move(double dx, double dy, Room room) {
+        if (!isStunned()) super.move(dx, dy, room);
+    }
     private int baseDamage;
     private double detectionRange ;
     private double hitboxRadius = -1;
@@ -17,7 +44,7 @@ public abstract class Enemy extends Combatant {
     private boolean hasContactAttacked = false;
 
     public void tryContactAttack(Player player) {
-        if (player == null || player.isDead() || isDead()) {
+        if (player == null || player.isDead() || isDead() || isStunned()) {
             return;
         }
 

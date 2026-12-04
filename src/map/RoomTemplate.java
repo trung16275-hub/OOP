@@ -1,5 +1,10 @@
 package map;
 
+import game.ExitTerminal;
+import model.prop.SpecimenContainer;
+import model.prop.SpecimenType;
+import screens.lighting.LightSource;
+import java.awt.Color;
 import model.pickup.AmmoPickup;
 import model.pickup.BandagePickup;
 import model.pickup.ContainerPickup;
@@ -777,6 +782,46 @@ public final class RoomTemplate {
     // FLOOR 3: LEVEL_3_OFFICE ("The Office")
     // =========================================================================
 
+    private static void applySpecimenRoomLayout(Room room) {
+        int centerX = room.getWidth() * Room.TILE_SIZE / 2;
+        int centerY = room.getCenterSpawnPosition(0, 0).y;
+        int top = (room.getPadY() + 5) * Room.TILE_SIZE;
+        int tankSize = 96;
+        int bottom = 2 * centerY - top - tankSize;
+        int left = centerX - 5 * Room.TILE_SIZE - tankSize / 2;
+        int right = centerX + 5 * Room.TILE_SIZE - tankSize / 2;
+        List<SpecimenContainer> containers = List.of(
+                new SpecimenContainer(SpecimenType.DULLER, left, top, tankSize, tankSize),
+                new SpecimenContainer(SpecimenType.FACELING, left, bottom, tankSize, tankSize),
+                new SpecimenContainer(SpecimenType.WRETCH, right, top, tankSize, tankSize),
+                new SpecimenContainer(SpecimenType.DUCK, right, bottom, tankSize, tankSize));
+        room.setSpecimenContainers(containers);
+
+        for (SpecimenContainer container : containers) {
+            Rectangle bounds = container.getBounds();
+            room.addLight(new LightSource(LightSource.Type.POINT,
+                    bounds.getCenterX(), bounds.getCenterY(), 118f,
+                    new Color(125, 199, 218), 0.57f, false));
+        }
+        room.addLight(new LightSource(LightSource.Type.OVERHEAD_PANEL,
+                centerX, centerY,
+                195f, new Color(148, 184, 218), 0.44f, false));
+    }
+
+    static ExitTerminal applyExitRoomLayout(Room room) {
+        int width = 66;
+        int height = 58;
+        Point position = room.getCenterSpawnPosition(width, height);
+        ExitTerminal terminal = new ExitTerminal(new RoomProp("/floor3/props/monitor_crt_phosphor.png",
+                position.x, position.y, width, height, true));
+        room.addProp(terminal.getProp());
+        room.addLight(new LightSource(LightSource.Type.POINT,
+                position.x + width / 2.0, position.y + height, 105f,
+                new Color(97, 223, 166), 0.55f, false));
+
+        return terminal;
+    }
+
     /** Overload kept for backwards compatibility without a WorldMap reference. */
     public static List<Point> applyFloor3Layout(Room room, Random rand, AmmoPickup.Kind ammoKind) {
         return applyFloor3Layout(room, rand, ammoKind, null);
@@ -793,16 +838,13 @@ public final class RoomTemplate {
             return pickupAnchors;
         }
 
-        paintFloor3TilesAndWalls(room, rand, worldMap);
-
         Room.RoomType type = room.getRoomType();
         if (type == Room.RoomType.SPAWN) {
-            addFloor3SpawnRoomProps(room, rand);
-            addSpawnNote(room);
-            addOfficeClutter(room, rand, worldMap);
+            applySpecimenRoomLayout(room);
             return pickupAnchors;
         }
 
+        paintFloor3TilesAndWalls(room, rand, worldMap);
         String[] pattern;
         boolean allowMirror = true;
         if (type == Room.RoomType.BOSS) {

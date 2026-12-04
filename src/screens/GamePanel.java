@@ -2,6 +2,7 @@ package screens;
 
 import audio.SoundId;
 import audio.SoundService;
+import game.ExperimentController;
 import game.MainGame;
 import map.Direction;
 import map.FloorTheme;
@@ -147,6 +148,8 @@ public class GamePanel extends JPanel implements Runnable {
                 if (darkness.updateJumpscare(seconds)) endGame();
                 return;
             }
+            ExperimentController experiment = worldMap.getExperiment();
+            if (experiment != null) experiment.update(now);
             updateFloorInfection(now);
             updateSteamHazards(now);
             if (keyH.consumeMutePress()) {
@@ -320,7 +323,7 @@ public class GamePanel extends JPanel implements Runnable {
         double previousY = player.getY();
         player.updateMovement(moveX, moveY, room);
         if (stopForDarknessDeath()) return;
-        if (keyH.consumePickupPress()) {
+        if (keyH.consumePickupPress() && !tryInsertExperimentKey()) {
             if (worldMap.tryUnlockBossRoom(player.getMovementBounds())) {
                 SoundService.play(SoundId.WORLD_DOOR_UNLOCK);
             } else {
@@ -419,6 +422,9 @@ public class GamePanel extends JPanel implements Runnable {
                 if (e instanceof Howler howler && howler.isKeyAmbush()) {
                     howler.setDarknessStunned(stunHowlers);
                 }
+                if (e.isStunned()) {
+                    continue;
+                }
                 e.updateBehavior(player, room);
                 // Deathmoth tạo đạn bụi độc
 if (e instanceof Deathmoth deathmoth) {
@@ -497,6 +503,14 @@ if (e instanceof Deathmoth deathmoth) {
 
     }
 
+    private boolean tryInsertExperimentKey() {
+        ExperimentController experiment = worldMap.getExperiment();
+        if (experiment == null || !experiment.tryInsertKey(player.getMovementBounds())) return false;
+        player.startInteractAnimation();
+        SoundService.play(worldMap.isBossRoomUnlocked() ? SoundId.WORLD_DOOR_UNLOCK : SoundId.UI_CLICK);
+        return true;
+    }
+
     private void createFloor() {
         darkness.reset();
         lastInfectionTickNanos = 0;
@@ -522,7 +536,9 @@ if (e instanceof Deathmoth deathmoth) {
             player.setX(spawnCenter.x);
             player.setY(spawnCenter.y);
             player.syncFlashlightPosition();
-            room.getPickups().addAll(StartingLoadout.createFloorLoadout(player, weapons, currentFloor));
+            if (worldMap.getExperiment() == null) {
+                room.getPickups().addAll(StartingLoadout.createFloorLoadout(player, weapons, currentFloor));
+            }
 
         }
     }

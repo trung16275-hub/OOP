@@ -36,6 +36,11 @@ public class Weapon {
         return 0;
     }
 
+    /** Adds a matching pickup to this weapon's existing inventory slot when supported. */
+    public boolean tryStack(Weapon incoming) {
+        return false;
+    }
+
     public boolean tryAttack(Player attacker, Room room, Consumer<Projectile> spawnProjectile) {
         return false;
     }

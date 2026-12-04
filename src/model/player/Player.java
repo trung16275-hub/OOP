@@ -6,6 +6,7 @@ import map.Room;
 
 import model.Combatant;
 import model.Enemy;
+import model.weapon.AlmondWater;
 import model.weapon.Weapon;
 import screens.lighting.LightSource;
 
@@ -331,7 +332,10 @@ public class Player extends Combatant {
         if (weapon != null) {
             requestAction(weapon.getAttackCooldownNanos(), (room, spawnProjectile) -> {
                 boolean attacked = weapon.tryAttack(this, room, spawnProjectile);
-                if (attacked) {
+                if (attacked && weapon instanceof AlmondWater) {
+                    stopAttackAnimation();
+                    startInteractAnimation();
+                } else if (attacked) {
                     playAttackAnimation(320);
                 } else {
                     stopAttackAnimation();

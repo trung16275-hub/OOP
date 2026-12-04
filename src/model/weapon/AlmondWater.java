@@ -12,12 +12,16 @@ import model.Projectile;
 import model.boss.Boss4;
 
 public class AlmondWater extends Weapon {
+    public static final String SPRITE_PATH = "/pickups/weapon/item_almondwater.png";
+    private static final int THROW_DAMAGE = 10 ;
+    private static final int BOTTLE_SIZE = 16;
+    private static final double THROW_SPEED = 10.0;
     private int usesLeft;
     private final double repelRadius;
     private final long durationNanos;
 
     public AlmondWater(int initialUses) {
-        super("Almond Water", 0);
+        super("Almond Water", THROW_DAMAGE);
         this.usesLeft = initialUses;
         this.repelRadius = 180.0;
         this.durationNanos = 4_000_000_000L;
@@ -30,19 +34,27 @@ public class AlmondWater extends Weapon {
 
     @Override
     public boolean tryAttack(Player player, Room room, Consumer<Projectile> spawnProjectile) {
-        if (player == null || room == null) {
+        if (player == null || room == null || spawnProjectile == null || !use(player, room.getEnemies())) {
             return false;
         }
-        return use(player, room.getEnemies());
+        spawnProjectile.accept(new Projectile(player.getCenterX(), player.getCenterY(),
+                player.getAimX(), player.getAimY(), THROW_SPEED, getDamage(),
+                BOTTLE_SIZE, Projectile.Kind.ALMOND_WATER));
+        return true;
+    }
+
+    @Override
+    public boolean consumeAmmo() {
+        if (usesLeft <= 0) return false;
+        usesLeft--;
+        SoundService.play(SoundId.WEAPON_ALMOND_WATER);
+        return true;
     }
 
     public boolean use(Combatant player, List<Enemy> enemies) {
-        if (usesLeft <= 0 || player == null) {
+        if (player == null || !consumeAmmo()) {
             return false;
         }
-
-        usesLeft--;
-        SoundService.play(SoundId.WEAPON_ALMOND_WATER);
 
         double centerX = player.getX() + player.getWidth() / 2.0;
         double centerY = player.getY() + player.getHeight() / 2.0;
@@ -51,6 +63,9 @@ public class AlmondWater extends Weapon {
             for (Enemy enemy : enemies) {
                 if (enemy instanceof Boss4 boss4) {
                     boss4.onAlmondWaterUsed(centerX, centerY, repelRadius, durationNanos);
+                    if (player instanceof Player target && target.isGrabbed() && !boss4.isGrabbingPlayer()) {
+                        target.setGrabbed(false);
+                    }
                 }
             }
         }
@@ -65,6 +80,13 @@ public class AlmondWater extends Weapon {
 
     public int getUsesLeft() {
         return usesLeft;
+    }
+
+    @Override
+    public boolean tryStack(Weapon incoming) {
+        if (incoming == this || !(incoming instanceof AlmondWater bottle)) return false;
+        addUses(bottle.getUsesLeft());
+        return true;
     }
 
     public double getRepelRadius() {

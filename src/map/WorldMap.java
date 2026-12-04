@@ -1,12 +1,15 @@
 package map;
 
+import game.ExitTerminal;
+import game.ExperimentController;
+
 import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.List;
 
 public class WorldMap {
     public static final int GRID_SIZE = 7;
-    private final int keysRequired = 3;
+    private final int keysRequired;
 
     private FloorTheme theme;
     private int keysCollected;
@@ -17,6 +20,7 @@ public class WorldMap {
     private Room currentRoom;
     private Room spawnRoom;
 
+    private ExperimentController experiment;
     private boolean bossRoomUnlocked;
     private boolean floorCleared;
 
@@ -27,6 +31,7 @@ public class WorldMap {
             default -> theme = FloorTheme.LEVEL_0_LOBBY;
 
         }
+        this.keysRequired = theme == FloorTheme.LEVEL_3_OFFICE ? ExitTerminal.KEYS_REQUIRED : 3;
         this.keysCollected = 0;
         this.floorCleared = false;
 
@@ -149,7 +154,7 @@ public class WorldMap {
     public boolean isFloorCleared () { return floorCleared; }
 
     public void collectKey () {
-        if (keysCollected < keysRequired) {
+        if (experiment == null && keysCollected < keysRequired) {
             keysCollected++;
         }
     }
@@ -160,6 +165,14 @@ public class WorldMap {
 
     public boolean isBossRoomUnlocked() {
         return bossRoomUnlocked;
+    }
+
+    public ExperimentController getExperiment() {
+        return experiment;
+    }
+
+    void setExperiment(ExperimentController experiment) {
+        this.experiment = experiment;
     }
 
     public boolean leadsToBoss(Room room, Direction dir) {
@@ -189,12 +202,12 @@ public class WorldMap {
     }
 
     public boolean tryUnlockBossRoom(Rectangle playerBounds) {
-        if (keysCollected < keysRequired || !isNearLockedBossDoor(playerBounds)) return false;
+        if (experiment != null || keysCollected < keysRequired || !isNearLockedBossDoor(playerBounds)) return false;
         unlockBossRoom();
         return true;
     }
 
-    private void unlockBossRoom() {
+    public void unlockBossRoom() {
         this.bossRoomUnlocked = true;
         Room bossRoom = getBossRoom();
         if (bossRoom == null) return;
