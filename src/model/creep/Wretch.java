@@ -14,7 +14,7 @@ public class Wretch extends Enemy {
     private static final int BASE_SPEED = 2;
     private static final int DAMAGE = 10;
 
-    private static final double DETECTION_RANGE = 300.0;
+    private static final double DETECTION_RANGE = Double.POSITIVE_INFINITY;
     private static final double HITBOX_RADIUS = 30.0;
 
     private static final long BASE_ATTACK_COOLDOWN = 1_500_000_000L;

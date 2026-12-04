@@ -27,6 +27,7 @@ public class Player extends Combatant {
     private final HurtBox hurtBox = new HurtBox(0, 0, 35, 60);
     private final MovementHitbox movementHitbox = new MovementHitbox(14, 20, 30, 40);
     private int armor = DEFAULT_ARMOR;
+    private int infection;
     private Weapon currentWeapon;
     private boolean moving;
     private boolean grabbed;
@@ -50,6 +51,14 @@ public class Player extends Combatant {
 
     public Player() {
         this(DEFAULT_NAME, DEFAULT_MAX_HP, DEFAULT_SPEED);
+    }
+
+    public int getInfection() {
+        return infection;
+    }
+
+    public void changeInfection(int amount) {
+        infection = Math.max(0, Math.min(100, infection + amount));
     }
 
     public Player(String name, int maxHp, int speed) {
@@ -302,9 +311,15 @@ public class Player extends Combatant {
         }
     }
 
+    public void dieSilently() {
+        super.takeDamage(getHp());
+    }
+
     public void equip(Weapon weapon) {
         this.currentWeapon = weapon;
-        System.out.println("Đã trang bị: " + weapon.getName());
+        if (weapon != null) {
+            System.out.println("Đã trang bị: " + weapon.getName());
+        }
     }
 
     public MovementEffects getMovementEffects() {

@@ -1,9 +1,11 @@
 package map;
 
+import game.SteamHazard;
 import model.Enemy;
 import model.Combatant;
 import model.prop.RoomProp;
 import model.pickup.ContainerPickup;
+import model.pickup.NotePickup;
 import model.pickup.Pickup;
 import model.player.Player;
 import model.weapon.Weapon;
@@ -57,6 +59,7 @@ public class Room {
     private List<RoomProp> props = new ArrayList<>();
     private final List<RoomDecal> floorDecals = new ArrayList<>();
     private final List<RoomDecal> wallDecals = new ArrayList<>();
+    private final List<Point> pillarCenters = new ArrayList<>();
 
 
     private boolean cleared;
@@ -66,6 +69,7 @@ public class Room {
     private final List<Enemy> enemies = new ArrayList<>();
     private Player player;
     private final List<Pickup> pickups = new ArrayList<>();
+    private final List<SteamHazard> steamHazards = new ArrayList<>();
     private final Map<Direction, Boolean> doors = new EnumMap<>(Direction.class);
     private final Set<Direction> lockedDoors = EnumSet.noneOf(Direction.class);
 
@@ -189,6 +193,18 @@ public class Room {
 
     public Direction checkDoorTrigger(double px, double py, int pw, int ph) {
         return checkDoorTrigger(new Rectangle((int) Math.round(px), (int) Math.round(py), pw, ph));
+    }
+
+    public boolean isNearDoor(Direction dir, Rectangle bounds) {
+        int offset = (getDoorOffset(dir) - 1) * TILE_SIZE;
+        int reach = 3 * TILE_SIZE;
+        Rectangle area = switch (dir) {
+            case NORTH -> new Rectangle(offset, 0, 3 * TILE_SIZE, reach);
+            case SOUTH -> new Rectangle(offset, height * TILE_SIZE - reach, 3 * TILE_SIZE, reach);
+            case WEST -> new Rectangle(0, offset, reach, 3 * TILE_SIZE);
+            case EAST -> new Rectangle(width * TILE_SIZE - reach, offset, reach, 3 * TILE_SIZE);
+        };
+        return area.intersects(bounds);
     }
 
     public Direction checkDoorTrigger(Rectangle bounds) {
@@ -464,12 +480,24 @@ public class Room {
         return doors.containsKey(dir);
     }
 
+    boolean isDoorLocked(Direction dir) {
+        return lockedDoors.contains(dir);
+    }
+
     public List<Enemy> getEnemies() {
         return enemies;
     }
 
     public void addEnemy(Enemy enemy) {
         enemies.add(enemy);
+    }
+
+    void addPillarCenter(int x, int y) {
+        pillarCenters.add(new Point(x, y));
+    }
+
+    public List<Point> getPillarCenters() {
+        return List.copyOf(pillarCenters);
     }
 
     public List<RoomProp> getProps() {
@@ -503,12 +531,32 @@ public class Room {
         return pickups;
     }
 
+    public List<SteamHazard> getSteamHazards() {
+        return steamHazards;
+    }
+
+    public List<Point> findFloorPickupSpots() {
+        List<Point> spots = new ArrayList<>();
+        for (int y = 1; y < height - 1; y++) {
+            for (int x = 1; x < width - 1; x++) {
+                int px = x * TILE_SIZE;
+                int py = y * TILE_SIZE;
+                Rectangle clearance = new Rectangle(px - 8, py - 8, 48, 48);
+                if (getTile(x, y) == TileType.FLOOR && !isInDoorCorridor(x, y)
+                        && !checkCollision(clearance) && findNearestPickup(clearance) == null) {
+                    spots.add(new Point(px + 4, py + 8));
+                }
+            }
+        }
+        return spots;
+    }
+
     public Pickup findNearestPickup(Rectangle playerBounds) {
         int index = findNearestPickupIndex(playerBounds);
         return index < 0 ? null : pickups.get(index);
     }
 
-    /** Returns the collected item when fully taken, including the contents of furniture. */
+    /** Returns the collected item or a note to read in place. */
     public Pickup collectNearestPickup(Player player, List<Weapon> weapons) {
         int index = findNearestPickupIndex(player.getMovementBounds());
         if (index < 0) {
@@ -517,6 +565,11 @@ public class Room {
         Pickup pickup = pickups.get(index);
         Pickup remaining = pickup.collect(player, weapons);
         if (remaining == pickup) {
+            // Đọc note tại chỗ, kể cả note trong đồ đạc.
+            if (pickup instanceof NotePickup) return pickup;
+            if (pickup instanceof ContainerPickup container && container.contents() instanceof NotePickup note) {
+                return note;
+            }
             return null;
         }
         player.startPickupAnimation();

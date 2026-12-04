@@ -253,16 +253,6 @@ public final class RoomTemplate {
     // FLOOR 1: LEVEL_0_LOBBY ("The Lobby")
     // =========================================================================
 
-    /** Keeps the Floor 1 introductory note as a pickup in the spawn room. */
-    public static void applyFloor1SpawnLayout(Room room) {
-        if (room == null || room.getRoomType() != Room.RoomType.SPAWN) {
-            return;
-        }
-        int x = (room.getWidth() / 2 - 3) * Room.TILE_SIZE;
-        int y = (room.getPadY() + 4) * Room.TILE_SIZE;
-        room.getPickups().add(new NotePickup(x, y, "boss1", "Đọc hồ sơ"));
-    }
-
     /**
      * Applies Floor 1 ("The Lobby") liminal architecture: 2.5D structural interior pillars,
      * floor drains &amp; expansion seams, damp carpet decals, and weathered yellow wallpaper.
@@ -274,7 +264,6 @@ public final class RoomTemplate {
 
         Room.RoomType type = room.getRoomType();
         if (type == Room.RoomType.SPAWN) {
-            applyFloor1SpawnLayout(room);
             decorateFloor1Room(room, rand, worldMap, true);
             return;
         }
@@ -425,6 +414,9 @@ public final class RoomTemplate {
             }
         }
 
+        room.addPillarCenter((2 * startTx + blockW) * Room.TILE_SIZE / 2,
+                (2 * startTy + blockH) * Room.TILE_SIZE / 2);
+
         String[] pillarBottomVariants = {
                 "/floor1/tiles_addon/wall_wallpaper_torn_a.png",
                 "/floor1/tiles_addon/wall_wallpaper_torn_b.png",
@@ -572,7 +564,7 @@ public final class RoomTemplate {
             if (prop != null && canPlaceSolidProp(room, prop)) {
                 room.addProp(prop);
                 if (ch == 'K' || ch == 'T') {
-                    addContainerPickup(room, prop, prop.spriteKey(), rand, ammoKind);
+                    addContainerPickup(room, prop, prop.spriteKey(), rand, ammoKind, false);
                 }
             }
         });
@@ -590,7 +582,7 @@ public final class RoomTemplate {
                 (floorMinX + 2) * Room.TILE_SIZE, (floorMinY + 2) * Room.TILE_SIZE, 34, 40, true);
         if (canPlaceSolidProp(room, crate)) {
             room.addProp(crate);
-            addContainerPickup(room, crate, crate.spriteKey(), rand, ammoKind);
+            addContainerPickup(room, crate, crate.spriteKey(), rand, ammoKind, false);
         }
 
         RoomProp barrel = new RoomProp("/floor2/props/prop_oil_barrel_intact.png",
@@ -1275,13 +1267,21 @@ public final class RoomTemplate {
 
     private static void addContainerPickup(Room room, RoomProp prop, String openSpritePath,
                                            Random rand, AmmoPickup.Kind ammoKind) {
+        addContainerPickup(room, prop, openSpritePath, rand, ammoKind, true);
+    }
+
+    private static void addContainerPickup(Room room, RoomProp prop, String openSpritePath,
+                                           Random rand, AmmoPickup.Kind ammoKind, boolean allowNotes) {
         Pickup contents = switch (rand.nextInt(4)) {
             case 0 -> new AmmoPickup(prop.x(), prop.y(), ammoKind);
             case 1 -> new BandagePickup(prop.x(), prop.y());
             case 2 -> new KevlarArmorPickup(prop.x(), prop.y());
-            default -> rand.nextBoolean()
-                    ? new NotePickup(prop.x(), prop.y(), "shift_log", "Ghi chép ca trực")
-                    : new NotePickup(prop.x(), prop.y(), "lost_memo", "Tờ nhắn để lại");
+            default -> {
+                if (!allowNotes) yield new AmmoPickup(prop.x(), prop.y(), ammoKind);
+                yield rand.nextBoolean()
+                        ? new NotePickup(prop.x(), prop.y(), "shift_log", "Ghi chép ca trực")
+                        : new NotePickup(prop.x(), prop.y(), "lost_memo", "Tờ nhắn để lại");
+            }
         };
         room.getPickups().add(new ContainerPickup(prop, openSpritePath, contents));
     }

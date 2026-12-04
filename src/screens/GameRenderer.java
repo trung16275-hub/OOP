@@ -1,13 +1,21 @@
 package screens;
 
 import game.MainGame;
+import game.DarknessController;
+import game.DarknessState;
+import game.SafeZone;
+import game.SteamHazard;
+import game.SteamState;
 import map.*;
 import model.Combatant;
 import model.Enemy;
 import model.Projectile;
 import model.RoomEffect;
 import model.boss.Boss;
+import model.boss.Boss1;
 import model.boss.Boss4;
+import model.boss.boss2.Boss2;
+import model.creep.ScaldHound;
 import model.pickup.ContainerPickup;
 import model.pickup.Pickup;
 import model.player.Player;
@@ -23,6 +31,7 @@ import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 import java.awt.*;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
 import java.awt.image.AffineTransformOp;
 import java.awt.image.BufferedImage;
@@ -35,6 +44,7 @@ import java.util.List;
 
 
 public class GameRenderer {
+    private final SmilerRenderer smilerRenderer = new SmilerRenderer();
     private static final boolean SHOW_COMBAT_DEBUG = true;
 
     // Thời gian hiển thị mỗi frame; tăng giá trị để animation chậm hơn.
@@ -89,6 +99,7 @@ public class GameRenderer {
 private final java.util.Map<String, BufferedImage[]> customSpriteCache = new java.util.HashMap<>();
     //Light System
     private final LightSystem lightSystem = new LightSystem();
+    private SteamScreenEffect steamScreenEffect;
 
     // Room-change VHS grain transition VFX
     private final BufferedImage[] vhsGrainFrames;
@@ -120,12 +131,73 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
 
     void render(Graphics2D g2, Player player, Room room, WorldMap worldMap,
                 List<Projectile> projectiles, long playerDeathElapsedMs) {
-        render(g2, player, room, worldMap, projectiles, playerDeathElapsedMs, List.of(), List.of());
+        render(g2, player, room, worldMap, projectiles, playerDeathElapsedMs, List.of(), List.of(), null, 0);
     }
 
     void render(Graphics2D g2, Player player, Room room, WorldMap worldMap,
                 List<Projectile> projectiles, long playerDeathElapsedMs,
-                List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects) {
+                List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects,
+                DarknessController darkness, float steamBlurStrength) {
+        if (steamBlurStrength > 0) {
+            if (steamScreenEffect == null) steamScreenEffect = new SteamScreenEffect();
+            steamScreenEffect.render(g2, steamBlurStrength, scene -> renderWorld(scene, player, room, worldMap,
+                    projectiles, playerDeathElapsedMs, enemyProjectiles, roomEffects, darkness));
+        } else {
+            renderWorld(g2, player, room, worldMap, projectiles, playerDeathElapsedMs,
+                    enemyProjectiles, roomEffects, darkness);
+        }
+
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        if (player != null && !player.isDead()) {
+            Rectangle playerBounds = player.getMovementBounds();
+            String noteId = room.findNearbyEnemyNote(playerBounds);
+            boolean nearBossDoor = worldMap != null && worldMap.isNearLockedBossDoor(playerBounds);
+            if (nearBossDoor && worldMap.getKeysCollected() >= worldMap.getKeysRequired()) {
+                renderPickupPrompt(g2, "Mở cửa phòng boss");
+            } else if (noteId != null && EnemyNote.find(noteId) != null) {
+                renderPickupPrompt(g2, "Đọc hồ sơ");
+            } else {
+                Pickup pickup = room.findNearestPickup(playerBounds);
+                if (pickup != null) {
+                    renderPickupPrompt(g2, pickup.prompt());
+                } else if (nearBossDoor) {
+                    renderPickupPrompt(g2, "Cần đủ " + worldMap.getKeysRequired() + " chìa khóa");
+                }
+            }
+        }
+
+        if (worldMap != null && worldMap.getFloorLevel() != 1) {
+            renderMiniMap(g2, worldMap);
+        }
+        if (player != null) {
+            renderPlayerStats(g2, player);
+            if (worldMap != null) {
+                renderFloorProgress(g2, player, worldMap);
+            }
+        }
+
+        renderBossHealthBar(g2, room);
+        renderRoomTransitionVfx(g2);
+
+    }
+
+    private void renderFloorProgress(Graphics2D g2, Player player, WorldMap worldMap) {
+        boolean showInfection = worldMap.getTheme() == FloorTheme.LEVEL_2_PIPEDREAM;
+        g2.setColor(new Color(20, 26, 18, 200));
+        g2.fillRoundRect(10, 94, 150, showInfection ? 40 : 24, 8, 8);
+        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        if (showInfection) {
+            g2.setColor(new Color(190, 230, 147));
+            g2.drawString("Infection " + player.getInfection() + "%", 20, 110);
+        }
+        g2.setColor(Color.WHITE);
+        g2.drawString("Chìa khóa " + worldMap.getKeysCollected() + "/" + worldMap.getKeysRequired(),
+                20, showInfection ? 126 : 110);
+    }
+
+    private void renderWorld(Graphics2D g2, Player player, Room room, WorldMap worldMap,
+                             List<Projectile> projectiles, long playerDeathElapsedMs,
+                             List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects, DarknessController darkness) {
         // 1. Fill entire screen with the abyss/void color BEFORE camera translation
         g2.setColor(Color.BLACK);
         g2.fillRect(0, 0, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT);
@@ -159,12 +231,27 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
         renderProjectiles(g2, projectiles);
         renderEnemyProjectiles(g2, enemyProjectiles);
         renderForegroundLowerWalls(g2, room);
+        renderSteamHazards(g2, room);
 
         g2.translate(camX, camY); // reset before rendering HUD/minimap
 
-        lightSystem.render(g2, player, room, camX, camY);
+        boolean cycle = darkness != null && worldMap != null && darkness.isActive()
+                && darkness.applies(worldMap.getFloorLevel(), room);
+        boolean blackout = cycle && darkness.getState() == DarknessState.DARKNESS;
+        float power = cycle ? darkness.getRoomPower() : 1f;
+        SafeZone zone = cycle ? darkness.getSafeZone(room) : null;
+        lightSystem.render(g2, player, room, camX, camY, power, zone, blackout);
         g2.translate(-camX, -camY);
-        if (SHOW_COMBAT_DEBUG) {
+        if (blackout) {
+            for (Point point : darkness.getSmilers(room)) {
+                renderApparition(g2, room, player, point, 0.88f);
+            }
+        }
+        if (cycle && darkness.showDoorWarning() && player != null) {
+            renderDoorWarning(g2, player, camX, camY);
+        }
+        renderCombatTelegraphs(g2, room, player);
+        if (SHOW_COMBAT_DEBUG && !blackout) {
             for (Enemy enemy : room.getEnemies()) {
                 if (enemy != null && !enemy.isDead()
                         && !(enemy instanceof Boss4 boss4 && boss4.isSubmergedInWall())) {
@@ -184,28 +271,36 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
             }
         }
         g2.translate(camX, camY);
-        if (player != null && !player.isDead()) {
-            Rectangle playerBounds = player.getMovementBounds();
-            String noteId = room.findNearbyEnemyNote(playerBounds);
-            if (noteId != null && EnemyNote.find(noteId) != null) {
-                renderPickupPrompt(g2, "Đọc hồ sơ");
-            } else {
-                Pickup pickup = room.findNearestPickup(playerBounds);
-                if (pickup != null) {
-                    renderPickupPrompt(g2, pickup.prompt());
-                }
-            }
-        }
+    }
 
-        if (worldMap != null) {
-            renderMiniMap(g2, worldMap);
-        }
-        if (player != null) {
-            renderPlayerStats(g2, player);
-        }
+    private void renderDoorWarning(Graphics2D g, Player player, int camX, int camY) {
+        String text = "Lối đi tạm thời bị chặn";
+        g.setFont(new Font("SansSerif", Font.BOLD, 13));
+        int width = g.getFontMetrics().stringWidth(text);
+        int x = Math.max(camX + 12, Math.min(camX + MainGame.WINDOW_WIDTH - width - 12,
+                (int) player.getCenterX() - width / 2));
+        int y = Math.max(camY + 24, (int) player.getY() - 10);
+        g.setColor(new Color(22, 15, 12, 220));
+        g.fillRoundRect(x - 6, y - 15, width + 12, 20, 6, 6);
+        g.setColor(new Color(255, 217, 155));
+        g.drawString(text, x, y);
+    }
 
-        renderRoomTransitionVfx(g2);
+    private void renderApparition(Graphics2D g, Room room, Player player, Point point, float opacity) {
+        if (point == null || player == null || opacity <= 0f) return;
+        Rectangle feet = player.getMovementBounds();
+        double x = feet.getCenterX(), y = feet.getCenterY();
+        int steps = Math.max(1, (int) Math.ceil(point.distance(x, y) / 3));
+        for (int step = 1; step <= steps; step++) {
+            int sampleX = (int) (x + (point.x - x) * step / steps);
+            int sampleY = (int) (y + (point.y - y) * step / steps);
+            if (room.checkCollision(new Rectangle(sampleX, sampleY, 1, 1))) return;
+        }
+        smilerRenderer.render(g, point.x, point.y, 0.63, opacity);
+    }
 
+    public void renderDarknessJumpscare(Graphics2D g, float progress) {
+        smilerRenderer.renderJumpscare(g, MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT, progress);
     }
 
     //Load theme refer to floor
@@ -245,6 +340,59 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
         BufferedImage sprite = getCachedImage(prop.spriteKey());
         if (sprite != null) {
             g2.drawImage(sprite, prop.x(), prop.y(), prop.width(), prop.height(), null);
+        }
+    }
+
+    private void renderSteamHazards(Graphics2D g2, Room room) {
+        if (room.getSteamHazards().isEmpty()) return;
+        BufferedImage vent = getCachedImage("/floor2/tiles/tile_steam_vent_idle.png");
+        for (SteamHazard hazard : room.getSteamHazards()) {
+            SteamState state = hazard.getState();
+            double elapsed = hazard.getElapsed();
+            double angle = Math.atan2(hazard.getDirection().getDy(), hazard.getDirection().getDx());
+            Graphics2D steam = (Graphics2D) g2.create();
+            try {
+                if (vent != null) renderSteamVent(g2, vent, hazard, angle);
+                if (state == SteamState.NORMAL) continue;
+
+                Shape plume = hazard.getPlume();
+                Rectangle bounds = plume.getBounds();
+                boolean active = state == SteamState.ACTIVE;
+                // Clip the animated puffs to the shape used for collision.
+                steam.clip(plume);
+                if (active) {
+                    steam.setColor(new Color(217, 222, 225, 135));
+                    steam.fill(plume);
+                }
+                steam.translate(hazard.getNozzleX(), hazard.getNozzleY());
+                steam.rotate(angle);
+                int reach = hazard.getDirection().getDx() != 0 ? bounds.width : bounds.height;
+                int puffs = active ? Math.max(12, reach / 13) : 4;
+                for (int i = 0; i < puffs; i++) {
+                    double progress = (elapsed * (active ? 1.9 : 1.15) + (double) i / puffs) % 1.0;
+                    double x = progress * reach;
+                    double y = Math.sin(i * 2.4 + elapsed * 5) * (active ? 10 : 4);
+                    double width = (active ? 16 : 6) + progress * (active ? 24 : 8);
+                    double height = width * 0.58;
+                    int alpha = (int) ((active ? 175 : 93) * (1 - 0.55 * progress));
+                    steam.setColor(new Color(237, 240, 242, alpha));
+                    steam.fill(new Ellipse2D.Double(x - width / 2, y - height / 2, width, height));
+                }
+            } finally {
+                steam.dispose();
+            }
+        }
+    }
+
+    private void renderSteamVent(Graphics2D g2, BufferedImage sprite, SteamHazard hazard, double angle) {
+        Graphics2D vent = (Graphics2D) g2.create();
+        try {
+            vent.translate(hazard.getNozzleX(), hazard.getNozzleY());
+            vent.rotate(angle);
+            // Draw only the grille, leaving the room's wall texture around it.
+            vent.drawImage(sprite, -16, -12, 1, 12, 57, 57, 189, 189, null);
+        } finally {
+            vent.dispose();
         }
     }
 
@@ -1336,7 +1484,22 @@ private final java.util.Map<String, BufferedImage[]> customSpriteCache = new jav
 
         if (player != null) {
             int sortY = (int) Math.round(player.getY() + player.getHeight());
-            entries.add(new RenderEntry(sortY, () -> renderPlayer(g2, player, playerDeathElapsedMs)));
+            Rectangle playerBounds = player.getMovementBounds();
+            boolean obscuredBySteam = room.getSteamHazards().stream().anyMatch(pipe -> pipe.isActiveAt(playerBounds));
+            entries.add(new RenderEntry(sortY, () -> {
+                if (!obscuredBySteam) {
+                    renderPlayer(g2, player, playerDeathElapsedMs);
+                    return;
+                }
+
+                Graphics2D obscured = (Graphics2D) g2.create();
+                try {
+                    obscured.setComposite(AlphaComposite.SrcOver.derive(0.45f));
+                    renderPlayer(obscured, player, playerDeathElapsedMs);
+                } finally {
+                    obscured.dispose();
+                }
+            }));
         }
 
         entries.sort(Comparator.comparingInt(RenderEntry::sortY));
@@ -1576,6 +1739,210 @@ private BufferedImage readSingleImage(String cleanPath) {
     }
     return null;
 }
+
+    private void renderCombatTelegraphs(Graphics2D g2, Room room, Player player) {
+        if (room == null) {
+            return;
+        }
+        Graphics2D tg = (Graphics2D) g2.create();
+        try {
+            tg.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            for (Enemy enemy : room.getEnemies()) {
+                if (enemy == null || enemy.isDead()) {
+                    continue;
+                }
+                if (enemy instanceof Boss1 b1) {
+                    renderBoss1Telegraph(tg, b1);
+                } else if (enemy instanceof Boss2 b2) {
+                    renderBoss2Telegraph(tg, b2);
+                } else if (enemy instanceof Boss4 b4) {
+                    renderBoss4Telegraph(tg, b4, player);
+                } else if (enemy instanceof ScaldHound hound && hound.isTelegraphingSteam()) {
+                    renderScaldHoundTelegraph(tg, hound);
+                }
+            }
+        } finally {
+            tg.dispose();
+        }
+    }
+
+    private void renderBoss1Telegraph(Graphics2D tg, Boss1 b1) {
+        double cx = b1.getCenterX();
+        double cy = b1.getCenterY();
+        if (b1.isDashWindup()) {
+            double progress = b1.getWindupProgress();
+            double dirX = b1.getLockedDirX();
+            double dirY = b1.getLockedDirY();
+            double len = b1.getDashPreviewLength();
+            double angle = Math.atan2(dirY, dirX);
+            Graphics2D laneG = (Graphics2D) tg.create();
+            try {
+                laneG.translate(cx, cy);
+                laneG.rotate(angle);
+                int halfW = 26;
+                int fillLen = (int) Math.round(len * progress);
+                laneG.setColor(new Color(235, 70, 45, 55));
+                laneG.fillRect(0, -halfW, (int) len, halfW * 2);
+                laneG.setColor(new Color(255, 165, 65, 115));
+                laneG.fillRect(0, -halfW, fillLen, halfW * 2);
+                laneG.setColor(new Color(255, 215, 110, 210));
+                laneG.setStroke(new BasicStroke(2.2f));
+                laneG.drawRect(0, -halfW, (int) len, halfW * 2);
+            } finally {
+                laneG.dispose();
+            }
+        } else if (b1.isLungeWindup()) {
+            double progress = b1.getWindupProgress();
+            int radius = 105;
+            int innerR = (int) Math.round(radius * progress);
+            tg.setColor(new Color(255, 145, 50, 50));
+            tg.fillOval((int) (cx - innerR), (int) (cy - innerR), innerR * 2, innerR * 2);
+            tg.setColor(new Color(255, 195, 75, 210));
+            tg.setStroke(new BasicStroke(2.5f));
+            tg.drawOval((int) (cx - radius), (int) (cy - radius), radius * 2, radius * 2);
+        }
+    }
+
+    private void renderBoss2Telegraph(Graphics2D tg, Boss2 b2) {
+        if (!b2.isExplosionCharging()) {
+            return;
+        }
+        double cx = b2.getCenterX();
+        double cy = b2.getCenterY();
+        double radius = b2.getExplosionRadius();
+        double progress = b2.getExplosionChargeProgress();
+        int outerR = (int) Math.round(radius);
+        int innerR = (int) Math.round(radius * progress);
+
+        tg.setColor(new Color(107, 255, 59, 42));
+        tg.fillOval((int) (cx - outerR), (int) (cy - outerR), outerR * 2, outerR * 2);
+        tg.setColor(new Color(107, 255, 59, 105));
+        tg.fillOval((int) (cx - innerR), (int) (cy - innerR), innerR * 2, innerR * 2);
+        tg.setColor(new Color(170, 255, 110, 225));
+        tg.setStroke(new BasicStroke(2.5f));
+        tg.drawOval((int) (cx - outerR), (int) (cy - outerR), outerR * 2, outerR * 2);
+    }
+
+    private void renderBoss4Telegraph(Graphics2D tg, Boss4 b4, Player player) {
+        if (b4.isSnatchTelegraphing()) {
+            double sx = b4.getArmStartX();
+            double sy = b4.getArmStartY();
+            double tx = b4.getTargetX();
+            double ty = b4.getTargetY();
+            double progress = b4.getSnatchTelegraphProgress();
+            int r = (int) Math.round(14 + 12 * progress);
+
+            tg.setColor(new Color(220, 45, 55, 175));
+            tg.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND,
+                    0f, new float[]{6f, 6f}, 0f));
+            tg.drawLine((int) sx, (int) sy, (int) tx, (int) ty);
+            tg.setStroke(new BasicStroke(2.5f));
+            tg.setColor(new Color(255, 65, 75, 110));
+            tg.fillOval((int) (sx - r), (int) (sy - r), r * 2, r * 2);
+            tg.setColor(new Color(255, 120, 120, 230));
+            tg.drawOval((int) (sx - r), (int) (sy - r), r * 2, r * 2);
+        }
+
+        if (b4.isGrabbingPlayer() && player != null && !player.isDead()) {
+            int barW = 140;
+            int barH = 10;
+            int bx = (int) Math.round(player.getCenterX() - barW / 2.0);
+            int by = (int) Math.round(player.getY() - 28);
+            double ratio = b4.getStruggleProgress() / (double) Math.max(1, b4.getStruggleRequired());
+
+            tg.setColor(new Color(15, 12, 16, 210));
+            tg.fillRoundRect(bx - 4, by - 18, barW + 8, barH + 22, 6, 6);
+            tg.setColor(new Color(255, 95, 95));
+            tg.setFont(new Font("SansSerif", Font.BOLD, 11));
+            tg.drawString("MASH [SPACE] / [E] (" + b4.getStruggleProgress() + "/" + b4.getStruggleRequired() + ")",
+                    bx, by - 4);
+            tg.setColor(new Color(60, 25, 30));
+            tg.fillRect(bx, by, barW, barH);
+            tg.setColor(new Color(90, 235, 145));
+            tg.fillRect(bx, by, (int) Math.round(barW * ratio), barH);
+            tg.setColor(new Color(230, 230, 230, 180));
+            tg.drawRect(bx, by, barW, barH);
+        }
+    }
+
+    private void renderScaldHoundTelegraph(Graphics2D tg, ScaldHound hound) {
+        double cx = hound.getCenterX();
+        double cy = hound.getCenterY();
+        double r = ScaldHound.STEAM_CONE_RANGE;
+        double centerDeg = -Math.toDegrees(Math.atan2(hound.getSteamDirY(), hound.getSteamDirX()));
+        double halfDeg = Math.toDegrees(ScaldHound.STEAM_CONE_HALF_ANGLE_RAD);
+        Arc2D.Double cone = new Arc2D.Double(cx - r, cy - r, r * 2, r * 2,
+                centerDeg - halfDeg, halfDeg * 2, Arc2D.PIE);
+        int alpha = (int) Math.round(50 + 85 * hound.getSteamTelegraphProgress());
+        tg.setColor(new Color(255, 175, 85, alpha));
+        tg.fill(cone);
+        tg.setColor(new Color(255, 225, 160, 195));
+        tg.setStroke(new BasicStroke(1.8f));
+        tg.draw(cone);
+    }
+
+    private void renderBossHealthBar(Graphics2D g2, Room room) {
+        if (room == null || room.getRoomType() != Room.RoomType.BOSS) {
+            return;
+        }
+        Boss activeBoss = null;
+        for (Enemy e : room.getEnemies()) {
+            if (e instanceof Boss boss && !boss.isDead()) {
+                activeBoss = boss;
+                break;
+            }
+        }
+        if (activeBoss == null) {
+            return;
+        }
+
+        Graphics2D hg = (Graphics2D) g2.create();
+        try {
+            hg.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int barW = 460;
+            int barH = 18;
+            int bx = (MainGame.WINDOW_WIDTH - barW) / 2;
+            int by = MainGame.WINDOW_HEIGHT - 44;
+
+            hg.setColor(new Color(10, 10, 14, 195));
+            hg.fillRoundRect(bx - 10, by - 24, barW + 20, barH + 32, 8, 8);
+
+            hg.setFont(new Font("SansSerif", Font.BOLD, 13));
+            hg.setColor(new Color(242, 236, 220));
+            String title = activeBoss.getName();
+            if (activeBoss instanceof Boss1 b1 && b1.isEnraged()) {
+                title += "  [ENRAGED]";
+            }
+            hg.drawString(title, bx, by - 6);
+
+            String hpText = activeBoss.getHp() + " / " + activeBoss.getMaxHp();
+            FontMetrics fm = hg.getFontMetrics();
+            hg.drawString(hpText, bx + barW - fm.stringWidth(hpText), by - 6);
+
+            hg.setColor(new Color(45, 20, 22));
+            hg.fillRoundRect(bx, by, barW, barH, 6, 6);
+
+            double ratio = Math.max(0.0, Math.min(1.0, activeBoss.getHp() / (double) Math.max(1, activeBoss.getMaxHp())));
+            int fillW = (int) Math.round(barW * ratio);
+            boolean enraged = (activeBoss instanceof Boss1 b1 && b1.isEnraged())
+                    || (activeBoss instanceof Boss2 && ratio <= 0.60);
+            hg.setColor(enraged ? new Color(232, 111, 44) : new Color(201, 56, 46));
+            hg.fillRoundRect(bx, by, fillW, barH, 6, 6);
+
+            if (activeBoss instanceof Boss2 b2) {
+                int splitX = bx + (int) Math.round(barW * b2.getSplitHpThreshold());
+                hg.setColor(new Color(255, 255, 255, 210));
+                hg.setStroke(new BasicStroke(2f));
+                hg.drawLine(splitX, by - 2, splitX, by + barH + 2);
+            }
+
+            hg.setColor(new Color(220, 205, 175, 190));
+            hg.setStroke(new BasicStroke(1.6f));
+            hg.drawRoundRect(bx, by, barW, barH, 6, 6);
+        } finally {
+            hg.dispose();
+        }
+    }
 
 }
 
