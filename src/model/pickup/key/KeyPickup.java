@@ -1,0 +1,47 @@
+package model.pickup.key;
+
+import model.pickup.Pickup;
+
+import java.util.List;
+import map.WorldMap;
+import model.player.Player;
+import model.prop.RoomProp;
+import model.weapon.Weapon;
+
+public abstract class KeyPickup implements Pickup {
+    protected final WorldMap world;
+    protected RoomProp prop;
+    private boolean collected;
+
+    protected KeyPickup(RoomProp prop, WorldMap world) {
+        this.prop = prop;
+        this.world = world;
+    }
+
+    @Override
+    public final RoomProp prop() {
+        return prop;
+    }
+
+    protected final boolean isCollected() {
+        return collected;
+    }
+
+    @Override
+    public String prompt() {
+        return "Nhặt chìa khóa phòng boss";
+    }
+
+    @Override
+    public final Pickup collect(Player player, List<Weapon> weapons) {
+        if (!collected) {
+            collected = true;
+            world.collectKey();
+            onCollected(player);
+        }
+        return null;
+    }
+
+    protected void onCollected(Player player) {
+    }
+}

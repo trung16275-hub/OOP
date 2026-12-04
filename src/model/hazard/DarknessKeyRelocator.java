@@ -3,7 +3,7 @@ package model.hazard;
 import map.Direction;
 import map.Room;
 import map.WorldMap;
-import model.pickup.FloorKeyPickup;
+import model.pickup.key.Floor1KeyPickup;
 import model.pickup.Pickup;
 import model.player.Player;
 
@@ -33,7 +33,7 @@ final class DarknessKeyRelocator {
     }
 
     void relocateIfPresent(WorldMap world, Room origin, Player player) {
-        FloorKeyPickup key = findFloorKey(origin);
+        Floor1KeyPickup key = findFloorKey(origin);
         if (key == null || !key.canRelocate()) {
             return;
         }
@@ -59,9 +59,9 @@ final class DarknessKeyRelocator {
         }
     }
 
-    private static FloorKeyPickup findFloorKey(Room room) {
+    private static Floor1KeyPickup findFloorKey(Room room) {
         for (Pickup pickup : room.getPickups()) {
-            if (pickup instanceof FloorKeyPickup key) {
+            if (pickup instanceof Floor1KeyPickup key) {
                 return key;
             }
         }

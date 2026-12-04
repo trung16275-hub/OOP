@@ -1,4 +1,4 @@
-package model.pickup;
+package model.pickup.key;
 
 import map.FloorTheme;
 import map.Room;
@@ -6,32 +6,24 @@ import map.WorldMap;
 import model.creep.Howler;
 import model.player.Player;
 import model.prop.RoomProp;
-import model.weapon.Weapon;
 import java.awt.Point;
 import java.util.List;
 
-public final class FloorKeyPickup implements Pickup {
+public final class Floor1KeyPickup extends KeyPickup {
     private static final int MAX_RELOCATIONS = 1;
 
-    private final WorldMap world;
-    private RoomProp prop;
-    private boolean collected;
     private int relocationCount;
 
-    public FloorKeyPickup(int x, int y, WorldMap world) {
+    public Floor1KeyPickup(int x, int y, WorldMap world) {
         this(new RoomProp("/pickups/key_floor1_keycard.png", x, y, 25, 17, false), world);
     }
 
-    public FloorKeyPickup(RoomProp prop, WorldMap world) {
-        this.prop = prop;
-        this.world = world;
+    public Floor1KeyPickup(RoomProp prop, WorldMap world) {
+        super(prop, world);
     }
 
-    @Override
-    public RoomProp prop() { return prop; }
-
     public boolean canRelocate() {
-        return !collected && relocationCount < MAX_RELOCATIONS;
+        return !isCollected() && relocationCount < MAX_RELOCATIONS;
     }
 
     public void relocateTo(int x, int y) {
@@ -44,17 +36,12 @@ public final class FloorKeyPickup implements Pickup {
     public String prompt() { return "Nhặt thẻ khóa"; }
 
     @Override
-    public Pickup collect(Player player, List<Weapon> weapons) {
-        if (!collected) {
-            collected = true;
-            world.collectKey();
-            Room room = world.getCurrentRoom();
-            if (world.getTheme() == FloorTheme.LEVEL_0_LOBBY && room != null
-                    && room.getRoomType() == Room.RoomType.NORMAL) {
-                spawnHowlers(room, player, world.getKeysCollected());
-            }
+    protected void onCollected(Player player) {
+        Room room = world.getCurrentRoom();
+        if (world.getTheme() == FloorTheme.LEVEL_0_LOBBY && room != null
+                && room.getRoomType() == Room.RoomType.NORMAL) {
+            spawnHowlers(room, player, world.getKeysCollected());
         }
-        return null;
     }
 
     private void spawnHowlers(Room room, Player player, int count) {

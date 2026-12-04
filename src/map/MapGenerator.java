@@ -12,9 +12,11 @@ import model.creep.ScaldHound;
 import model.creep.Stalker;
 import model.creep.Wretch;
 import model.pickup.AmmoPickup;
-import model.pickup.BossKeyPickup;
+import model.pickup.key.KeyPickup;
 import model.pickup.FirearmPickup;
-import model.pickup.FloorKeyPickup;
+import model.pickup.key.Floor1KeyPickup;
+import model.pickup.key.Floor2KeyPickup;
+import model.pickup.key.Floor3KeyPickup;
 import model.pickup.NotePickup;
 import model.pickup.AntidotePickup;
 import model.player.Player;
@@ -139,7 +141,7 @@ public class MapGenerator {
             List<Point> spots = room.findFloorPickupSpots();
             if (!spots.isEmpty()) {
                 Point spot = spots.get(rand.nextInt(spots.size()));
-                room.getPickups().add(new FloorKeyPickup(spot.x, spot.y, map));
+                room.getPickups().add(new Floor1KeyPickup(spot.x, spot.y, map));
                 if (placed == 0) {
                     Point pistolSpot = choosePickupSpot(room);
                     room.getPickups().add(new FirearmPickup(
@@ -188,7 +190,11 @@ public class MapGenerator {
         List<Room> keyRooms = rooms.subList(0, map.getKeysRequired());
         for (Room room : keyRooms) {
             Point keySpot = choosePickupSpot(room);
-            room.getPickups().add(new BossKeyPickup(keySpot.x, keySpot.y, map));
+            room.getPickups().add(switch (map.getTheme()) {
+                case LEVEL_0_LOBBY -> new Floor1KeyPickup(keySpot.x, keySpot.y, map);
+                case LEVEL_2_PIPEDREAM -> new Floor2KeyPickup(keySpot.x, keySpot.y, map);
+                case LEVEL_3_OFFICE -> new Floor3KeyPickup(keySpot.x, keySpot.y, map);
+            });
         }
         return rooms;
     }
@@ -222,7 +228,7 @@ public class MapGenerator {
 
     private void placeSteamHazards(WorldMap map) {
         for (Room room : map.getRooms()) {
-            boolean hasKey = room.getPickups().stream().anyMatch(BossKeyPickup.class::isInstance);
+            boolean hasKey = room.getPickups().stream().anyMatch(KeyPickup.class::isInstance);
             int ventsPerWall = hasKey ? 2 : 1;
             List<Rectangle> safeAreas = steamSafeAreas(room);
             for (Direction wall : List.of(Direction.NORTH, Direction.WEST)) {
@@ -321,7 +327,7 @@ public class MapGenerator {
             areas.add(spawnBounds);
         }
         for (var pickup : room.getPickups()) {
-            if (pickup instanceof BossKeyPickup) {
+            if (pickup instanceof KeyPickup) {
                 Rectangle keyArea = pickup.prop().getBounds();
                 keyArea.grow(Room.TILE_SIZE / 4, Room.TILE_SIZE / 4);
                 areas.add(keyArea);
