@@ -22,12 +22,12 @@ import java.util.Random;
 import java.util.Set;
 
 public final class DarknessController {
-    private static final int FIRST_NORMAL_MIN = 3;
-    private static final int FIRST_NORMAL_MAX = 5;
+    private static final int FIRST_NORMAL_MIN = 8;
+    private static final int FIRST_NORMAL_MAX = 10;
     private static final int NORMAL_MIN = 5;
     private static final int NORMAL_MAX = 8;
-    private static final double WARNING_SECONDS = 2;
-    private static final double DARKNESS_SECONDS = 10;
+    private static final double WARNING_SECONDS = 4;
+    private static final double DARKNESS_SECONDS = 5;
     private static final double RECOVERY_SECONDS = 1;
     private static final double JUMPSCARE_SECONDS = 1;
     private static final double REACTION_MARGIN_SECONDS = 0.5;

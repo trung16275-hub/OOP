@@ -237,7 +237,13 @@ private void populateEnemies(WorldMap map, int floorLevel) {
         } else if (r.getRoomType() == Room.RoomType.NORMAL) {
             Enemy creep = null;
 
+<<<<<<< HEAD
             if (floorLevel == 2) {
+=======
+            if (floorLevel == 1 && creepSpawned == 0) {
+                creep = new Duck();
+            } else if (floorLevel == 2) {
+>>>>>>> origin/main
                 if (creepSpawned == 0) {
                     creep = new Wretch();
                 } else if (creepSpawned == 1) {

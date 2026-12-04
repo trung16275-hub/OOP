@@ -71,7 +71,10 @@ private double wallPerimeterPos = 0.0;
     // --- Chiêu 4: Almond Water Repulsion ---
     private double safeZoneX, safeZoneY, safeZoneRadius;
     private long safeZoneEndTime = 0L;
-
+// Thêm ngay dưới khai báo safeZoneEndTime
+private boolean pendingWallExpel = false;
+private long wallBanEndTime = 0L;
+private long repelEndTime = 0L;
     public Boss4() {
         this(DEFAULT_HITBOX_RADIUS);
     }
@@ -98,14 +101,30 @@ private double wallPerimeterPos = 0.0;
         return;
     }
 
-    // Nước Hạnh Nhân có thể ép Boss 4 bật ra khỏi tường nếu dùng sát chỗ nó đang trốn
-    if (now < safeZoneEndTime && (isGrabbingPlayer || isInsideSafeZone(getCenterX(), getCenterY()))) {
+    // Ép Boss 4 bật ra khỏi tường vào giữa phòng ngay khi dùng Almond Water
+    if (pendingWallExpel) {
+        pendingWallExpel = false;
         releasePlayer(player);
-        submergedInWall = false;
-        isArmActive = false;
+        ejectFromWall(room);
         state = State.REPELLED;
     }
-    
+
+    // Trong suốt thời gian vùng an toàn còn hiệu lực: chặn chui tường & đẩy lùi nếu lại gần
+    if (now < safeZoneEndTime) {
+        if (submergedInWall || state == State.IN_WALL) {
+            releasePlayer(player);
+            ejectFromWall(room);
+            state = State.REPELLED;
+            repelEndTime = now + 2_000_000_000L;
+        } else if (isGrabbingPlayer || isInsideSafeZone(getCenterX(), getCenterY())) {
+            releasePlayer(player);
+            isArmActive = false;
+            state = State.REPELLED;
+            if (repelEndTime < now) {
+                repelEndTime = now + 1_500_000_000L;
+            }
+        }
+    }
 
     switch (state) {
         case REPELLED:
@@ -123,8 +142,32 @@ private double wallPerimeterPos = 0.0;
         case SHADOW_AMBUSH:
             handleShadowAmbush(player, room, now);
             break;
-        case DEATH:
-            break;
+    }
+}
+
+private void ejectFromWall(Room room) {
+    submergedInWall = false;
+    isArmActive = false;
+    isGrabbingPlayer = false;
+
+    if (room == null) return;
+
+    double[] bounds = getWalkableBounds(room);
+    double roomCenterX = (bounds[0] + bounds[1]) / 2.0;
+    double roomCenterY = (bounds[2] + bounds[3]) / 2.0;
+
+    double toCenterX = roomCenterX - getX();
+    double toCenterY = roomCenterY - getY();
+    double dist = Math.hypot(toCenterX, toCenterY);
+    if (dist > 0) {
+        double dirX = toCenterX / dist;
+        double dirY = toCenterY / dist;
+        // Đẩy Boss 4 vào trong sàn phòng tối đa 80px để thoát hẳn khỏi tường
+        for (int step = 0; step < 10; step++) {
+            if (!tryMove(dirX * 8.0, dirY * 8.0, room)) {
+                break;
+            }
+        }
     }
 }
     
@@ -156,6 +199,7 @@ private double wallPerimeterPos = 0.0;
                     isGrabbingPlayer = true;
                     struggleProgress = 0;
                     player.setGrabbed(true); // Khóa di chuyển của Player
+                
                     snatchPhase = SnatchPhase.GRABBED;
                     SoundService.play(SoundId.BOSS4_GRAB);
                 } else if (armProgress >= 1.0) {
@@ -251,12 +295,15 @@ private double wallPerimeterPos = 0.0;
     }
 }
 private void enterWall(Room room, long now) {
+    // Đang chịu khắc chế của Almond Water -> cấm chui vào tường
+    if (now < wallBanEndTime) {
+        return;
+    }
     submergedInWall = true;
     isArmActive = false;
     state = State.IN_WALL;
     wallEnterTime = now;
     wallHideEndTime = now + WALL_HIDE_DURATION_NANOS;
-    SoundService.play(SoundId.BOSS4_WALL_DIVE);
 
     double[] bounds = getWalkableBounds(room);
     wallPerimeterPos = posToPerimeter(getX(), getY(), bounds);
@@ -264,6 +311,8 @@ private void enterWall(Room room, long now) {
     setX(snapped[0]);
     setY(snapped[1]);
 }
+
+
 private void handleInWall(Player player, Room room, long now) {
     double[] bounds = getWalkableBounds(room);
     double boxW = bounds[1] - bounds[0];
@@ -373,29 +422,32 @@ private void handleInWall(Player player, Room room, long now) {
     // CHIÊU 4: ALMOND WATER REPULSION (Co rúm & lùi khỏi vùng an toàn)
     // =========================================================
     private void handleRepelled(Player player, Room room, long now) {
-        double awayX = getCenterX() - safeZoneX;
-        double awayY = getCenterY() - safeZoneY;
-        double dist = Math.hypot(awayX, awayY);
-        if (dist == 0) {
-            awayX = 1;
-            dist = 1;
-        }
+    double awayX = getCenterX() - safeZoneX;
+    double awayY = getCenterY() - safeZoneY;
+    double dist = Math.hypot(awayX, awayY);
+    if (dist == 0) {
+        awayX = 1;
+        dist = 1;
+    }
 
-        // Hết thời gian nước hạnh nhân hoặc đã lùi ra xa an toàn -> quay lại phục kích
-        if (now >= safeZoneEndTime || dist > safeZoneRadius + 45.0) {
+    if (now >= repelEndTime && (now >= safeZoneEndTime || dist > safeZoneRadius + 45.0)) {
+        if (now < wallBanEndTime) {
+            triggerPanicSprint(player, now);
+        } else {
             state = State.SHADOW_AMBUSH;
-            return;
         }
+        return;
+    }
 
-        // Lùi lại trong tư thế co rúm che chắn
-        double repelSpeed = Math.max(1.0, getSpeed()) * 1.3;
+    // Chỉ lùi khi nằm trong bán kính safe zone; chạm tường phía sau thì đứng co rúm chịu đòn
+    if (dist <= safeZoneRadius + 20.0) {
+        double repelSpeed = Math.max(1.0, getSpeed()) * 1.2;
         boolean moved = tryMove((awayX / dist) * repelSpeed, (awayY / dist) * repelSpeed, room);
-
-        // Nếu bị dồn vào góc tường không thể lùi tiếp -> kích hoạt Panic Sprint bỏ chạy
-        if (!moved) {
+        if (!moved && now >= wallBanEndTime) {
             triggerPanicSprint(player, now);
         }
     }
+}
 
     
     // =========================================================
@@ -442,16 +494,20 @@ public int getDeathFrameIndex() {
 }
 
 @Override
-public boolean isRemovable() {
-    if (!isDead()) {
-        return false;
-    }
-    if (state != State.DEATH) {
+public boolean isDead() {
+    if (getHp() <= 0 && state != State.DEATH) {
         enterDeathState();
-        return false;
     }
-    long totalNanos = DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_NANOS + DEATH_CORPSE_HOLD_NANOS;
-    return (System.nanoTime() - deathStartTime) >= totalNanos;
+    return getHp() <= 0;
+}
+
+@Override
+public boolean isRemovable() {
+    if (state == State.DEATH) {
+        long totalNanos = DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_NANOS + DEATH_CORPSE_HOLD_NANOS;
+        return (System.nanoTime() - deathStartTime) >= totalNanos;
+    }
+    return false;
 }
 
     public void onAlmondWaterUsed(double x, double y, double radius, long durationNanos) {

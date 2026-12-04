@@ -1,11 +1,14 @@
-package model.weapon; // Đổi lại theo đúng package chứa Weapon của bạn
+package model.weapon;
 
 import audio.SoundId;
 import audio.SoundService;
 import java.util.List;
-
-import model.Enemy;
+import java.util.function.Consumer;
+import map.Room;
 import model.Combatant;
+import model.Enemy;
+import model.player.Player;
+import model.Projectile;
 import model.boss.Boss4;
 
 public class AlmondWater extends Weapon {
@@ -14,15 +17,28 @@ public class AlmondWater extends Weapon {
     private final long durationNanos;
 
     public AlmondWater(int initialUses) {
-        super("Almond Water", 0); // Không gây sát thương trực tiếp
+        super("Almond Water", 0);
         this.usesLeft = initialUses;
-        this.repelRadius = 180.0;            // Bán kính vùng an toàn (pixel)
-        this.durationNanos = 4_000_000_000L; // Hiệu lực trong 4 giây
+        this.repelRadius = 180.0;
+        this.durationNanos = 4_000_000_000L;
+    }
+
+    @Override
+    public long getAttackCooldownNanos() {
+        return 500_000_000L; // Hồi 0.5s để tránh bấm giữ Space làm tốn hết bình ngay lập tức
+    }
+
+    @Override
+    public boolean tryAttack(Player player, Room room, Consumer<Projectile> spawnProjectile) {
+        if (player == null || room == null) {
+            return false;
+        }
+        return use(player, room.getEnemies());
     }
 
     public boolean use(Combatant player, List<Enemy> enemies) {
         if (usesLeft <= 0 || player == null) {
-            return false; // Hết nước hạnh nhân
+            return false;
         }
 
         usesLeft--;
@@ -33,8 +49,8 @@ public class AlmondWater extends Weapon {
 
         if (enemies != null) {
             for (Enemy enemy : enemies) {
-                if (enemy instanceof Boss4) {
-                    ((Boss4) enemy).onAlmondWaterUsed(centerX, centerY, repelRadius, durationNanos);
+                if (enemy instanceof Boss4 boss4) {
+                    boss4.onAlmondWaterUsed(centerX, centerY, repelRadius, durationNanos);
                 }
             }
         }
