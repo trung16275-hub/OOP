@@ -68,8 +68,9 @@ public class Howler extends Creep {
         return keyAmbush;
     }
 
-    public void setDarknessStunned(boolean stunned) {
-        darknessStunned = stunned;
+    @Override
+    public void setAmbushSuppressed(boolean suppressed) {
+        darknessStunned = keyAmbush && suppressed;
     }
 
     @Override

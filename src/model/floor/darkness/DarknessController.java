@@ -126,7 +126,7 @@ public final class DarknessController implements FloorMechanic {
     }
 
     @Override
-    public boolean stunsKeyAmbushHowlers(Room room) {
+    public boolean suppressesAmbushEnemies(Room room) {
         return isThreatening(APPLICABLE_FLOOR, room);
     }
 

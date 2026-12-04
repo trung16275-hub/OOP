@@ -45,8 +45,8 @@ public interface FloorMechanic {
         return false;
     }
 
-    /** Returns whether key-ambush Howlers should currently be stunned by this floor mechanic. */
-    default boolean stunsKeyAmbushHowlers(Room room) {
+    /** Returns whether key-ambush enemies should currently be suppressed by this floor mechanic. */
+    default boolean suppressesAmbushEnemies(Room room) {
         return false;
     }
 

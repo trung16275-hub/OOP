@@ -219,6 +219,9 @@ public abstract class Enemy extends Combatant {
     public void updateRoomEffects(Consumer<RoomEffect> spawnEffect) {
     }
 
+    public void setAmbushSuppressed(boolean suppressed) {
+    }
+
     public List<? extends Enemy> createReplacements(Room room) {
         return List.of();
     }

@@ -24,11 +24,9 @@ public class Deathmoth extends Creep {
     private static final double PROJECTILE_SPEED = 6.0;
     private static final int PROJECTILE_SIZE = 16;
 
-    private long nextPoisonTime;
     private long attackAnimationEndTime;
 
     private boolean moving;
-    private Projectile pendingProjectile;
 
     private static final int DEATH_FRAME_COUNT = 4;
     private static final int DEATH_FRAME_DURATION_MS = 120;
@@ -97,49 +95,34 @@ public class Deathmoth extends Creep {
     }
 
     private void tryPoisonAttack(Player player) {
-        long now = System.nanoTime();
+        requestAction(POISON_COOLDOWN, (currentRoom, spawnProjectile) -> {
+            if (spawnProjectile == null || player == null || player.isDead()) {
+                return false;
+            }
+            double startX = getX() + getWidth() / 2.0;
+            double startY = getY() + getHeight() / 2.0;
+            double targetX = player.getX() + player.getWidth() / 2.0;
+            double targetY = player.getY() + player.getHeight() / 2.0;
+            double dx = targetX - startX;
+            double dy = targetY - startY;
+            if (Math.hypot(dx, dy) < 0.001) {
+                return false;
+            }
 
-        if (now < nextPoisonTime || pendingProjectile != null) {
-            return;
-        }
-
-        double startX = getX() + getWidth() / 2.0;
-        double startY = getY() + getHeight() / 2.0;
-
-        double targetX = player.getX() + player.getWidth() / 2.0;
-        double targetY = player.getY() + player.getHeight() / 2.0;
-
-        double dx = targetX - startX;
-        double dy = targetY - startY;
-
-        if (Math.hypot(dx, dy) < 0.001) {
-            return;
-        }
-
-        pendingProjectile = new Projectile(
-                startX,
-                startY,
-                dx,
-                dy,
-                PROJECTILE_SPEED,
-                getBaseDamage(),
-                PROJECTILE_SIZE,
-                Projectile.Kind.POISON
-        );
-
-        nextPoisonTime = now + POISON_COOLDOWN;
-        SoundService.play(SoundId.ENEMY_ACID_SPIT);
-
-        attackAnimationEndTime =
-                System.currentTimeMillis()
-                        + ATTACK_ANIMATION_DURATION;
-    }
-
-    // GamePanel lấy viên đạn độc sau khi Deathmoth bắn.
-    public Projectile consumePendingProjectile() {
-        Projectile projectile = pendingProjectile;
-        pendingProjectile = null;
-        return projectile;
+            spawnProjectile.accept(new Projectile(
+                    startX,
+                    startY,
+                    dx,
+                    dy,
+                    PROJECTILE_SPEED,
+                    getBaseDamage(),
+                    PROJECTILE_SIZE,
+                    Projectile.Kind.POISON
+            ));
+            SoundService.play(SoundId.ENEMY_ACID_SPIT);
+            attackAnimationEndTime = System.currentTimeMillis() + ATTACK_ANIMATION_DURATION;
+            return true;
+        });
     }
 
     @Override

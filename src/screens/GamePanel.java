@@ -7,8 +7,6 @@ import map.*;
 import model.Enemy;
 import model.Projectile;
 import model.RoomEffect;
-import model.creep.Deathmoth;
-import model.creep.Howler;
 import model.floor.FloorMechanic;
 import model.note.EnemyNote;
 import model.pickup.NotePickup;
@@ -331,26 +329,14 @@ public class GamePanel extends JPanel implements Runnable {
                 }
             }
 
-            boolean stunHowlers = worldMap.getMechanic().stunsKeyAmbushHowlers(room);
+            boolean suppressAmbush = worldMap.getMechanic().suppressesAmbushEnemies(room);
             List<Enemy> enemiesToReplace = new ArrayList<>();
             for (Enemy e : enemies) {
-                if (e instanceof Howler howler && howler.isKeyAmbush()) {
-                    howler.setDarknessStunned(stunHowlers);
-                }
+                e.setAmbushSuppressed(suppressAmbush);
                 if (e.isStunned()) {
                     continue;
                 }
                 e.updateBehavior(player, room);
-                // Deathmoth tạo đạn bụi độc
-if (e instanceof Deathmoth deathmoth) {
-
-    Projectile projectile =
-            deathmoth.consumePendingProjectile();
-
-    if (projectile != null) {
-        enemyProjectiles.add(projectile);
-    }
-}
                 if (player.isDead()) {
                     return;
                 }
