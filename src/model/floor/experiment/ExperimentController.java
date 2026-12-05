@@ -92,9 +92,9 @@ public final class ExperimentController implements FloorMechanic {
         String carry = "Đang mang " + (carryingKey ? "1 chìa khóa" : "0 chìa khóa");
         String banner = null;
         if (room == specimenRoom) {
-            banner = "Specimen Room · Phòng vật mẫu";
+            banner = "Phòng vật mẫu";
         } else if (room == exitRoom) {
-            banner = terminal.isUnlocked() ? "ACCESS GRANTED" : "Phòng thoát hiểm";
+            banner = terminal.isUnlocked() ? "ĐÃ MỞ KHÓA CỬA BOSS" : "Phòng thoát hiểm";
         }
         return new ProgressHudView(progress, carry, banner);
     }

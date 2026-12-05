@@ -13,17 +13,13 @@ import java.awt.image.BufferedImage;
  * centralizing responsive progressive downscaling, pixel-inspired button framing, and key binding helpers.
  */
 abstract class ArtworkMenuPanel extends JPanel {
-    protected static final Color BUTTON_FILL = new Color(188, 148, 104);
-    protected static final Color BUTTON_FILL_HOVER = new Color(214, 174, 122);
-    protected static final Color BUTTON_FILL_PRESSED = new Color(150, 114, 76);
-    protected static final Color BUTTON_BORDER_DARK = new Color(78, 54, 38);
-    protected static final Color BUTTON_BORDER_LIGHT = new Color(224, 186, 138);
-    protected static final Color TITLE_CRIMSON = new Color(196, 52, 46);
-    protected static final Color HOVER_WASH = new Color(255, 226, 135, 48);
-    protected static final Color HOVER_GLOW = new Color(255, 196, 72, 95);
-    protected static final Color HOVER_FRAME = new Color(255, 232, 146, 230);
-    protected static final Color PRESSED_WASH = new Color(0, 0, 0, 72);
-    protected static final Color PRESSED_FRAME = new Color(212, 152, 68, 220);
+    protected static final Color BUTTON_FILL = UiMenuWidgets.BUTTON_FILL;
+    protected static final Color BUTTON_FILL_HOVER = UiMenuWidgets.BUTTON_FILL_HOVER;
+    protected static final Color BUTTON_FILL_PRESSED = UiMenuWidgets.BUTTON_FILL_PRESSED;
+    protected static final Color BUTTON_BORDER_DARK = UiMenuWidgets.BUTTON_BORDER_DARK;
+    protected static final Color BUTTON_BORDER_LIGHT = UiMenuWidgets.BUTTON_BORDER_LIGHT;
+    protected static final Color TITLE_CRIMSON = UiMenuWidgets.TITLE_CRIMSON;
+    protected static final Color HOVER_FRAME = UiMenuWidgets.HOVER_FRAME;
 
     protected final MainGame mainFrame;
     protected final BufferedImage backgroundImage;
@@ -116,63 +112,11 @@ abstract class ArtworkMenuPanel extends JPanel {
     }
 
     protected static void drawArtworkButtonHighlight(Graphics2D g2, Rectangle r, boolean isPressed, double caretGapRatio) {
-        int inset = Math.max(1, Math.round(r.height * 0.03f));
-        int x = r.x + inset;
-        int y = r.y + inset;
-        int w = r.width - inset * 2;
-        int h = r.height - inset * 2;
-        int arc = Math.max(4, Math.round(r.height * 0.12f));
-
-        g2.setColor(HOVER_GLOW);
-        g2.setStroke(new BasicStroke(Math.max(3f, r.height * 0.08f)));
-        g2.drawRoundRect(x - 1, y - 1, w + 2, h + 2, arc + 2, arc + 2);
-
-        g2.setColor(isPressed ? PRESSED_WASH : HOVER_WASH);
-        g2.fillRoundRect(x, y, w, h, arc, arc);
-
-        g2.setColor(isPressed ? PRESSED_FRAME : HOVER_FRAME);
-        g2.setStroke(new BasicStroke(Math.max(2f, r.height * 0.045f)));
-        g2.drawRoundRect(x, y, w, h, arc, arc);
-
-        int caretSize = Math.max(8, Math.round(r.height * 0.24f));
-        int caretGap = Math.max(10, (int) Math.round(r.height * caretGapRatio));
-        int tipX = r.x - caretGap + (isPressed ? 2 : 0);
-        int centerY = r.y + r.height / 2;
-        Polygon caret = new Polygon(
-                new int[]{tipX - caretSize, tipX, tipX - caretSize},
-                new int[]{centerY - caretSize / 2, centerY, centerY + caretSize / 2},
-                3
-        );
-        g2.setColor(new Color(0, 0, 0, 160));
-        g2.translate(2, 2);
-        g2.fillPolygon(caret);
-        g2.translate(-2, -2);
-        g2.setColor(isPressed ? PRESSED_FRAME : HOVER_FRAME);
-        g2.fillPolygon(caret);
+        UiMenuWidgets.drawArtworkButtonHighlight(g2, r, isPressed, caretGapRatio);
     }
 
     protected static void drawStyledButton(Graphics2D g2, Rectangle r, String text,
                                          boolean hovered, boolean pressed, double uiScale, int fontSizeBase) {
-        int arc = Math.max(4, (int) Math.round(6 * uiScale));
-
-        g2.setColor(BUTTON_BORDER_DARK);
-        g2.fillRoundRect(r.x, r.y + 3, r.width, r.height, arc, arc);
-
-        Color fill = pressed ? BUTTON_FILL_PRESSED : (hovered ? BUTTON_FILL_HOVER : BUTTON_FILL);
-        int offsetY = pressed ? 2 : 0;
-        g2.setColor(fill);
-        g2.fillRoundRect(r.x, r.y + offsetY, r.width, r.height - 2, arc, arc);
-
-        g2.setColor(hovered ? HOVER_FRAME : BUTTON_BORDER_LIGHT);
-        g2.setStroke(new BasicStroke(Math.max(1.5f, (float) (2.0 * uiScale))));
-        g2.drawRoundRect(r.x + 1, r.y + offsetY + 1, r.width - 2, r.height - 4, arc, arc);
-
-        Font btnFont = new Font("Monospaced", Font.BOLD, Math.max(13, (int) Math.round(fontSizeBase * uiScale)));
-        g2.setFont(btnFont);
-        FontMetrics fm = g2.getFontMetrics();
-        int tx = r.x + (r.width - fm.stringWidth(text)) / 2;
-        int ty = r.y + offsetY + (r.height - 2 - fm.getHeight()) / 2 + fm.getAscent();
-        g2.setColor(new Color(20, 14, 10));
-        g2.drawString(text, tx, ty);
+        UiMenuWidgets.drawStyledButton(g2, r, text, hovered, pressed, uiScale, fontSizeBase);
     }
 }

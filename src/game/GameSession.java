@@ -46,6 +46,8 @@ public class GameSession {
 
         default void onThemeLoaded(FloorTheme theme, Color ambientDarkness) {}
 
+        default void onFloorEntered(FloorTheme theme, int floorLevel) {}
+
         default void onRoomTransitionVfx() {}
 
         default void onClearRoomTransitionVfx() {}
@@ -77,6 +79,7 @@ public class GameSession {
     private Room room;
     private int currentFloor;
     private EnemyNote openNote;
+    private boolean paused;
     private boolean ended;
 
     /**
@@ -115,6 +118,7 @@ public class GameSession {
         callbacks.onClearRoomTransitionVfx();
         this.currentFloor = FloorTheme.LEVEL_0_LOBBY.getFloorLevel();
         this.openNote = null;
+        this.paused = false;
         this.ended = false;
 
         this.player = new Player();
@@ -140,6 +144,7 @@ public class GameSession {
                 : 0.0;
 
         if (mechanic.isHandlingDeath()) {
+            paused = false;
             if (clampedDt > 0.0 && mechanic.advanceDeathHandling(clampedDt)) {
                 endGame();
             }
@@ -152,9 +157,20 @@ public class GameSession {
             }
         }
 
-        boolean closeNote = input.consumeCloseNotePress();
+        boolean escapePressed = input.consumeCloseNotePress();
         if (openNote != null) {
-            handleOpenNoteStep(mechanic, closeNote);
+            handleOpenNoteStep(mechanic, escapePressed);
+            return;
+        }
+
+        if (escapePressed && !player.isDead()) {
+            setPaused(!paused);
+            SoundService.play(SoundId.UI_CLICK);
+        }
+
+        if (paused) {
+            SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
+            drainGameplayInputsWhilePaused();
             return;
         }
 
@@ -211,6 +227,30 @@ public class GameSession {
         }
     }
 
+    private void drainGameplayInputsWhilePaused() {
+        input.consumeDashPress();
+        input.consumeWeaponSwitchPress();
+        input.consumeWeaponSlotPress();
+        input.consumeReloadPress();
+        input.consumePickupPress();
+        input.consumeStrugglePress();
+    }
+
+    /** Toggles in-game pause if the session is actively running and no note is open. */
+    public void setPaused(boolean paused) {
+        if (ended && paused) {
+            return;
+        }
+        this.paused = paused;
+        clock.setPaused(paused || openNote != null);
+        input.reset();
+        SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
+    }
+
+    public boolean isPaused() {
+        return paused;
+    }
+
     private void openNote(EnemyNote note) {
         if (note == null) {
             return;
@@ -223,7 +263,7 @@ public class GameSession {
     private void closeOpenNoteSilently() {
         if (openNote != null) {
             openNote = null;
-            clock.setPaused(false);
+            clock.setPaused(paused);
         }
     }
 
@@ -490,6 +530,7 @@ public class GameSession {
             room.setPlayer(player);
         }
         callbacks.onThemeLoaded(worldMap.getTheme(), worldMap.getTheme().getAmbientDarkness());
+        callbacks.onFloorEntered(worldMap.getTheme(), currentFloor);
         updateFloorAmbient();
         updateRoomAmbientOverlay();
 

@@ -8,6 +8,6 @@ public class GameOverPanel extends EndScreenPanel {
     private static final Color TITLE_CRIMSON = new Color(196, 52, 46);
 
     public GameOverPanel(MainGame mainFrame) {
-        super(mainFrame, GAME_OVER_IMAGE_PATH, "GAME OVER", TITLE_CRIMSON);
+        super(mainFrame, GAME_OVER_IMAGE_PATH, "THẤT BẠI", TITLE_CRIMSON);
     }
 }

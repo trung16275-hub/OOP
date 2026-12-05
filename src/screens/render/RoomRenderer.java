@@ -1,5 +1,6 @@
 package screens.render;
 
+import game.GameClock;
 import game.MainGame;
 import map.Direction;
 import map.Room;
@@ -85,8 +86,13 @@ public final class RoomRenderer {
         int centerX = room.getWidth() / 2;
         int centerY = room.getHeight() / 2;
         if (portalImg != null && room.getTile(centerX, centerY) == TileType.PORTAL) {
-            g2.drawImage(portalImg, (centerX - 1) * tileSize, (centerY - 1) * tileSize,
-                    2 * tileSize, 2 * tileSize, null);
+            double pulse = 0.5 + 0.5 * Math.sin(GameClock.millis() / 210.0);
+            int px = (centerX - 1) * tileSize;
+            int py = (centerY - 1) * tileSize;
+            int size = 2 * tileSize;
+            g2.setColor(new Color(145, 95, 240, (int) Math.round(40 + 45 * pulse)));
+            g2.fillOval(px - 8, py - 8, size + 16, size + 16);
+            g2.drawImage(portalImg, px, py, size, size, null);
         }
     }
 

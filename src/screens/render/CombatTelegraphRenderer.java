@@ -106,17 +106,17 @@ public final class CombatTelegraphRenderer {
     }
 
     private static void renderGrabStruggleBar(Graphics2D tg, Player player, CombatTelegraph.GrabStruggle struggle) {
-        int barW = 140;
+        int barW = 204;
         int barH = 10;
         int bx = (int) Math.round(player.getCenterX() - barW / 2.0);
         int by = (int) Math.round(player.getY() - 28);
         double ratio = struggle.progress() / (double) Math.max(1, struggle.required());
 
-        tg.setColor(new Color(15, 12, 16, 210));
-        tg.fillRoundRect(bx - 4, by - 18, barW + 8, barH + 22, 6, 6);
+        tg.setColor(new Color(15, 12, 16, 215));
+        tg.fillRoundRect(bx - 6, by - 18, barW + 12, barH + 22, 6, 6);
         tg.setColor(new Color(255, 95, 95));
-        tg.setFont(new Font("SansSerif", Font.BOLD, 11));
-        tg.drawString("MASH [SPACE] / [E] (" + struggle.progress() + "/" + struggle.required() + ")",
+        tg.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
+        tg.drawString("NHẤN LIÊN TỤC [SPACE] / [E] (" + struggle.progress() + "/" + struggle.required() + ")",
                 bx, by - 4);
         tg.setColor(new Color(60, 25, 30));
         tg.fillRect(bx, by, barW, barH);

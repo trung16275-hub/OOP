@@ -31,7 +31,7 @@ public class MainGame extends JFrame {
     private boolean togglingFullscreen;
 
     public MainGame() {
-        setTitle("Dungeon Crawler Project");
+        setTitle("Backrooms Crawler — Ác Mộng Hầm Kín");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null); // Căn giữa màn hình
         setResizable(false);

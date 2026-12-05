@@ -8,6 +8,6 @@ public class GameWinPanel extends EndScreenPanel {
     private static final Color TITLE_CRIMSON = new Color(196, 52, 46);
 
     public GameWinPanel(MainGame mainFrame) {
-        super(mainFrame, GAME_WIN_IMAGE_PATH, "VICTORY", TITLE_CRIMSON);
+        super(mainFrame, GAME_WIN_IMAGE_PATH, "CHIẾN THẮNG", TITLE_CRIMSON);
     }
 }

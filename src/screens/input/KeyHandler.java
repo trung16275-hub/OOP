@@ -23,6 +23,7 @@ public class KeyHandler implements KeyListener, GameInput {
     private boolean weaponSwitchDown;
     private boolean reloadDown;
     private boolean pickupDown;
+    private boolean escapeDown;
     private boolean muteDown;
     private boolean spaceDown;
     private final boolean[] slotDown = new boolean[5];
@@ -118,6 +119,7 @@ public class KeyHandler implements KeyListener, GameInput {
         weaponSwitchDown = false;
         reloadDown = false;
         pickupDown = false;
+        escapeDown = false;
         muteDown = false;
         Arrays.fill(slotDown, false);
         dashPressed.set(false);
@@ -133,7 +135,10 @@ public class KeyHandler implements KeyListener, GameInput {
     @Override
     public void keyPressed(KeyEvent e) {
         int code = e.getKeyCode();
-        if (code == KeyEvent.VK_ESCAPE) closeNotePressed.set(true);
+        if (code == KeyEvent.VK_ESCAPE && !escapeDown) {
+            escapeDown = true;
+            closeNotePressed.set(true);
+        }
         if (code == KeyEvent.VK_W) wDown = true;
         if (code == KeyEvent.VK_S) sDown = true;
         if (code == KeyEvent.VK_A) aDown = true;
@@ -201,6 +206,7 @@ public class KeyHandler implements KeyListener, GameInput {
         }
         if (code == KeyEvent.VK_R) reloadDown = false;
         if (code == KeyEvent.VK_E) pickupDown = false;
+        if (code == KeyEvent.VK_ESCAPE) escapeDown = false;
         if (code == KeyEvent.VK_M) muteDown = false;
     }
 

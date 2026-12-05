@@ -61,15 +61,21 @@ public final class EntityRenderer {
     }
 
     public void renderGroundPickups(Graphics2D g2, Room room) {
+        double pulse = 0.5 + 0.5 * Math.sin(GameClock.millis() / 260.0);
+        Color oldColor = g2.getColor();
         for (Pickup pickup : room.getPickups()) {
             if (!(pickup instanceof ContainerPickup)) {
                 RoomProp prop = pickup.prop();
+                int glowAlpha = (int) Math.round(35 + 35 * pulse);
+                g2.setColor(new Color(255, 224, 130, glowAlpha));
+                g2.fillOval(prop.x() - 3, prop.y() + prop.height() - 10, prop.width() + 6, 12);
                 BufferedImage sprite = sprites.getImage(prop.spriteKey());
                 if (sprite != null) {
                     g2.drawImage(sprite, prop.x(), prop.y(), prop.width(), prop.height(), null);
                 }
             }
         }
+        g2.setColor(oldColor);
     }
 
     public void renderRoomEffects(Graphics2D g2, List<RoomEffect> roomEffects) {
@@ -126,6 +132,9 @@ public final class EntityRenderer {
                     if (boss4.isSubmergedInWall()) {
                         renderBoss4WallShadow(g2, boss4);
                     } else {
+                        if (boss4.isExposed()) {
+                            renderBoss4ExposedAura(g2, boss4);
+                        }
                         renderEnemy(g2, boss4);
                     }
                     if (!boss4.isStunned()) renderBoss4Arm(g2, boss4);
@@ -375,6 +384,24 @@ public final class EntityRenderer {
         int r = (int) b4.getSafeZoneRadius();
         g2.setColor(new Color(100, 200, 255, 55));
         g2.fillOval((int) b4.getSafeZoneX() - r, (int) b4.getSafeZoneY() - r, r * 2, r * 2);
+        g2.setColor(oldColor);
+    }
+
+    private static void renderBoss4ExposedAura(Graphics2D g2, Boss4 b4) {
+        Color oldColor = g2.getColor();
+        Stroke oldStroke = g2.getStroke();
+        double pulse = 0.5 + 0.5 * Math.sin(GameClock.millis() / 110.0);
+        int pad = 6 + (int) Math.round(4 * pulse);
+        int x = (int) Math.round(b4.getX()) - pad;
+        int y = (int) Math.round(b4.getY() + b4.getHeight() - 18) - pad / 2;
+        int w = b4.getWidth() + pad * 2;
+        int h = 22 + pad;
+        g2.setColor(new Color(255, 200, 65, (int) Math.round(65 + 55 * pulse)));
+        g2.fillOval(x, y, w, h);
+        g2.setColor(new Color(255, 232, 120, 210));
+        g2.setStroke(new BasicStroke(2f));
+        g2.drawOval(x, y, w, h);
+        g2.setStroke(oldStroke);
         g2.setColor(oldColor);
     }
 

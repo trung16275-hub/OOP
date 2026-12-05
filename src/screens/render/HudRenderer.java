@@ -2,6 +2,7 @@ package screens.render;
 
 import game.GameClock;
 import game.MainGame;
+import map.FloorTheme;
 import map.Room;
 import map.WorldMap;
 import model.Enemy;
@@ -14,8 +15,10 @@ import model.weapon.AlmondWater;
 import model.weapon.Weapon;
 import screens.AssetLoader;
 
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Composite;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.GradientPaint;
@@ -51,8 +54,16 @@ public final class HudRenderer {
             renderMiniMap(g2, worldMap);
         }
         if (player != null) {
-            if (mechanic != null && mechanic.showsInfectionHud() && player.getInfection() >= 100 && !player.isDead()) {
-                renderInfectionWarningBorder(g2);
+            if (!player.isDead()) {
+                if (mechanic != null && mechanic.showsInfectionHud() && player.getInfection() >= 100) {
+                    renderInfectionWarningBorder(g2);
+                }
+                if (player.getHp() > 0 && player.getHp() <= 25) {
+                    renderLowHpWarningBorder(g2);
+                }
+                if (player.isHurt()) {
+                    renderHurtFlash(g2, player);
+                }
             }
             renderPlayerStats(g2, player);
             renderWeaponHotbar(g2, player);
@@ -62,6 +73,9 @@ public final class HudRenderer {
             } else if (worldMap != null) {
                 renderFloorProgress(g2, player, worldMap);
             }
+            if (!player.isDead() && player.getMovementEffects().hasActiveBuff()) {
+                renderStimulantBuffBadge(g2);
+            }
         }
         renderBossHealthBar(g2, room);
         if (muted && (mechanic == null || !mechanic.isHandlingDeath())) {
@@ -69,9 +83,64 @@ public final class HudRenderer {
         }
     }
 
+    public void renderFloorBanner(Graphics2D g2, FloorTheme theme, int floorLevel, double remainingSeconds) {
+        if (theme == null || remainingSeconds <= 0.0) {
+            return;
+        }
+        double total = 2.8;
+        double elapsed = Math.max(0.0, total - remainingSeconds);
+        float alpha = (float) Math.min(1.0, Math.min(elapsed / 0.28, remainingSeconds / 0.75));
+        if (alpha <= 0.02f) {
+            return;
+        }
+
+        String title = theme.getFloorName();
+        String subtitle = switch (floorLevel) {
+            case 2 -> "Thu thập " + theme.getKeysRequired() + " chìa khóa · Né hơi nóng áp suất cao";
+            case 3 -> "Tìm thẻ khóa · Kích hoạt thiết bị thoát hiểm";
+            default -> "Thu thập " + theme.getKeysRequired() + " chìa khóa · Mở khóa cửa Boss";
+        };
+
+        Graphics2D banner = (Graphics2D) g2.create();
+        try {
+            banner.setComposite(AlphaComposite.SrcOver.derive(alpha));
+            banner.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+
+            Font titleFont = new Font(Font.SANS_SERIF, Font.BOLD, 18);
+            Font subFont = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
+            banner.setFont(titleFont);
+            FontMetrics titleFm = banner.getFontMetrics();
+            banner.setFont(subFont);
+            FontMetrics subFm = banner.getFontMetrics();
+
+            int boxW = Math.max(titleFm.stringWidth(title), subFm.stringWidth(subtitle)) + 44;
+            int boxH = 54;
+            int bx = (MainGame.WINDOW_WIDTH - boxW) / 2;
+            int by = 46;
+
+            banner.setColor(new Color(14, 12, 9, 210));
+            banner.fillRoundRect(bx, by, boxW, boxH, 10, 10);
+            banner.setColor(new Color(215, 186, 125, 200));
+            banner.setStroke(new BasicStroke(1.5f));
+            banner.drawRoundRect(bx, by, boxW, boxH, 10, 10);
+
+            banner.setFont(titleFont);
+            banner.setColor(new Color(255, 232, 165));
+            int tx = bx + (boxW - titleFm.stringWidth(title)) / 2;
+            banner.drawString(title, tx, by + 24);
+
+            banner.setFont(subFont);
+            banner.setColor(new Color(220, 216, 202));
+            int sx = bx + (boxW - subFm.stringWidth(subtitle)) / 2;
+            banner.drawString(subtitle, sx, by + 43);
+        } finally {
+            banner.dispose();
+        }
+    }
+
     private void renderMutedBadge(Graphics2D g2) {
-        String text = "MUTED (M)";
-        g2.setFont(new Font("Monospaced", Font.BOLD, 12));
+        String text = "TẮT TIẾNG (M)";
+        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
         FontMetrics fm = g2.getFontMetrics();
         int padX = 10;
         int boxW = fm.stringWidth(text) + padX * 2;
@@ -204,10 +273,28 @@ public final class HudRenderer {
     private static void renderInfectionWarningBorder(Graphics2D g2) {
         double pulse = 0.5 + 0.5 * Math.sin(GameClock.millis() / 220.0);
         int alpha = (int) Math.round(32 + 36 * pulse);
-        int thickness = 18;
+        renderScreenEdgeBorder(g2, new Color(145, 35, 30, alpha), 18);
+    }
+
+    private static void renderLowHpWarningBorder(Graphics2D g2) {
+        double pulse = 0.5 + 0.5 * Math.sin(GameClock.millis() / 190.0);
+        int alpha = (int) Math.round(22 + 30 * pulse);
+        renderScreenEdgeBorder(g2, new Color(190, 26, 26, alpha), 12);
+    }
+
+    private static void renderHurtFlash(Graphics2D g2, Player player) {
+        long elapsedMs = Math.max(0L, GameClock.millis() - player.getHurtAnimationStartTime());
+        double fade = Math.max(0.0, 1.0 - elapsedMs / 300.0);
+        int alpha = (int) Math.round(92 * fade);
+        if (alpha > 0) {
+            renderScreenEdgeBorder(g2, new Color(215, 32, 28, alpha), 24);
+        }
+    }
+
+    private static void renderScreenEdgeBorder(Graphics2D g2, Color color, int thickness) {
         Graphics2D border = (Graphics2D) g2.create();
         try {
-            border.setColor(new Color(145, 35, 30, alpha));
+            border.setColor(color);
             border.fillRect(0, 0, MainGame.WINDOW_WIDTH, thickness);
             border.fillRect(0, MainGame.WINDOW_HEIGHT - thickness, MainGame.WINDOW_WIDTH, thickness);
             border.fillRect(0, thickness, thickness, MainGame.WINDOW_HEIGHT - thickness * 2);
@@ -218,15 +305,35 @@ public final class HudRenderer {
         }
     }
 
+    private static void renderStimulantBuffBadge(Graphics2D g2) {
+        String label = "CƯỜNG HÓA · +35% TỐC ĐỘ";
+        Graphics2D pill = (Graphics2D) g2.create();
+        try {
+            pill.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            pill.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
+            int boxW = pill.getFontMetrics().stringWidth(label) + 18;
+            int boxH = 22;
+            double pulse = 0.5 + 0.5 * Math.sin(GameClock.millis() / 160.0);
+            pill.setColor(new Color(48, 18, 22, 210));
+            pill.fillRoundRect(10, 140, boxW, boxH, 7, 7);
+            pill.setColor(new Color(245, 196, 82, (int) Math.round(165 + 75 * pulse)));
+            pill.drawRoundRect(10, 140, boxW, boxH, 7, 7);
+            pill.setColor(new Color(255, 228, 145));
+            pill.drawString(label, 19, 155);
+        } finally {
+            pill.dispose();
+        }
+    }
+
     private static void renderFloorProgress(Graphics2D g2, Player player, WorldMap worldMap) {
         boolean showInfection = worldMap.getMechanic() != null && worldMap.getMechanic().showsInfectionHud();
         boolean maxInfection = showInfection && player.getInfection() >= 100;
         g2.setColor(new Color(20, 26, 18, 200));
-        g2.fillRoundRect(10, 94, maxInfection ? 160 : 150, showInfection ? 40 : 24, 8, 8);
+        g2.fillRoundRect(10, 94, maxInfection ? 168 : 158, showInfection ? 40 : 24, 8, 8);
         g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
         if (showInfection) {
             g2.setColor(maxInfection ? new Color(255, 95, 85) : new Color(190, 230, 147));
-            g2.drawString("Infection " + player.getInfection() + "%" + (maxInfection ? " !" : ""), 20, 110);
+            g2.drawString("Nhiễm độc " + player.getInfection() + "%" + (maxInfection ? " !" : ""), 20, 110);
         }
         g2.setColor(Color.WHITE);
         g2.drawString("Chìa khóa " + worldMap.getKeysCollected() + "/" + worldMap.getKeysRequired(),
@@ -352,7 +459,7 @@ public final class HudRenderer {
         int startX = 12;
         int startY = MainGame.WINDOW_HEIGHT - slotH - 12;
 
-        String[] labels = {"Gậy", "Pist", "Shot", "AK47", "Nước"};
+        String[] labels = {"Gậy", "Lục", "Shot", "AK47", "Nước"};
         Weapon current = player.getCurrentWeapon();
 
         Graphics2D bar = (Graphics2D) g2.create();

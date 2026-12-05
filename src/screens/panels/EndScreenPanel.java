@@ -176,7 +176,7 @@ abstract class EndScreenPanel extends ArtworkMenuPanel {
         g2.fillRect(0, 0, panelW, panelH);
 
         double uiScale = Math.min(panelW / (double) MainGame.WINDOW_WIDTH, panelH / (double) MainGame.WINDOW_HEIGHT);
-        Font titleFont = new Font("Monospaced", Font.BOLD, Math.max(28, (int) Math.round(56 * uiScale)));
+        Font titleFont = new Font(Font.SANS_SERIF, Font.BOLD, Math.max(28, (int) Math.round(52 * uiScale)));
         g2.setFont(titleFont);
         FontMetrics fm = g2.getFontMetrics();
         int tx = (panelW - fm.stringWidth(fallbackTitle)) / 2;
@@ -187,6 +187,6 @@ abstract class EndScreenPanel extends ArtworkMenuPanel {
         g2.drawString(fallbackTitle, tx, ty);
 
         boolean pressed = buttonPressed && buttonHovered;
-        drawStyledButton(g2, mainMenuButtonBounds, "MAIN MENU", buttonHovered, pressed, uiScale, 22);
+        drawStyledButton(g2, mainMenuButtonBounds, "MÀN HÌNH CHÍNH", buttonHovered, pressed, uiScale, 20);
     }
 }

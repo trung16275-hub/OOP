@@ -39,6 +39,11 @@ public class GameRenderer {
     private final CombatDebugRenderer debugRenderer = new CombatDebugRenderer();
     private final RoomTransitionVfx roomTransitionVfx = new RoomTransitionVfx();
 
+    private static final double FLOOR_BANNER_DURATION_SEC = 2.8;
+    private FloorTheme bannerTheme;
+    private int bannerFloorLevel;
+    private double bannerRemainingSeconds;
+
     public GameRenderer() {
     }
 
@@ -55,6 +60,7 @@ public class GameRenderer {
                 scene, player, room, worldMap, projectiles, playerDeathElapsedMs, enemyProjectiles, roomEffects));
 
         hudRenderer.renderHud(g2, player, room, worldMap, mechanic, muted);
+        hudRenderer.renderFloorBanner(g2, bannerTheme, bannerFloorLevel, bannerRemainingSeconds);
         roomTransitionVfx.render(g2);
     }
 
@@ -107,7 +113,13 @@ public class GameRenderer {
         lightSystem.setTheme(theme);
     }
 
-    void renderEnemyNote(Graphics2D g2, EnemyNote note) {
+    public void showFloorBanner(FloorTheme theme, int floorLevel) {
+        this.bannerTheme = theme;
+        this.bannerFloorLevel = floorLevel;
+        this.bannerRemainingSeconds = FLOOR_BANNER_DURATION_SEC;
+    }
+
+    public void renderEnemyNote(Graphics2D g2, EnemyNote note) {
         hudRenderer.renderEnemyNote(g2, note);
     }
 
@@ -129,6 +141,9 @@ public class GameRenderer {
 
     public void updateVfx(double deltaSeconds) {
         roomTransitionVfx.update(deltaSeconds);
+        if (bannerRemainingSeconds > 0.0 && deltaSeconds > 0.0) {
+            bannerRemainingSeconds = Math.max(0.0, bannerRemainingSeconds - deltaSeconds);
+        }
     }
 
     /** Releases offscreen graphics contexts owned by this renderer. */

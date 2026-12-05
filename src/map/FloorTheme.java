@@ -4,11 +4,11 @@ import java.awt.Color;
 
 /** Visual, lighting, and key-progression identity for each dungeon floor. */
 public enum FloorTheme {
-    LEVEL_0_LOBBY(1, "The Lobby", "/floor1/tiles/", 3,
+    LEVEL_0_LOBBY(1, "Tầng 1: Tiền Sảnh", "/floor1/tiles/", 3,
             new Color(18, 15, 2, 155), new Color(255, 244, 188)),
-    LEVEL_2_PIPEDREAM(2, "Pipe Dreams", "/floor2/tiles/", 3,
+    LEVEL_2_PIPEDREAM(2, "Tầng 2: Đường Ống Hơi", "/floor2/tiles/", 3,
             new Color(26, 15, 10, 170), new Color(255, 190, 120)),
-    LEVEL_3_OFFICE(3, "The Office", "/floor3/tiles/", 5,
+    LEVEL_3_OFFICE(3, "Tầng 3: Văn Phòng Thí Nghiệm", "/floor3/tiles/", 5,
             new Color(8, 12, 18, 155), new Color(220, 238, 255));
 
     private final int floorLevel;

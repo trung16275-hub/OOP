@@ -22,21 +22,11 @@ public class IntroPanel extends ArtworkMenuPanel {
             {327.0 / REF_IMAGE_WIDTH, 839.0 / REF_IMAGE_HEIGHT, 637.0 / REF_IMAGE_WIDTH, 177.0 / REF_IMAGE_HEIGHT},   // OPTIONS
             {326.0 / REF_IMAGE_WIDTH, 1048.0 / REF_IMAGE_HEIGHT, 638.0 / REF_IMAGE_WIDTH, 176.0 / REF_IMAGE_HEIGHT}   // QUIT
     };
-    private static final String[] MENU_BUTTON_LABELS = {"PLAY", "OPTIONS", "QUIT"};
+    private static final String[] MENU_BUTTON_LABELS = {"CHƠI NGAY", "TÙY CHỌN", "THOÁT"};
 
     private static final int BTN_PLAY = 0;
     private static final int BTN_OPTIONS = 1;
     private static final int BTN_QUIT = 2;
-
-    private static final String[][] CONTROL_ROWS = {
-            {"W A S D / ARROWS", "Move"},
-            {"SPACE / R", "Shoot / Reload"},
-            {"Q", "Dash"},
-            {"T", "Switch Weapon"},
-            {"E", "Pick Up / Interact"},
-            {"M", "Mute / Unmute Audio"},
-            {"F11 / ALT+ENTER", "Toggle Fullscreen"}
-    };
 
     private static final int OPT_FULLSCREEN = 0;
     private static final int OPT_MASTER_VOL = 1;
@@ -230,17 +220,7 @@ public class IntroPanel extends ArtworkMenuPanel {
         if (sliderIdx < 0 || sliderIdx > 2) {
             return;
         }
-        SoundEngine audio = SoundService.get();
-        switch (sliderIdx) {
-            case 0 -> audio.setMasterVolume(audio.getMasterVolume() + delta);
-            case 1 -> audio.setAmbientVolume(audio.getAmbientVolume() + delta);
-            case 2 -> audio.setSfxVolume(audio.getSfxVolume() + delta);
-            default -> {
-            }
-        }
-        if (sliderIdx != 1) {
-            SoundService.play(SoundId.UI_CLICK);
-        }
+        UiMenuWidgets.nudgeVolume(sliderIdx, delta, true);
         repaint();
     }
 
@@ -253,20 +233,7 @@ public class IntroPanel extends ArtworkMenuPanel {
     }
 
     private void applySliderFromMouse(int sliderIdx, int mouseX) {
-        Rectangle track = sliderTrackBounds[sliderIdx];
-        if (track.width <= 0) {
-            return;
-        }
-        float ratio = (float) (mouseX - track.x) / track.width;
-        float clamped = Math.max(0f, Math.min(1f, ratio));
-        SoundEngine audio = SoundService.get();
-        switch (sliderIdx) {
-            case 0 -> audio.setMasterVolume(clamped);
-            case 1 -> audio.setAmbientVolume(clamped);
-            case 2 -> audio.setSfxVolume(clamped);
-            default -> {
-            }
-        }
+        UiMenuWidgets.setVolumeFromMouse(sliderIdx, sliderTrackBounds[sliderIdx], mouseX);
     }
 
     private void confirmSelection() {
@@ -509,9 +476,9 @@ public class IntroPanel extends ArtworkMenuPanel {
         g2.fillRect(0, 0, panelW, panelH);
 
         double uiScale = Math.min(panelW / (double) MainGame.WINDOW_WIDTH, panelH / (double) MainGame.WINDOW_HEIGHT);
-        Font titleFont = new Font("Monospaced", Font.BOLD, (int) Math.round(48 * uiScale));
+        Font titleFont = new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(44 * uiScale));
         g2.setFont(titleFont);
-        String title = "BACKROOMS CRAWLER";
+        String title = "ÁC MỘNG HẦM KÍN";
         FontMetrics fm = g2.getFontMetrics();
         int tx = (panelW - fm.stringWidth(title)) / 2;
         int ty = (int) Math.round(150 * uiScale);
@@ -528,172 +495,58 @@ public class IntroPanel extends ArtworkMenuPanel {
     }
 
     private void drawOptionsOverlay(Graphics2D g2, int panelW, int panelH) {
-        g2.setColor(new Color(8, 7, 4, 192));
-        g2.fillRect(0, 0, panelW, panelH);
-
         double uiScale = Math.min(panelW / (double) MainGame.WINDOW_WIDTH, panelH / (double) MainGame.WINDOW_HEIGHT);
         Rectangle m = optionsModalBounds;
-
-        g2.setColor(new Color(0, 0, 0, 150));
-        g2.fillRoundRect(m.x + 6, m.y + 8, m.width, m.height, 14, 14);
-
-        g2.setColor(new Color(28, 24, 17, 246));
-        g2.fillRoundRect(m.x, m.y, m.width, m.height, 12, 12);
-
-        // Double pixel-inspired border matching the artwork buttons
-        g2.setColor(BUTTON_BORDER_DARK);
-        g2.setStroke(new BasicStroke(Math.max(3f, (float) (4.0 * uiScale))));
-        g2.drawRoundRect(m.x, m.y, m.width, m.height, 12, 12);
-
-        g2.setColor(BUTTON_FILL);
-        g2.setStroke(new BasicStroke(Math.max(1.5f, (float) (2.0 * uiScale))));
-        g2.drawRoundRect(m.x + 4, m.y + 4, m.width - 8, m.height - 8, 9, 9);
-
-        Font titleFont = new Font("Monospaced", Font.BOLD, Math.max(18, (int) Math.round(26 * uiScale)));
-        g2.setFont(titleFont);
-        FontMetrics titleFm = g2.getFontMetrics();
-        String title = "OPTIONS";
-        int titleX = m.x + (m.width - titleFm.stringWidth(title)) / 2;
-        int titleY = m.y + (int) Math.round(42 * uiScale);
-        g2.setColor(Color.BLACK);
-        g2.drawString(title, titleX + 2, titleY + 2);
-        g2.setColor(TITLE_CRIMSON);
-        g2.drawString(title, titleX, titleY);
+        UiMenuWidgets.drawModalFrame(g2, m, uiScale, panelW, panelH, "TÙY CHỌN", null);
 
         boolean isFullscreen = mainFrame != null && mainFrame.isFullscreen();
-        String fsLabel = isFullscreen
-                ? "DISPLAY: FULLSCREEN (F11)"
-                : "DISPLAY: WINDOWED (F11)";
         drawStyledButton(
                 g2,
                 fullscreenButtonBounds,
-                fsLabel,
+                UiMenuWidgets.fullscreenButtonText(isFullscreen),
                 hoveredOptionIndex == OPT_FULLSCREEN,
                 pressedOptionIndex == OPT_FULLSCREEN && hoveredOptionIndex == OPT_FULLSCREEN,
                 uiScale,
-                18
+                16
         );
 
-        // Audio section divider + header
         int audioDividerY = fullscreenButtonBounds.y + fullscreenButtonBounds.height + (int) Math.round(12 * uiScale);
-        g2.setColor(new Color(120, 96, 66, 150));
-        g2.fillRect(m.x + (int) Math.round(36 * uiScale), audioDividerY, m.width - (int) Math.round(72 * uiScale), 1);
-
-        Font sectionFont = new Font("Monospaced", Font.BOLD, Math.max(12, (int) Math.round(14 * uiScale)));
-        g2.setFont(sectionFont);
-        g2.setColor(BUTTON_BORDER_LIGHT);
-        String audioTitle = "AUDIO";
-        int audioTitleX = m.x + (m.width - g2.getFontMetrics().stringWidth(audioTitle)) / 2;
-        int audioTitleY = audioDividerY + (int) Math.round(20 * uiScale);
-        g2.drawString(audioTitle, audioTitleX, audioTitleY);
+        UiMenuWidgets.drawSectionHeader(g2, m, audioDividerY, "ÂM THANH", uiScale);
 
         SoundEngine audio = SoundService.get();
         boolean isMuted = audio.isMuted();
-        String[] sliderLabels = {"MASTER", "AMBIENT", "SFX"};
         float[] sliderValues = {audio.getMasterVolume(), audio.getAmbientVolume(), audio.getSfxVolume()};
         for (int i = 0; i < 3; i++) {
             boolean focused = hoveredOptionIndex == (OPT_MASTER_VOL + i) || draggingSliderIndex == i;
-            drawVolumeSlider(g2, sliderRowBounds[i], sliderTrackBounds[i], sliderLabels[i],
-                    sliderValues[i], focused, isMuted, uiScale);
+            UiMenuWidgets.drawVolumeSlider(g2, sliderRowBounds[i], sliderTrackBounds[i],
+                    UiMenuWidgets.VOLUME_SLIDER_LABELS[i], sliderValues[i], focused, isMuted, uiScale);
         }
 
-        String muteLabel = isMuted ? "AUDIO: MUTED (M)" : "AUDIO: ON (M)";
         drawStyledButton(
                 g2,
                 muteButtonBounds,
-                muteLabel,
+                UiMenuWidgets.muteButtonText(isMuted),
                 hoveredOptionIndex == OPT_MUTE,
                 pressedOptionIndex == OPT_MUTE && hoveredOptionIndex == OPT_MUTE,
                 uiScale,
-                18
+                16
         );
 
-        // Divider + Controls header
         int dividerY = muteButtonBounds.y + muteButtonBounds.height + (int) Math.round(14 * uiScale);
-        g2.setColor(new Color(120, 96, 66, 150));
-        g2.fillRect(m.x + (int) Math.round(36 * uiScale), dividerY, m.width - (int) Math.round(72 * uiScale), 1);
+        int controlsTitleY = UiMenuWidgets.drawSectionHeader(g2, m, dividerY, "ĐIỀU KHIỂN", uiScale);
 
-        g2.setFont(sectionFont);
-        g2.setColor(BUTTON_BORDER_LIGHT);
-        String controlsTitle = "CONTROLS";
-        int controlsTitleX = m.x + (m.width - g2.getFontMetrics().stringWidth(controlsTitle)) / 2;
-        int controlsTitleY = dividerY + (int) Math.round(20 * uiScale);
-        g2.drawString(controlsTitle, controlsTitleX, controlsTitleY);
-
-        // Control rows
-        Font keyFont = new Font("Monospaced", Font.BOLD, Math.max(11, (int) Math.round(13 * uiScale)));
-        Font descFont = new Font("Monospaced", Font.PLAIN, Math.max(11, (int) Math.round(13 * uiScale)));
-        int rowStartY = controlsTitleY + (int) Math.round(20 * uiScale);
-        int rowStep = Math.max(16, (int) Math.round(20 * uiScale));
-        int leftColX = m.x + (int) Math.round(52 * uiScale);
-        int rightColX = m.x + m.width - (int) Math.round(52 * uiScale);
-
-        for (int i = 0; i < CONTROL_ROWS.length; i++) {
-            int ry = rowStartY + i * rowStep;
-            g2.setFont(keyFont);
-            g2.setColor(HOVER_FRAME);
-            g2.drawString(CONTROL_ROWS[i][0], leftColX, ry);
-
-            g2.setFont(descFont);
-            g2.setColor(new Color(224, 214, 192));
-            String desc = CONTROL_ROWS[i][1];
-            int descW = g2.getFontMetrics().stringWidth(desc);
-            g2.drawString(desc, rightColX - descW, ry);
-        }
+        int rowStartY = controlsTitleY + (int) Math.round(22 * uiScale);
+        int rowStep = Math.max(17, (int) Math.round(22 * uiScale));
+        UiMenuWidgets.drawControlsList(g2, m, rowStartY, rowStep, uiScale);
 
         drawStyledButton(
                 g2,
                 backButtonBounds,
-                "BACK",
+                "QUAY LẠI",
                 hoveredOptionIndex == OPT_BACK,
                 pressedOptionIndex == OPT_BACK && hoveredOptionIndex == OPT_BACK,
                 uiScale,
-                18
+                16
         );
-    }
-
-    private void drawVolumeSlider(Graphics2D g2, Rectangle row, Rectangle track, String label,
-                                  float value, boolean focused, boolean muted, double uiScale) {
-        if (focused) {
-            g2.setColor(new Color(255, 226, 135, 28));
-            g2.fillRoundRect(row.x - 6, row.y, row.width + 12, row.height, 6, 6);
-        }
-
-        Font labelFont = new Font("Monospaced", Font.BOLD, Math.max(11, (int) Math.round(13 * uiScale)));
-        g2.setFont(labelFont);
-        FontMetrics fm = g2.getFontMetrics();
-        int textY = row.y + (row.height - fm.getHeight()) / 2 + fm.getAscent();
-
-        g2.setColor(focused ? HOVER_FRAME : new Color(224, 214, 192));
-        g2.drawString(label, row.x, textY);
-
-        int arc = Math.max(4, (int) Math.round(5 * uiScale));
-        g2.setColor(new Color(16, 13, 9));
-        g2.fillRoundRect(track.x, track.y, track.width, track.height, arc, arc);
-
-        int fillW = Math.round(track.width * Math.max(0f, Math.min(1f, value)));
-        if (fillW > 0) {
-            g2.setColor(muted ? new Color(110, 96, 82) : (focused ? HOVER_FRAME : BUTTON_FILL));
-            g2.fillRoundRect(track.x, track.y, fillW, track.height, arc, arc);
-        }
-
-        g2.setColor(focused ? HOVER_FRAME : BUTTON_BORDER_LIGHT);
-        g2.setStroke(new BasicStroke(Math.max(1.2f, (float) (1.5 * uiScale))));
-        g2.drawRoundRect(track.x, track.y, track.width, track.height, arc, arc);
-
-        // Knob marker
-        int knobW = Math.max(6, (int) Math.round(8 * uiScale));
-        int knobH = track.height + Math.max(4, (int) Math.round(6 * uiScale));
-        int knobX = track.x + fillW - knobW / 2;
-        int knobY = track.y - (knobH - track.height) / 2;
-        g2.setColor(muted ? new Color(145, 130, 112) : HOVER_FRAME);
-        g2.fillRoundRect(knobX, knobY, knobW, knobH, 3, 3);
-        g2.setColor(BUTTON_BORDER_DARK);
-        g2.drawRoundRect(knobX, knobY, knobW, knobH, 3, 3);
-
-        String pct = Math.round(value * 100f) + "%";
-        g2.setColor(muted ? new Color(150, 138, 120) : (focused ? HOVER_FRAME : BUTTON_BORDER_LIGHT));
-        int pctW = fm.stringWidth(pct);
-        g2.drawString(pct, row.x + row.width - pctW, textY);
     }
 }
