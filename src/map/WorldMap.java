@@ -23,6 +23,7 @@ public class WorldMap {
     private FloorMechanic mechanic = FloorMechanic.NONE;
     private boolean bossRoomUnlocked;
     private boolean floorCleared;
+    private final List<String> unusedContainerNotes = new ArrayList<>(List.of("shift_log", "lost_memo"));
 
     public WorldMap(int floorLevel) {
         switch (floorLevel) {
@@ -152,6 +153,10 @@ public class WorldMap {
 
     public void setFloorCleared (boolean floorCleared) { this.floorCleared = floorCleared; }
     public boolean isFloorCleared () { return floorCleared; }
+
+    public List<String> getUnusedContainerNotes() {
+        return unusedContainerNotes;
+    }
 
     /** Returns whether collecting this key unlocked the boss room. */
     public boolean collectKey() {

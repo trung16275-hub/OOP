@@ -23,8 +23,8 @@ public class AlmondWater extends Weapon {
     public AlmondWater(int initialUses) {
         super("Almond Water", THROW_DAMAGE);
         this.usesLeft = initialUses;
-        this.repelRadius = 180.0;
-        this.durationNanos = 4_000_000_000L;
+        this.repelRadius = 155.0;
+        this.durationNanos = 3_500_000_000L;
     }
 
     @Override

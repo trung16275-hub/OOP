@@ -1,6 +1,7 @@
 package model.combatant.enemy;
 
 import map.Room;
+import model.combatant.CombatTelegraph;
 import model.combatant.Combatant;
 import model.combatant.RoomEffect;
 import model.pickup.Pickup;
@@ -10,16 +11,55 @@ import java.util.List;
 import java.util.function.Consumer;
 
 public abstract class Enemy extends Combatant {
+    private static final long ALMOND_STUN_FIRST_NANOS = 1_100_000_000L;
+    private static final long ALMOND_STUN_SECOND_NANOS = 500_000_000L;
+    private static final long ALMOND_STUN_WINDOW_NANOS = 10_000_000_000L;
+    private static final long ALMOND_STUN_IMMUNITY_NANOS = 6_000_000_000L;
+
     private boolean deathStarted;
     private long deathStartNanos;
     private long stunEndsAtNanos = System.nanoTime();
+    private long stunImmuneUntilNanos;
+    private long almondStunWindowEndNanos;
+    private int almondStunHits;
 
     public void stun(long durationNanos) {
+        if (durationNanos <= 0 || isDead() || isStunImmune()) {
+            return;
+        }
         stunEndsAtNanos = Math.max(stunEndsAtNanos, System.nanoTime() + durationNanos);
+    }
+
+    public boolean isStunImmune() {
+        return !isDead() && System.nanoTime() < stunImmuneUntilNanos;
+    }
+
+    public void applyAlmondWaterStun() {
+        long now = System.nanoTime();
+        if (isDead() || isStunImmune()) {
+            return;
+        }
+        if (now >= almondStunWindowEndNanos) {
+            almondStunHits = 0;
+        }
+        almondStunHits++;
+        almondStunWindowEndNanos = now + ALMOND_STUN_WINDOW_NANOS;
+        if (almondStunHits == 1) {
+            stun(ALMOND_STUN_FIRST_NANOS);
+        } else {
+            stun(ALMOND_STUN_SECOND_NANOS);
+            stunImmuneUntilNanos = now + ALMOND_STUN_SECOND_NANOS + ALMOND_STUN_IMMUNITY_NANOS;
+            almondStunHits = 0;
+            almondStunWindowEndNanos = 0L;
+        }
     }
 
     public boolean isStunned() {
         return !isDead() && System.nanoTime() < stunEndsAtNanos;
+    }
+
+    public boolean isTargetable() {
+        return !isDead();
     }
 
     @Override
@@ -45,6 +85,7 @@ public abstract class Enemy extends Combatant {
     private static final long CONTACT_COOLDOWN_NANOS = 10_000_000_000L; /// Thời gian 2 skill liên tiếp là 1s
     private long lastContactAttackTime;
     private boolean hasContactAttacked = false;
+    private int steeringSign = 1;
 
     public void tryContactAttack(Player player) {
         if (player == null || player.isDead() || isDead() || isStunned()) {
@@ -95,16 +136,23 @@ public abstract class Enemy extends Combatant {
 
     /** Tests this enemy's attack circle against the player's damage-receiving area. */
     public boolean isWithinHitbox(Player player) {
+        return isCircleIntersectingHurtBox(getCenterX(), getCenterY(), getHitboxRadius(), player);
+    }
+
+    protected static boolean isCircleIntersectingHurtBox(double cx, double cy, double radius, Player player) {
         if (player == null) {
             return false;
         }
         Rectangle hurtBounds = player.getHurtBounds();
-        double closestX = Math.max(hurtBounds.getMinX(), Math.min(getCenterX(), hurtBounds.getMaxX()));
-        double closestY = Math.max(hurtBounds.getMinY(), Math.min(getCenterY(), hurtBounds.getMaxY()));
-        double dx = getCenterX() - closestX;
-        double dy = getCenterY() - closestY;
-        double radius = getHitboxRadius();
+        double closestX = Math.max(hurtBounds.getMinX(), Math.min(cx, hurtBounds.getMaxX()));
+        double closestY = Math.max(hurtBounds.getMinY(), Math.min(cy, hurtBounds.getMaxY()));
+        double dx = cx - closestX;
+        double dy = cy - closestY;
         return dx * dx + dy * dy <= radius * radius;
+    }
+
+    public List<CombatTelegraph> getTelegraphs() {
+        return List.of();
     }
 
     public int getBaseDamage() {
@@ -153,34 +201,88 @@ public abstract class Enemy extends Combatant {
         return distanceTo(player) <= detectionRange;
     }
     public void chase(Player player, Room room) {
-    if (!canDetect(player)) {
-        return;
+        if (!canDetect(player)) {
+            return;
+        }
+
+        faceToward(player);
+
+        double dx = player.getCenterX() - getCenterX();
+        double dy = player.getCenterY() - getCenterY();
+        double distance = Math.hypot(dx, dy);
+
+        if (distance <= 1) {
+            return;
+        }
+
+        double dirX = dx / distance;
+        double dirY = dy / distance;
+
+        int enemySpeed = getSpeed();
+        if (distance < enemySpeed) {
+            dirX *= (distance / enemySpeed);
+            dirY *= (distance / enemySpeed);
+        }
+
+        moveWithSteering(dirX, dirY, room);
     }
 
-    faceToward(player);
+    /**
+     * Moves along {@code (dirX, dirY)} and steers locally by ±45° / ±90° around blocking walls or props.
+     */
+    protected final boolean moveWithSteering(double dirX, double dirY, Room room) {
+        double inputMag = Math.hypot(dirX, dirY);
+        if (inputMag < 1e-6) {
+            return false;
+        }
+        if (room == null) {
+            return moveAndTrack(dirX, dirY, null);
+        }
 
-    // Khoảng cách giữa hai tâm nhân vật
-    double dx = player.getCenterX() - getCenterX();
-    double dy = player.getCenterY() - getCenterY();
-    double distance = Math.hypot(dx, dy);
+        double oldX = getX();
+        double oldY = getY();
+        move(dirX, dirY, room);
+        double straightMoved = Math.hypot(getX() - oldX, getY() - oldY);
+        double minExpected = Math.max(0.35, inputMag * Math.max(1, getSpeed()) * 0.45);
+        if (straightMoved >= minExpected) {
+            return true;
+        }
 
-    // Tránh chia cho 0 và dừng khi đến gần Player
-    if (distance <= 1) {
-        return;
-    }
+        double bestX = getX();
+        double bestY = getY();
+        double bestMoved = straightMoved;
 
-    // Chuẩn hóa vector hướng và di chuyển
+        double[] angleOffsetsDeg = {
+                45.0 * steeringSign,
+                -45.0 * steeringSign,
+                90.0 * steeringSign,
+                -90.0 * steeringSign
+        };
 
-    double dirX = dx / distance;
-    double dirY = dy / distance;
+        for (double deg : angleOffsetsDeg) {
+            setX(oldX);
+            setY(oldY);
+            double rad = Math.toRadians(deg);
+            double cos = Math.cos(rad);
+            double sin = Math.sin(rad);
+            double rx = dirX * cos - dirY * sin;
+            double ry = dirX * sin + dirY * cos;
+            move(rx, ry, room);
+            double candMoved = Math.hypot(getX() - oldX, getY() - oldY);
+            if (candMoved >= minExpected) {
+                steeringSign = deg >= 0 ? 1 : -1;
+                return true;
+            }
+            if (candMoved > bestMoved) {
+                bestMoved = candMoved;
+                bestX = getX();
+                bestY = getY();
+            }
+        }
 
-    int enemySpeed = getSpeed();
-    if (distance < enemySpeed) {
-        dirX *= (distance / enemySpeed);
-        dirY *= (distance / enemySpeed);
-    }
-
-    move(dirX, dirY, room);
+        setX(bestX);
+        setY(bestY);
+        return bestMoved > 0.05;
     }
 
     protected final boolean moveAndTrack(double dx, double dy, Room room) {

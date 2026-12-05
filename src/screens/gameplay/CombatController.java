@@ -48,7 +48,7 @@ final class CombatController {
             Projectile projectile = iterator.next();
             projectile.update(room);
             for (Enemy enemy : enemies) {
-                if (enemy != null && !enemy.isDead() && projectile.isActive() && projectile.hits(enemy)) {
+                if (enemy != null && enemy.isTargetable() && projectile.isActive() && projectile.hits(enemy)) {
                     projectile.hitCombatant(enemy);
                     break;
                 }

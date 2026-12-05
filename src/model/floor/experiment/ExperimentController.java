@@ -128,7 +128,7 @@ public final class ExperimentController implements FloorMechanic {
     @Override
     public String getPickupPrompt(Pickup pickup) {
         if (pickup instanceof Floor3KeyPickup && carryingKey) {
-            return "B?n ?ang mang m?t ch?a kh?a";
+            return "Bạn đang mang một chìa khóa";
         }
         return FloorMechanic.super.getPickupPrompt(pickup);
     }

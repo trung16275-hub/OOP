@@ -12,20 +12,23 @@ import model.weapon.Weapon;
 /** An ammo box placed in a room. */
 public record AmmoPickup(RoomProp prop, int rounds, Kind kind) implements Pickup {
     public enum Kind {
-        PISTOL("Pistol", "/pickups/ammor.png", 15, 32, 30),
-        SHOTGUN("Shotgun", "/pickups/pickup_ammo_shells.png", 8, 26, 32),
-        AK47("AK47", "/pickups/pickup_ammo_rifle.png", 30, 32, 30);
+        PISTOL("Pistol", "/pickups/ammor.png", 15, 7, 32, 30),
+        SHOTGUN("Shotgun", "/pickups/pickup_ammo_shells.png", 8, 4, 26, 32),
+        AK47("AK47", "/pickups/pickup_ammo_rifle.png", 30, 15, 32, 30);
 
         private final String weaponName;
         private final String spritePath;
         private final int defaultRounds;
+        private final int containerAmmoRounds;
         private final int propWidth;
         private final int propHeight;
 
-        Kind(String weaponName, String spritePath, int defaultRounds, int propWidth, int propHeight) {
+        Kind(String weaponName, String spritePath, int defaultRounds, int containerAmmoRounds,
+             int propWidth, int propHeight) {
             this.weaponName = weaponName;
             this.spritePath = spritePath;
             this.defaultRounds = defaultRounds;
+            this.containerAmmoRounds = containerAmmoRounds;
             this.propWidth = propWidth;
             this.propHeight = propHeight;
         }
@@ -36,6 +39,10 @@ public record AmmoPickup(RoomProp prop, int rounds, Kind kind) implements Pickup
 
         public int defaultRounds() {
             return defaultRounds;
+        }
+
+        public int containerAmmoRounds() {
+            return containerAmmoRounds;
         }
 
         public int propWidth() {

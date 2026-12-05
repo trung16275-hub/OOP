@@ -5,13 +5,9 @@ import audio.SoundId;
 import audio.SoundService;
 import map.Room;
 import model.combatant.Combatant;
-import model.combatant.enemy.Enemy;
-import model.pickup.Pickup;
 import model.combatant.player.Player;
 
-import java.util.List;
-
-public class Wretch extends Enemy {
+public class Wretch extends Creep {
 
     private static final int MAX_HP = 120;
     private static final int BASE_SPEED = 2;
@@ -103,7 +99,12 @@ public class Wretch extends Enemy {
     }
 
     @Override
-    public void updateBehavior(Player player, Room room) {
+    protected void onEntryGraceActive() {
+        moving = false;
+    }
+
+    @Override
+    protected void updateCreepBehavior(Player player, Room room) {
         if (player == null || player.isDead() || isDead()) {
             moving = false;
             return;
@@ -203,11 +204,6 @@ public class Wretch extends Enemy {
             default:
                 return 100;
         }
-    }
-
-    @Override
-    public List<Pickup> createDeathDrops(Room room) {
-        return Creep.rollAlmondWaterDrop(this, room);
     }
 }
 

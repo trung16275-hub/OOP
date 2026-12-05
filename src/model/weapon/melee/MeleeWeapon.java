@@ -34,7 +34,7 @@ public abstract class MeleeWeapon extends Weapon {
         SoundService.play(SoundId.WEAPON_BAT_SWING);
         boolean hitAny = false;
         for (Enemy enemy : room.getEnemies()) {
-            if (enemy != null && !enemy.isDead() && intersectsEnemy(hitbox, enemy)) {
+            if (enemy != null && enemy.isTargetable() && intersectsEnemy(hitbox, enemy)) {
                 enemy.takeDamage(getDamage(), attacker);
                 hitAny = true;
             }
@@ -45,14 +45,28 @@ public abstract class MeleeWeapon extends Weapon {
         return true;
     }
 
-    /** The strike area in world coordinates, mirrored with the attack sprite. */
+    /** The strike area in world coordinates, oriented along the player's 8-directional aim. */
     public Rectangle getHitbox(Player attacker) {
         Rectangle body = attacker.getHurtBounds();
-        int x = attacker.isFacingLeft()
-                ? body.x - HITBOX_WIDTH + HITBOX_OVERLAP
-                : body.x + body.width - HITBOX_OVERLAP;
-        int y = body.y + (body.height - HITBOX_HEIGHT) / 2;
-        return new Rectangle(x, y, HITBOX_WIDTH, HITBOX_HEIGHT);
+        double aimX = attacker.getAimX();
+        double aimY = attacker.getAimY();
+        double length = Math.hypot(aimX, aimY);
+        if (length == 0 || !Double.isFinite(length)) {
+            aimX = attacker.isFacingLeft() ? -1.0 : 1.0;
+            aimY = 0.0;
+        } else {
+            aimX /= length;
+            aimY /= length;
+        }
+
+        boolean verticalPrimary = Math.abs(aimY) > Math.abs(aimX);
+        int boxW = verticalPrimary ? HITBOX_HEIGHT : HITBOX_WIDTH;
+        int boxH = verticalPrimary ? HITBOX_WIDTH : HITBOX_HEIGHT;
+        double offsetX = aimX * (body.width / 2.0 + boxW / 2.0 - HITBOX_OVERLAP);
+        double offsetY = aimY * (body.height / 2.0 + boxH / 2.0 - HITBOX_OVERLAP);
+        int x = (int) Math.round(body.getCenterX() + offsetX - boxW / 2.0);
+        int y = (int) Math.round(body.getCenterY() + offsetY - boxH / 2.0);
+        return new Rectangle(x, y, boxW, boxH);
     }
 
     private boolean intersectsEnemy(Rectangle hitbox, Enemy enemy) {

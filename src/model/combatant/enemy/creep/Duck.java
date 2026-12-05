@@ -68,7 +68,12 @@ public class Duck extends Creep {
     }
 
     @Override
-    public void updateBehavior(Player player, Room room) {
+    protected void onEntryGraceActive() {
+        state = State.IDLE;
+    }
+
+    @Override
+    protected void updateCreepBehavior(Player player, Room room) {
         if (room != null && !ROOM_SPAWN_COUNTS.containsKey(room)) {
             int initialCount = 0;
             if (room.getEnemies() != null) {
@@ -147,7 +152,7 @@ public class Duck extends Creep {
             return;
         }
         state = State.WALK;
-        move(dx / dist, dy / dist, room);
+        chase(player, room);
     }
 
     public boolean isSplitAnimationFinished() {

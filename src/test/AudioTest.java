@@ -130,13 +130,18 @@ public final class AudioTest {
 
             assert player.startDash(1, 0);
             assert spy.played.contains(SoundId.PLAYER_DASH) : "Expected PLAYER_DASH";
+            assert player.isInvulnerable() : "Expected dash i-frames";
+            assert player.ignoresCombatantCollision() : "Expected dash pass-through";
 
             spy.clear();
-            player.takeDamage(10); // absorbed by 30 default armor
+            Player armorPlayer = new Player();
+            armorPlayer.takeDamage(10); // absorbed by 30 default armor, grants 500ms hit i-frames
             assert spy.played.contains(SoundId.PLAYER_ARMOR_HIT) : "Expected PLAYER_ARMOR_HIT";
+            assert armorPlayer.isInvulnerable() : "Expected hit i-frames after takeDamage";
 
             spy.clear();
-            player.takeDamage(50); // breaks armor and deals HP damage
+            Player hurtPlayer = new Player();
+            hurtPlayer.takeDamage(50); // breaks armor and deals HP damage
             assert spy.played.contains(SoundId.PLAYER_HURT) : "Expected PLAYER_HURT";
 
             spy.clear();

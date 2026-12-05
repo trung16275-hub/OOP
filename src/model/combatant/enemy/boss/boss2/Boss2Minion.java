@@ -108,7 +108,12 @@ public class Boss2Minion extends Creep implements BossEncounterMember {
     }
 
     @Override
-    public void updateBehavior(Player player, Room room) {
+    protected void onEntryGraceActive() {
+        moving = false;
+    }
+
+    @Override
+    protected void updateCreepBehavior(Player player, Room room) {
         if (isDead() || player == null || player.isDead() || isStaggered()) {
             moving = false;
             return;
@@ -140,7 +145,7 @@ public class Boss2Minion extends Creep implements BossEncounterMember {
             double baseAngle = Math.atan2(dy, dx) + flankSign * Math.toRadians(36.0);
             double fx = Math.cos(baseAngle);
             double fy = Math.sin(baseAngle);
-            moving = moveAndTrack(fx, fy, room) || chaseAndTrack(player, room);
+            moving = moveWithSteering(fx, fy, room) || chaseAndTrack(player, room);
         } else {
             moving = chaseAndTrack(player, room);
         }

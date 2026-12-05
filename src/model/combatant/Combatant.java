@@ -224,6 +224,10 @@ protected void onDamaged() {
         return true;
     }
 
+    public boolean ignoresCombatantCollision() {
+        return false;
+    }
+
     public boolean isDead() {
         return hp<=0;
     }

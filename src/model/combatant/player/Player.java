@@ -24,14 +24,16 @@ public class Player extends Combatant {
     private static final int DEFAULT_MAX_HP = 100;
     private static final int DEFAULT_SPEED = 3;
     private static final int DEFAULT_ARMOR = 30;
+    public static final int MAX_ARMOR = 100;
     private static final int DEFAULT_WIDTH = 60;
     private static final int DEFAULT_HEIGHT = 60;
-    public static final double DASH_SPEED_MULTIPLIER = 1.7;
-    public static final long DASH_DURATION_MS = 600;
+    public static final double DASH_SPEED_MULTIPLIER = 2.6;
+    public static final long DASH_DURATION_MS = 360;
     private static final long DASH_COOLDOWN_MS = 800;
+    public static final long INVULNERABILITY_DURATION_MS = 500;
 
-    private final HurtBox hurtBox = new HurtBox(0, 0, 35, 60);
-    private final MovementHitbox movementHitbox = new MovementHitbox(14, 20, 30, 40);
+    private final HurtBox hurtBox = new HurtBox(13, 6, 34, 50);
+    private final MovementHitbox movementHitbox = new MovementHitbox(15, 20, 30, 40);
     private int armor = DEFAULT_ARMOR;
     private int infection;
     private Weapon currentWeapon;
@@ -39,6 +41,9 @@ public class Player extends Combatant {
     private boolean moving;
     private boolean grabbed;
     private long stunEndTimeNanos;
+    private long invulnerableUntilNanos;
+    private long damageReductionUntilNanos;
+    private double damageReductionMultiplier = 1.0;
     private final MovementEffects movementEffects = new MovementEffects();
     private boolean facingLeft;
     private long attackAnimationStartTime;
@@ -206,6 +211,44 @@ public class Player extends Combatant {
         return !isMovementLocked() && System.currentTimeMillis() < dashEndTime;
     }
 
+    public boolean isInvulnerable() {
+        return !isDead() && (isDashing() || System.nanoTime() < invulnerableUntilNanos);
+    }
+
+    @Override
+    public boolean ignoresCombatantCollision() {
+        return isDashing();
+    }
+
+    public void applyDamageReductionBuff(double multiplier, long durationNanos) {
+        if (isDead() || durationNanos <= 0 || !(multiplier > 0.0 && multiplier <= 1.0)) {
+            return;
+        }
+        long now = System.nanoTime();
+        if (hasDamageReductionBuff()) {
+            damageReductionMultiplier = Math.min(damageReductionMultiplier, multiplier);
+        } else {
+            damageReductionMultiplier = multiplier;
+        }
+        damageReductionUntilNanos = Math.max(damageReductionUntilNanos, now + durationNanos);
+    }
+
+    public boolean hasDamageReductionBuff() {
+        return !isDead() && System.nanoTime() < damageReductionUntilNanos;
+    }
+
+    public int getDamageReductionRemainingSeconds() {
+        if (!hasDamageReductionBuff()) {
+            return 0;
+        }
+        long remainingNanos = Math.max(0L, damageReductionUntilNanos - System.nanoTime());
+        return (int) Math.ceil(remainingNanos / 1_000_000_000.0);
+    }
+
+    public double getDamageTakenMultiplier() {
+        return hasDamageReductionBuff() ? damageReductionMultiplier : 1.0;
+    }
+
     public double getDashCooldownProgress() {
         long remainingMs = Math.max(0, nextDashAvailableTime - System.currentTimeMillis());
         return Math.max(0.0, Math.min(1.0, 1.0 - remainingMs / (double) DASH_COOLDOWN_MS));
@@ -287,8 +330,8 @@ public class Player extends Combatant {
     }
 
     public void addArmor(int amount) {
-        if (amount > 0) {
-            armor += Math.min(amount, Integer.MAX_VALUE - armor);
+        if (amount > 0 && armor < MAX_ARMOR) {
+            armor = Math.min(MAX_ARMOR, armor + amount);
         }
     }
 
@@ -405,13 +448,17 @@ public class Player extends Combatant {
 
     @Override
     public void takeDamage(int damage) {
-        if (damage <= 0 || isDead()) {
+        if (damage <= 0 || isDead() || isInvulnerable()) {
             return;
         }
+        int mitigatedDamage = hasDamageReductionBuff()
+                ? Math.max(1, (int) Math.round(damage * damageReductionMultiplier))
+                : damage;
         hurtAnimationStartTime = System.currentTimeMillis();
-        int absorbed = Math.min(armor, damage);
+        invulnerableUntilNanos = System.nanoTime() + INVULNERABILITY_DURATION_MS * 1_000_000L;
+        int absorbed = Math.min(armor, mitigatedDamage);
         armor -= absorbed;
-        int hpDamage = damage - absorbed;
+        int hpDamage = mitigatedDamage - absorbed;
         super.takeDamage(hpDamage);
         if (isDead()) {
             SoundService.play(SoundId.PLAYER_DEATH);

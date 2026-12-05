@@ -54,7 +54,14 @@ public class ScaldHound extends Creep {
     }
 
     @Override
-    public void updateBehavior(Player player, Room room) {
+    protected void onEntryGraceActive() {
+        moving = false;
+        telegraphingSteam = false;
+        pouncing = false;
+    }
+
+    @Override
+    protected void updateCreepBehavior(Player player, Room room) {
         if (player == null || player.isDead() || isDead() || isStaggered()) {
             moving = false;
             telegraphingSteam = false;
@@ -126,10 +133,11 @@ public class ScaldHound extends Creep {
 
     private void executeSteamBurst(Player player) {
         SoundService.play(SoundId.ENEMY_ACID_SPIT);
-        double dx = player.getCenterX() - getCenterX();
-        double dy = player.getCenterY() - getCenterY();
+        java.awt.Rectangle hurt = player.getHurtBounds();
+        double dx = hurt.getCenterX() - getCenterX();
+        double dy = hurt.getCenterY() - getCenterY();
         double dist = Math.hypot(dx, dy);
-        if (dist <= STEAM_CONE_RANGE && dist > 0.001) {
+        if (isCircleIntersectingHurtBox(getCenterX(), getCenterY(), STEAM_CONE_RANGE, player) && dist > 0.001) {
             double dot = (dx / dist) * steamDirX + (dy / dist) * steamDirY;
             if (dot >= Math.cos(STEAM_CONE_HALF_ANGLE_RAD)) {
                 player.takeDamage(getBaseDamage(), this);

@@ -9,9 +9,12 @@ import model.pickup.AmmoPickup;
 import model.pickup.BandagePickup;
 import model.pickup.ContainerPickup;
 import model.pickup.KevlarArmorPickup;
+import model.pickup.LiquidPain;
 import model.pickup.NotePickup;
 import model.pickup.Pickup;
+import model.pickup.WeaponPickup;
 import model.prop.RoomProp;
+import model.weapon.AlmondWater;
 
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -118,6 +121,72 @@ public final class RoomTemplate {
                     "............",
                     "............",
                     ".A...P......"
+            }
+    };
+
+    private static final String[][] FLOOR2_BIG_TEMPLATES = {
+            // 0: Twin Maintenance Bays — four corner storage pods with dual flanking barriers
+            {
+                    "........................................",
+                    "..K...O..........................O...K..",
+                    "......F..........................F......",
+                    "........................................",
+                    ".........T....A..........A....T.........",
+                    "..............O..........O..............",
+                    "........................................",
+                    "......FF........................FF......",
+                    "........................................",
+                    "............P............P..............",
+                    "......AA........................AA......",
+                    "........................................",
+                    "..............O..........O..............",
+                    ".........K....F..........F....K.........",
+                    "........................................",
+                    "......A..........................A......",
+                    "..T...O..........................O...T..",
+                    "........................................"
+            },
+            // 1: Pipeworks Crossroads — four quadrant islands framing wide combat lanes
+            {
+                    "........................................",
+                    "...F..F..........................A..A...",
+                    "...K................................T...",
+                    "........................................",
+                    "..........K..T............O..F..........",
+                    "..........O..................K..........",
+                    "........................................",
+                    "......A..........................F......",
+                    "..............P.........................",
+                    ".........................P..............",
+                    "......F..........................A......",
+                    "........................................",
+                    "..........O..................T..........",
+                    "..........F..O............K..A..........",
+                    "........................................",
+                    "...T................................K...",
+                    "...A..A..........................F..F...",
+                    "........................................"
+            },
+            // 2: Storage Foundry — staggered industrial racks, crates, and caution chokepoints
+            {
+                    "........................................",
+                    "..T..................................K..",
+                    ".......A..F................F..A.........",
+                    "........................................",
+                    ".....K..........O....O..........T.......",
+                    "........................................",
+                    "..........F..K..........T..F............",
+                    "........................................",
+                    "........................................",
+                    ".......O............P.............O.....",
+                    "........................................",
+                    "..........A..T..........K..A............",
+                    "........................................",
+                    ".....O..........F....F..........O.......",
+                    "........................................",
+                    ".......F..A................A..F.........",
+                    "..K..................................T..",
+                    "........................................"
             }
     };
 
@@ -527,7 +596,7 @@ public final class RoomTemplate {
         paintFloor2TilesAndWalls(room, rand, worldMap);
 
         if (type == Room.RoomType.SPAWN) {
-            addFloor2SpawnProps(room, rand, ammoKind);
+            addFloor2SpawnProps(room, rand, ammoKind, worldMap);
             addFloor2WallDecals(room, rand);
             return pickupAnchors;
         }
@@ -539,6 +608,8 @@ public final class RoomTemplate {
             allowMirror = false;
         } else if (room.getRoomSize() == Room.RoomSize.SMALL) {
             pattern = FLOOR2_SMALL_TEMPLATES[rand.nextInt(FLOOR2_SMALL_TEMPLATES.length)];
+        } else if (room.getRoomSize() == Room.RoomSize.BIG) {
+            pattern = FLOOR2_BIG_TEMPLATES[rand.nextInt(FLOOR2_BIG_TEMPLATES.length)];
         } else {
             pattern = FLOOR2_SCREEN_TEMPLATES[rand.nextInt(FLOOR2_SCREEN_TEMPLATES.length)];
         }
@@ -548,7 +619,8 @@ public final class RoomTemplate {
             if (prop != null && canPlaceSolidProp(room, prop)) {
                 room.addProp(prop);
                 if (ch == 'K' || ch == 'T') {
-                    addContainerPickup(room, prop, prop.spriteKey(), rand, ammoKind, false);
+                    String openSprite = prop.spriteKey().replace(".png", "_open.png");
+                    addContainerPickup(room, prop, openSprite, rand, ammoKind, worldMap);
                 }
             }
         });
@@ -557,7 +629,7 @@ public final class RoomTemplate {
         return pickupAnchors;
     }
 
-    private static void addFloor2SpawnProps(Room room, Random rand, AmmoPickup.Kind ammoKind) {
+    private static void addFloor2SpawnProps(Room room, Random rand, AmmoPickup.Kind ammoKind, WorldMap worldMap) {
         int floorMinX = room.getPadX() + 2;
         int floorMaxX = room.getWidth() - room.getPadX() - 3;
         int floorMinY = room.getPadY() + 4;
@@ -566,7 +638,8 @@ public final class RoomTemplate {
                 (floorMinX + 2) * Room.TILE_SIZE, (floorMinY + 2) * Room.TILE_SIZE, 34, 40, true);
         if (canPlaceSolidProp(room, crate)) {
             room.addProp(crate);
-            addContainerPickup(room, crate, crate.spriteKey(), rand, ammoKind, false);
+            String openSprite = crate.spriteKey().replace(".png", "_open.png");
+            addContainerPickup(room, crate, openSprite, rand, ammoKind, worldMap);
         }
 
         RoomProp barrel = new RoomProp("/floor2/props/prop_oil_barrel_intact.png",
@@ -848,10 +921,10 @@ public final class RoomTemplate {
                 room.addProp(prop);
                 if (ch == 'D' || ch == 'C') {
                     String openSprite = prop.spriteKey().replace(".png", "_open.png");
-                    addContainerPickup(room, prop, openSprite, rand, ammoKind);
+                    addContainerPickup(room, prop, openSprite, rand, ammoKind, worldMap);
                 } else if (ch == 'G' && prop.spriteKey().endsWith("/trash_can_overflowing.png")) {
                     addContainerPickup(room, prop, "/floor3/props_addon/trash_can_searched.png",
-                            rand, ammoKind);
+                            rand, ammoKind, worldMap);
                 }
                 if (ch == 'D') {
                     addPairedDeskDressing(room, prop, ch == 'D', rand);
@@ -1304,39 +1377,41 @@ public final class RoomTemplate {
         }
     }
 
-    private static void addContainerPickup(Room room, RoomProp prop, String openSpritePath,
-                                           Random rand, AmmoPickup.Kind ammoKind) {
-        addContainerPickup(room, prop, openSpritePath, rand, ammoKind, true);
+    private static int containerAmmoRounds(AmmoPickup.Kind ammoKind) {
+        return ammoKind.containerAmmoRounds();
     }
 
     private static void addContainerPickup(Room room, RoomProp prop, String openSpritePath,
-                                           Random rand, AmmoPickup.Kind ammoKind, boolean allowNotes) {
-        Pickup contents = switch (rand.nextInt(4)) {
-            case 0 -> new AmmoPickup(prop.x(), prop.y(), pickContainerAmmoKind(ammoKind, rand));
-            case 1 -> new BandagePickup(prop.x(), prop.y());
-            case 2 -> new KevlarArmorPickup(prop.x(), prop.y());
-            default -> {
-                if (!allowNotes) yield new AmmoPickup(prop.x(), prop.y(), pickContainerAmmoKind(ammoKind, rand));
-                yield rand.nextBoolean()
-                        ? new NotePickup(prop.x(), prop.y(), "shift_log", "Ghi chép ca trực")
-                        : new NotePickup(prop.x(), prop.y(), "lost_memo", "Tờ nhắn để lại");
+                                           Random rand, AmmoPickup.Kind ammoKind, WorldMap worldMap) {
+        int floorLevel = worldMap != null
+                ? worldMap.getFloorLevel()
+                : (ammoKind == AmmoPickup.Kind.PISTOL ? 1 : (ammoKind == AmmoPickup.Kind.SHOTGUN ? 2 : 3));
+        List<String> availableNotes = worldMap != null ? worldMap.getUnusedContainerNotes() : null;
+
+        Pickup contents;
+        if (availableNotes != null && !availableNotes.isEmpty() && rand.nextInt(100) < 20) {
+            String noteId = availableNotes.remove(rand.nextInt(availableNotes.size()));
+            String prompt = "shift_log".equals(noteId) ? "Ghi chép ca trực" : "Tờ nhắn để lại";
+            contents = new NotePickup(prop.x(), prop.y(), noteId, prompt);
+        } else {
+            int roll = rand.nextInt(100);
+            if (roll < 50) {
+                contents = new AmmoPickup(prop.x(), prop.y(), containerAmmoRounds(ammoKind), ammoKind);
+            } else if (roll < 72) {
+                contents = new BandagePickup(prop.x(), prop.y());
+            } else if (roll < 88) {
+                contents = new KevlarArmorPickup(prop.x(), prop.y());
+            } else if (roll < 94) {
+                contents = floorLevel == 1
+                        ? new AmmoPickup(prop.x(), prop.y(), containerAmmoRounds(ammoKind), ammoKind)
+                        : new WeaponPickup(prop.x(), prop.y(), AlmondWater.SPRITE_PATH, new AlmondWater(1));
+            } else {
+                contents = floorLevel == 1
+                        ? new BandagePickup(prop.x(), prop.y())
+                        : new LiquidPain(prop.x(), prop.y());
             }
-        };
+        }
         room.getPickups().add(new ContainerPickup(prop, openSpritePath, contents));
-    }
-
-    private static AmmoPickup.Kind pickContainerAmmoKind(AmmoPickup.Kind primaryKind, Random rand) {
-        int roll = rand.nextInt(100);
-        if (primaryKind == AmmoPickup.Kind.SHOTGUN) {
-            return roll < 60 ? AmmoPickup.Kind.SHOTGUN : AmmoPickup.Kind.PISTOL;
-        }
-        if (primaryKind == AmmoPickup.Kind.AK47) {
-            if (roll < 60) {
-                return AmmoPickup.Kind.AK47;
-            }
-            return roll < 85 ? AmmoPickup.Kind.SHOTGUN : AmmoPickup.Kind.PISTOL;
-        }
-        return primaryKind;
     }
 
     private static boolean canPlaceWallDecal(Room room, RoomDecal decal) {

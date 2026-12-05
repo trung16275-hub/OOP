@@ -79,7 +79,12 @@ public class Howler extends Creep {
     }
 
     @Override
-    public void updateBehavior(Player player, Room room) {
+    protected void onEntryGraceActive() {
+        moving = false;
+    }
+
+    @Override
+    protected void updateCreepBehavior(Player player, Room room) {
         if (player == null || player.isDead() || isDead() || isStaggered() || darknessStunned) {
             moving = false;
             return;
@@ -130,9 +135,9 @@ public class Howler extends Creep {
 
         double oldX = getX();
         double oldY = getY();
-        move(moveX, moveY, room);
+        moveWithSteering(moveX, moveY, room);
         if (Math.hypot(getX() - oldX, getY() - oldY) < 0.2) {
-            move(dirX * SPRINT_SPEED_MULTIPLIER, dirY * SPRINT_SPEED_MULTIPLIER, room);
+            moveWithSteering(dirX * SPRINT_SPEED_MULTIPLIER, dirY * SPRINT_SPEED_MULTIPLIER, room);
         }
         moving = Math.hypot(getX() - oldX, getY() - oldY) > 0.05;
     }

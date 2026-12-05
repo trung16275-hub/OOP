@@ -3,6 +3,7 @@ package model.combatant.enemy.boss;
 import audio.SoundId;
 import audio.SoundService;
 import map.Room;
+import model.combatant.CombatTelegraph;
 import model.pickup.FirearmPickup;
 import model.pickup.Pickup;
 import model.combatant.player.Player;
@@ -15,18 +16,19 @@ import java.util.List;
 public class Boss1 extends Boss {
 
     private static final String DEFAULT_NAME = "The Fluorescent Sovereign";
-    private static final int DEFAULT_MAX_HP = 210;
+    private static final int DEFAULT_MAX_HP = 320;
     private static final int DEFAULT_SPEED = 3;
     private static final int DEFAULT_BASE_DAMAGE = 30;
     private static final double DEFAULT_DETECTION_RANGE = 900;
-    private static final double DEFAULT_HITBOX_RADIUS = 60;
+    private static final double DEFAULT_HITBOX_RADIUS = 76;
     private static final int DEFAULT_WIDTH = 180;
     private static final int DEFAULT_HEIGHT = 180;
 
     // Skill 1: Lao tới
-    private static final double DASH_MIN_RANGE = 150;
-    private static final double DASH_MAX_RANGE = 250;
-    private static final double DASH_PREVIEW_LENGTH = 240.0;
+    private static final double DASH_MIN_RANGE = 130;
+    private static final double DASH_MAX_RANGE = 420;
+    private static final double DASH_PREVIEW_LENGTH = 260.0;
+    private static final int DASH_HALF_WIDTH = 26;
     private static final long DASH_WINDUP_NANOS = 600_000_000L;
     private static final long ENRAGED_DASH_WINDUP_NANOS = 500_000_000L;
     private static final long DASH_DURATION = 350_000_000L;
@@ -44,6 +46,7 @@ public class Boss1 extends Boss {
     private static final double LUNGE_SPEED_MULTIPLIER = 3.0;
     private static final int LUNGE_DAMAGE = 14;
     private static final double LUNGE_TRIGGER_DISTANCE = 100;
+    private static final double LUNGE_TELEGRAPH_RADIUS = 105.0;
 
     // Recovery windows
     private static final long DASH_RECOVER_NANOS = 700_000_000L;
@@ -210,7 +213,52 @@ public class Boss1 extends Boss {
     }
 
     public boolean isEnraged() {
-        return !isDead() && getHp() <= getMaxHp() / 2;
+        return !isDead() && getHp() * 2 < getMaxHp();
+    }
+
+    @Override
+    public boolean isWithinHitbox(Player player) {
+        if (super.isWithinHitbox(player)) {
+            return true;
+        }
+        if (player == null) {
+            return false;
+        }
+        Rectangle bodyBounds = new Rectangle(
+                (int) Math.round(getX() + 34),
+                (int) Math.round(getY() + 6),
+                Math.max(1, getWidth() - 68),
+                Math.max(1, getHeight() - 8)
+        );
+        return bodyBounds.intersects(player.getHurtBounds());
+    }
+
+    @Override
+    public List<CombatTelegraph> getTelegraphs() {
+        if (isDead()) {
+            return List.of();
+        }
+        if (state == BossState.DASH_WINDUP) {
+            return List.of(new CombatTelegraph.Line(
+                    getCenterX(),
+                    getCenterY(),
+                    lockedDirX,
+                    lockedDirY,
+                    DASH_PREVIEW_LENGTH,
+                    DASH_HALF_WIDTH,
+                    getWindupProgress()
+            ));
+        }
+        if (state == BossState.LUNGE_WINDUP) {
+            return List.of(new CombatTelegraph.Circle(
+                    getCenterX(),
+                    getCenterY(),
+                    LUNGE_TELEGRAPH_RADIUS,
+                    getWindupProgress(),
+                    false
+            ));
+        }
+        return List.of();
     }
 
     @Override

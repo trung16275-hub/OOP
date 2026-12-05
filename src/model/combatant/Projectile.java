@@ -35,7 +35,6 @@ public enum Kind {
 
     private static final int DEFAULT_SIZE = 8;
     private static final double MAX_COLLISION_STEP = 2.0;
-    private static final long ALMOND_WATER_STUN_NANOS = 3_000_000_000L;
 
     private double x;
     private double y;
@@ -122,9 +121,14 @@ public enum Kind {
     }
 
     public boolean hits(Combatant target) {
-        return active && target != null && !target.isDead() && getBounds().intersects(
-                new Rectangle((int) Math.floor(target.getX()), (int) Math.floor(target.getY()),
-                        target.getWidth(), target.getHeight()));
+        if (!active || target == null || target.isDead()) {
+            return false;
+        }
+        Rectangle targetBounds = target instanceof Player player
+                ? player.getHurtBounds()
+                : new Rectangle((int) Math.floor(target.getX()), (int) Math.floor(target.getY()),
+                        target.getWidth(), target.getHeight());
+        return getBounds().intersects(targetBounds);
     }
 
     public void hitPlayer(Player target) {
@@ -139,7 +143,7 @@ public enum Kind {
         }
         target.takeDamage(damage, directionX, directionY);
         if (kind == Kind.ALMOND_WATER && target instanceof Enemy enemy && !enemy.isDead()) {
-            enemy.stun(ALMOND_WATER_STUN_NANOS);
+            enemy.applyAlmondWaterStun();
         }
         deactivate();
     }

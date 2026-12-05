@@ -239,7 +239,7 @@ public class Boss2 extends Boss implements BossEncounterMember {
                 hasExploded = true;
                 SoundService.play(SoundId.BOSS2_ACID_EXPLOSION);
 
-                if (distance <= EXPLOSION_RADIUS) {
+                if (isCircleIntersectingHurtBox(getCenterX(), getCenterY(), EXPLOSION_RADIUS, player)) {
                     player.takeDamage(EXPLOSION_DAMAGE, this);
                 }
                 pendingEffects.add(new AcidTrail(getCenterX(), getCenterY()));
@@ -406,7 +406,7 @@ public class Boss2 extends Boss implements BossEncounterMember {
             if (now - zone.startNanos() >= zone.durationNanos()) {
                 it.remove();
                 SoundService.play(SoundId.BOSS2_ACID_EXPLOSION, 0.7f);
-                if (Math.hypot(player.getCenterX() - zone.x(), player.getCenterY() - zone.y()) <= MORTAR_RADIUS) {
+                if (isCircleIntersectingHurtBox(zone.x(), zone.y(), MORTAR_RADIUS, player)) {
                     player.takeDamage(MORTAR_DAMAGE, player.getCenterX() - zone.x(), player.getCenterY() - zone.y());
                 }
                 pendingEffects.add(new AcidTrail(zone.x(), zone.y()));
@@ -441,8 +441,9 @@ public class Boss2 extends Boss implements BossEncounterMember {
             return;
         }
 
-        boolean startFan = phase2 && (acidVolleyCount % 2 == 0);
-        boolean startBurst = phase2 && !startFan;
+        int phase2Step = phase2 ? Math.floorMod(acidVolleyCount, 3) : 0;
+        boolean startFan = phase2Step == 1;
+        boolean startBurst = phase2Step == 2;
         long volleyCooldown = startBurst ? BURST_SHOT_INTERVAL : (phase2 ? ACID_COOLDOWN_PHASE2 : ACID_COOLDOWN_PHASE1);
 
         if (requestAction(volleyCooldown, (currentRoom, spawnProjectile) -> {
@@ -585,6 +586,7 @@ public class Boss2 extends Boss implements BossEncounterMember {
                 (System.nanoTime() - explosionChargeStart) / (double) EXPLOSION_CHARGE_DURATION));
     }
 
+    @Override
     public List<CombatTelegraph> getTelegraphs() {
         if (isDead() || splitTriggered) {
             return List.of();
