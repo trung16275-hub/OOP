@@ -1,6 +1,6 @@
 package screens.effects;
 
-import screens.AssetLoader;
+import screens.assets.AssetLoader;
 
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;

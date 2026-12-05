@@ -6,7 +6,7 @@ import model.pickup.Pickup;
 
 import java.util.List;
 import map.WorldMap;
-import model.player.Player;
+import model.combatant.player.Player;
 import model.prop.RoomProp;
 import model.weapon.Weapon;
 

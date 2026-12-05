@@ -1,8 +1,8 @@
 package model.weapon;
 
 import map.Room;
-import model.Projectile;
-import model.player.Player;
+import model.combatant.Projectile;
+import model.combatant.player.Player;
 import model.pickup.AmmoPickup;
 import java.util.function.Consumer;
 

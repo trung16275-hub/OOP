@@ -1,7 +1,7 @@
 package model.pickup.key;
 
 import map.WorldMap;
-import model.player.Player;
+import model.combatant.player.Player;
 import model.prop.RoomProp;
 
 public final class Floor2KeyPickup extends KeyPickup {

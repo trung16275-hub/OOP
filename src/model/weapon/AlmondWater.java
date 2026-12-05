@@ -5,11 +5,11 @@ import audio.SoundService;
 import java.util.List;
 import java.util.function.Consumer;
 import map.Room;
-import model.Combatant;
-import model.Enemy;
-import model.player.Player;
-import model.Projectile;
-import model.boss.Boss4;
+import model.combatant.Combatant;
+import model.combatant.enemy.Enemy;
+import model.combatant.player.Player;
+import model.combatant.Projectile;
+import model.combatant.enemy.boss.Boss4;
 
 public class AlmondWater extends Weapon {
     public static final String SPRITE_PATH = "/pickups/weapon/item_almondwater.png";

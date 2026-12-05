@@ -4,7 +4,7 @@ import audio.SoundId;
 import audio.SoundService;
 import model.floor.experiment.ExperimentController;
 import map.WorldMap;
-import model.player.Player;
+import model.combatant.player.Player;
 import model.prop.RoomProp;
 
 public final class Floor3KeyPickup extends KeyPickup {

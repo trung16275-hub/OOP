@@ -2,7 +2,7 @@ package model.pickup;
 
 import audio.SoundId;
 import audio.SoundService;
-import model.player.Player;
+import model.combatant.player.Player;
 import model.prop.RoomProp;
 import model.weapon.Weapon;
 

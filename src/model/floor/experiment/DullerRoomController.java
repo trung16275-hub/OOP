@@ -4,9 +4,9 @@ import map.Direction;
 import map.FloorTheme;
 import map.Room;
 import map.TileType;
-import model.Enemy;
-import model.boss.Boss4;
-import model.player.Player;
+import model.combatant.enemy.Enemy;
+import model.combatant.enemy.boss.Boss4;
+import model.combatant.player.Player;
 import screens.lighting.LightSource;
 
 import java.awt.Color;

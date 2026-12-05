@@ -8,14 +8,14 @@ import audio.SoundService;
 import java.util.ArrayList;
 import java.util.List;
 import map.Room;
-import model.Projectile;
-import model.boss.Boss1;
-import model.boss.Boss4;
-import model.boss.boss2.Boss2;
-import model.creep.AttackCreep;
-import model.creep.Duck;
-import model.creep.Stalker;
-import model.creep.Wretch;
+import model.combatant.Projectile;
+import model.combatant.enemy.boss.Boss1;
+import model.combatant.enemy.boss.Boss4;
+import model.combatant.enemy.boss.boss2.Boss2;
+import model.combatant.enemy.creep.Deathmoth;
+import model.combatant.enemy.creep.Duck;
+import model.combatant.enemy.creep.Faceling;
+import model.combatant.enemy.creep.Wretch;
 import model.pickup.AmmoPickup;
 import model.pickup.BandagePickup;
 import model.pickup.ContainerPickup;
@@ -23,11 +23,11 @@ import model.pickup.FirearmPickup;
 import model.pickup.KevlarArmorPickup;
 import model.pickup.LiquidPain;
 import model.pickup.NotePickup;
-import model.player.Player;
+import model.combatant.player.Player;
 import model.prop.RoomProp;
-import model.weapon.AlmondWater;
 import model.weapon.Weapon;
 import model.weapon.firearm.Ak47;
+import model.weapon.AlmondWater;
 import model.weapon.firearm.Pistol;
 import model.weapon.melee.Bat;
 
@@ -160,7 +160,7 @@ public final class AudioTest {
             assert spy.played.contains(SoundId.WEAPON_PISTOL_SHOT) : "Expected WEAPON_PISTOL_SHOT";
 
             spy.clear();
-            AttackCreep creep = new AttackCreep();
+            Deathmoth creep = new Deathmoth();
             creep.setX(player.getX() + 30);
             creep.setY(player.getY());
             room.addEnemy(creep);
@@ -270,8 +270,8 @@ public final class AudioTest {
             assert spy.played.contains(SoundId.ENEMY_WRETCH_ENRAGE) : "Expected ENEMY_WRETCH_ENRAGE";
 
             spy.clear();
-            Stalker stalker = new Stalker();
-            stalker.takeDamage(10); // becomes aggressive
+            Faceling faceling = new Faceling();
+            faceling.takeDamage(10); // becomes aggressive
             assert spy.played.contains(SoundId.ENEMY_CREEP_AGGRO) : "Expected ENEMY_CREEP_AGGRO";
 
             spy.clear();

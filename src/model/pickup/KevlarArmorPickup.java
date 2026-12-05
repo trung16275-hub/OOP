@@ -5,7 +5,7 @@ import audio.SoundService;
 import model.prop.RoomProp;
 
 import java.util.List;
-import model.player.Player;
+import model.combatant.player.Player;
 import model.weapon.Weapon;
 
 public record KevlarArmorPickup(RoomProp prop, int amount) implements Pickup {

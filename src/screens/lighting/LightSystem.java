@@ -4,8 +4,8 @@ import game.MainGame;
 import model.floor.darkness.SafeZone;
 import map.FloorTheme;
 import map.Room;
-import model.player.Player;
-import screens.AssetLoader;
+import model.combatant.player.Player;
+import screens.assets.AssetLoader;
 
 import java.awt.*;
 import java.awt.geom.AffineTransform;

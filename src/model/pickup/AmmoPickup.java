@@ -6,7 +6,7 @@ import map.FloorTheme;
 import model.prop.RoomProp;
 
 import java.util.List;
-import model.player.Player;
+import model.combatant.player.Player;
 import model.weapon.Weapon;
 
 /** An ammo box placed in a room. */

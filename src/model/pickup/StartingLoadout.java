@@ -1,7 +1,7 @@
 package model.pickup;
 
 import map.FloorTheme;
-import model.player.Player;
+import model.combatant.player.Player;
 import model.weapon.Weapon;
 import model.weapon.firearm.Ak47;
 import model.weapon.melee.Bat;

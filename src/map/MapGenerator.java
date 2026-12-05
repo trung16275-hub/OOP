@@ -6,16 +6,14 @@ import model.floor.experiment.ExperimentController;
 import model.floor.experiment.SpecimenContainer;
 import model.floor.pipedream.PipeDreamMechanic;
 import model.floor.pipedream.SteamHazard;
-import model.Enemy;
-import model.boss.Boss1;
-import model.boss.Boss4;
-import model.boss.boss2.Boss2;
-import model.creep.AttackCreep;
-import model.creep.Clump;
-import model.creep.Deathmoth;
-import model.creep.ScaldHound;
-import model.creep.Stalker;
-import model.creep.Wretch;
+import model.combatant.enemy.Enemy;
+import model.combatant.enemy.boss.Boss1;
+import model.combatant.enemy.boss.Boss4;
+import model.combatant.enemy.boss.boss2.Boss2;
+import model.combatant.enemy.creep.Clump;
+import model.combatant.enemy.creep.Deathmoth;
+import model.combatant.enemy.creep.ScaldHound;
+import model.combatant.enemy.creep.Wretch;
 import model.pickup.AmmoPickup;
 import model.pickup.key.KeyPickup;
 import model.pickup.FirearmPickup;
@@ -25,7 +23,7 @@ import model.pickup.key.Floor3KeyPickup;
 import model.pickup.NotePickup;
 import model.pickup.AntidotePickup;
 import model.pickup.WeaponPickup;
-import model.player.Player;
+import model.combatant.player.Player;
 import model.prop.RoomProp;
 import model.weapon.AlmondWater;
 import model.weapon.firearm.Pistol;
@@ -41,7 +39,6 @@ import java.util.Queue;
  * Tạo ra chuỗi phòng liên kết trên lưới 9x9, xác định phòng Boss, Shop và đặt cửa đối xứng.
  */
 public class MapGenerator {
-    private static final boolean SPAWN_FLOOR_3_CREEPS = false;
     private static final List<String> EXPERIMENT_NOTE_IDS = List.of(
             "experiment_1", "experiment_2", "experiment_3", "experiment_4", "experiment_5");
     private final Random rand;
@@ -557,22 +554,12 @@ private void populateEnemies(WorldMap map, int floorLevel) {
             r.addEnemy(boss);
             r.setCleared(false);
 
-        } else if (r.getRoomType() == Room.RoomType.NORMAL
-                && (floorLevel != 3 || SPAWN_FLOOR_3_CREEPS)) {
-            Enemy creep = switch (floorLevel) {
-                case 2 -> switch (creepSpawned) {
-                    case 0 -> new Wretch();
-                    case 1 -> new Deathmoth();
-                    case 2 -> new ScaldHound();
-                    case 3 -> new Clump();
-                    default -> null;
-                };
-                case 3 -> switch (creepSpawned) {
-                    case 0 -> new AttackCreep();
-                    case 1 -> new Stalker();
-                    case 2 -> new Clump();
-                    default -> null;
-                };
+        } else if (floorLevel == 2 && r.getRoomType() == Room.RoomType.NORMAL) {
+            Enemy creep = switch (creepSpawned) {
+                case 0 -> new Wretch();
+                case 1 -> new Deathmoth();
+                case 2 -> new ScaldHound();
+                case 3 -> new Clump();
                 default -> null;
             };
 

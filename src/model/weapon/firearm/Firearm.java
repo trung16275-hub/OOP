@@ -5,9 +5,9 @@ import audio.SoundService;
 import java.util.function.Consumer;
 import java.util.concurrent.TimeUnit;
 import map.Room;
-import model.Projectile;
+import model.combatant.Projectile;
 import model.pickup.AmmoPickup;
-import model.player.Player;
+import model.combatant.player.Player;
 import model.weapon.Weapon;
 
 public abstract class Firearm extends Weapon {

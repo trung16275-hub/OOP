@@ -4,7 +4,7 @@ import map.Direction;
 import map.Room;
 import map.WorldMap;
 import model.pickup.Pickup;
-import model.player.Player;
+import model.combatant.player.Player;
 
 import java.awt.Rectangle;
 

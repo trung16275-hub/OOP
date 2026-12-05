@@ -5,7 +5,7 @@ import audio.SoundService;
 import map.Room;
 import map.WorldMap;
 import model.floor.FloorMechanic;
-import model.player.Player;
+import model.combatant.player.Player;
 
 /**
  * Manages Floor 2 ("Pipe Dreams") environmental hazards: passive infection progression,

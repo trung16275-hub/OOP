@@ -3,7 +3,7 @@ package model.pickup;
 import model.prop.RoomProp;
 
 import java.util.List;
-import model.player.Player;
+import model.combatant.player.Player;
 import model.weapon.Weapon;
 
 public interface Pickup {

@@ -4,7 +4,7 @@ import audio.SoundId;
 import audio.SoundService;
 import java.util.List;
 import java.util.Iterator;
-import model.player.Player;
+import model.combatant.player.Player;
 import model.prop.RoomProp;
 import model.weapon.Weapon;
 import model.weapon.firearm.Firearm;
