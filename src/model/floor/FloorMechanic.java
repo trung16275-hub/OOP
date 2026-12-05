@@ -4,7 +4,7 @@ import map.Direction;
 import map.Room;
 import map.WorldMap;
 import model.pickup.Pickup;
-import model.player.Player;
+import model.combatant.player.Player;
 
 import java.awt.Rectangle;
 
@@ -19,6 +19,9 @@ public interface FloorMechanic {
 
     /** Advances floor-level timers, hazards, and environmental cycles. */
     default void update(WorldMap world, Player player, double seconds) {}
+
+    /** Called after placing the player in a newly entered room. */
+    default void onRoomEntered(Room room, Player player) {}
 
     /** Checks immediate floor-lethal state transitions after movement or knockback. */
     default boolean checkImmediateDanger(WorldMap world, Room room, Player player) {

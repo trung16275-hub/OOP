@@ -3,9 +3,9 @@ package model.weapon.melee;
 import audio.SoundId;
 import audio.SoundService;
 import map.Room;
-import model.Enemy;
-import model.Projectile;
-import model.player.Player;
+import model.combatant.enemy.Enemy;
+import model.combatant.Projectile;
+import model.combatant.player.Player;
 import model.weapon.Weapon;
 
 import java.awt.Rectangle;

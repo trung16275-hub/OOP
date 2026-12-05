@@ -4,8 +4,8 @@ import game.MainGame;
 import model.floor.darkness.SafeZone;
 import map.FloorTheme;
 import map.Room;
-import model.player.Player;
-import screens.AssetLoader;
+import model.combatant.player.Player;
+import screens.assets.AssetLoader;
 
 import java.awt.*;
 import java.awt.geom.AffineTransform;
@@ -102,13 +102,23 @@ public class LightSystem {
 
     public void render(Graphics2D screenG2, Player player, Room room, int camX, int camY,
                        float roomPower, SafeZone zone, boolean blackout) {
+        render(screenG2, player, room, camX, camY, roomPower, zone, blackout, ambientDarkness);
+    }
+
+    public void renderWithAmbient(Graphics2D screenG2, Player player, Room room, int camX, int camY,
+                                  Color darkness) {
+        render(screenG2, player, room, camX, camY, 1f, null, false, darkness);
+    }
+
+    private void render(Graphics2D screenG2, Player player, Room room, int camX, int camY,
+                        float roomPower, SafeZone zone, boolean blackout, Color darkness) {
         // 1. Reset lightMap with full ambient darkness
         lightG.setComposite(AlphaComposite.Src);
-        lightG.setColor(roomPower == 1f ? ambientDarkness : new Color(
-                Math.round(ambientDarkness.getRed() * roomPower),
-                Math.round(ambientDarkness.getGreen() * roomPower + 6 * (1 - roomPower)),
-                Math.round(ambientDarkness.getBlue() * roomPower + 12 * (1 - roomPower)),
-                253 - Math.round((253 - ambientDarkness.getAlpha()) * roomPower)));
+        lightG.setColor(roomPower == 1f ? darkness : new Color(
+                Math.round(darkness.getRed() * roomPower),
+                Math.round(darkness.getGreen() * roomPower + 6 * (1 - roomPower)),
+                Math.round(darkness.getBlue() * roomPower + 12 * (1 - roomPower)),
+                253 - Math.round((253 - darkness.getAlpha()) * roomPower)));
         lightG.fillRect(0, 0, lightMap.getWidth(), lightMap.getHeight());
 
         // 2. Switch to DstOut so lights erase darkness proportionally to their alpha

@@ -2,7 +2,7 @@ package model.floor.darkness;
 
 import map.Direction;
 import map.Room;
-import model.player.Player;
+import model.combatant.player.Player;
 
 import java.awt.Point;
 import java.awt.Rectangle;

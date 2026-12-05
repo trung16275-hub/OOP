@@ -3,16 +3,18 @@ package screens.render;
 import game.MainGame;
 import map.Room;
 import map.WorldMap;
-import model.Enemy;
-import model.boss.Boss;
+import model.combatant.enemy.Enemy;
+import model.combatant.enemy.boss.Boss;
+import model.combatant.enemy.boss.BossEncounterMember;
 import model.floor.FloorMechanic;
 import model.floor.experiment.ExperimentController;
 import model.floor.pipedream.PipeDreamMechanic;
 import model.note.EnemyNote;
 import model.pickup.Pickup;
-import model.player.Player;
+import model.combatant.player.Player;
+import model.weapon.Weapon;
 import model.weapon.firearm.Firearm;
-import screens.AssetLoader;
+import screens.assets.AssetLoader;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -22,30 +24,49 @@ import java.awt.GradientPaint;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
 
-/**
- * Renders all screen-space HUD and modal UI elements: interaction prompts, minimap,
- * player stats, floor/experiment progress, max-infection border, boss health bar, and enemy notes.
- */
-public final class HudRenderer {
-    private final EnvironmentSpriteCache sprites;
+/** Draws the game interface in screen coordinates. */
+final class HudRenderer {
+    private static final Font INVENTORY_LABEL_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 11);
+    private static final Font INVENTORY_COUNT_FONT = new Font(Font.MONOSPACED, Font.PLAIN, 11);
+    private static final String[] INVENTORY_LABELS = {"1 Chính", "2 Lục", "3 Bat"};
+
+    private final RoomRenderer roomRenderer;
+    private final BufferedImage armorImage;
     private final BufferedImage heartImage;
     private final BufferedImage bulletImage;
-    private final BufferedImage armorImage;
 
-    public HudRenderer(EnvironmentSpriteCache sprites) {
-        this.sprites = sprites;
-        this.armorImage = AssetLoader.loadImage("/player/informationBar/armor.png");
-        this.heartImage = AssetLoader.loadImage("/player/informationBar/heart.png");
-        this.bulletImage = AssetLoader.loadImage("/player/informationBar/bullet.png");
+    HudRenderer(RoomRenderer roomRenderer) {
+        this.roomRenderer = roomRenderer;
+        armorImage = AssetLoader.loadImage("/player/informationBar/armor.png");
+        heartImage = AssetLoader.loadImage("/player/informationBar/heart.png");
+        bulletImage = AssetLoader.loadImage("/player/informationBar/bullet.png");
     }
 
-    public void renderHud(Graphics2D g2, Player player, Room room, WorldMap worldMap, FloorMechanic mechanic) {
+    void render(Graphics2D g2, Player player, Room room, WorldMap worldMap, FloorMechanic mechanic) {
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         if (player != null && !player.isDead()) {
-            renderInteractionPrompt(g2, player, room, worldMap, mechanic);
+            Rectangle playerBounds = player.getMovementBounds();
+            String noteId = room.findNearbyEnemyNote(playerBounds);
+            boolean nearBossDoor = worldMap != null && worldMap.isNearLockedBossDoor(playerBounds);
+            String mechanicPrompt = mechanic.getInteractionPrompt(worldMap, room, playerBounds);
+            if (mechanicPrompt != null) {
+                renderPickupPrompt(g2, mechanicPrompt);
+            } else if (EnemyNote.exists(noteId)) {
+                renderPickupPrompt(g2, "Đọc hồ sơ");
+            } else {
+                Pickup pickup = room.findNearestPickup(playerBounds);
+                String pickupPrompt = mechanic.getPickupPrompt(pickup);
+                if (pickupPrompt != null) {
+                    renderPickupPrompt(g2, pickupPrompt);
+                } else if (nearBossDoor && !mechanic.handlesKeyProgression()) {
+                    renderPickupPrompt(g2, "Cần đủ " + worldMap.getKeysRequired() + " chìa khóa");
+                }
+            }
         }
+
         if (worldMap != null) {
             renderMiniMap(g2, worldMap);
         }
@@ -60,10 +81,113 @@ public final class HudRenderer {
                 renderFloorProgress(g2, player, worldMap);
             }
         }
+
         renderBossHealthBar(g2, room);
     }
 
-    public void renderEnemyNote(Graphics2D g2, EnemyNote note) {
+    void renderInventory(Graphics2D g2, Player player, Weapon[] slots, int waterCount) {
+        int x = 12;
+        int y = MainGame.WINDOW_HEIGHT - 48;
+        int slotWidth = 52;
+        int waterWidth = 76;
+        Graphics2D bar = (Graphics2D) g2.create();
+        try {
+            bar.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            bar.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            for (int slot = 0; slot < INVENTORY_LABELS.length; slot++) {
+                Weapon weapon = slots[slot];
+                String status = weapon instanceof Firearm firearm
+                        ? firearm.getAmmo() + "/" + firearm.getReserveAmmo()
+                        : weapon == null ? "–" : "∞";
+                drawInventorySlot(bar, x, y, slotWidth, INVENTORY_LABELS[slot], status,
+                        weapon != null, weapon != null && player.getCurrentWeapon() == weapon);
+                x += slotWidth + 4;
+            }
+            drawInventorySlot(bar, x + 4, y, waterWidth, "Nước", Integer.toString(waterCount),
+                    waterCount > 0, false);
+        } finally {
+            bar.dispose();
+        }
+    }
+
+    private static void drawInventorySlot(Graphics2D bar, int x, int y, int width, String label,
+                                          String status, boolean owned, boolean active) {
+        bar.setColor(active ? new Color(46, 72, 42, 220) : new Color(24, 22, 20, 195));
+        bar.fillRoundRect(x, y, width, 36, 6, 6);
+        bar.setColor(active ? new Color(125, 232, 130) : new Color(130, 120, 104, 180));
+        bar.drawRoundRect(x, y, width, 36, 6, 6);
+        bar.setColor(owned ? Color.WHITE : new Color(155, 150, 145));
+        bar.setFont(INVENTORY_LABEL_FONT);
+        bar.drawString(label, x + 6, y + 14);
+        bar.setFont(INVENTORY_COUNT_FONT);
+        bar.drawString(status, x + 6, y + 29);
+    }
+
+    private void renderInfectionWarningBorder(Graphics2D g2) {
+        double pulse = 0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 220.0);
+        int alpha = (int) Math.round(32 + 36 * pulse);
+        int thickness = 18;
+        Graphics2D border = (Graphics2D) g2.create();
+        try {
+            border.setColor(new Color(145, 35, 30, alpha));
+            border.fillRect(0, 0, MainGame.WINDOW_WIDTH, thickness);
+            border.fillRect(0, MainGame.WINDOW_HEIGHT - thickness, MainGame.WINDOW_WIDTH, thickness);
+            border.fillRect(0, thickness, thickness, MainGame.WINDOW_HEIGHT - thickness * 2);
+            border.fillRect(MainGame.WINDOW_WIDTH - thickness, thickness,
+                    thickness, MainGame.WINDOW_HEIGHT - thickness * 2);
+        } finally {
+            border.dispose();
+        }
+    }
+
+    private void renderFloorProgress(Graphics2D g2, Player player, WorldMap worldMap) {
+        int keyY = 94;
+        if (worldMap.getMechanic() instanceof PipeDreamMechanic) {
+            renderInfectionMeter(g2, player.getInfection());
+            keyY = 148;
+        }
+        g2.setColor(new Color(20, 26, 18, 200));
+        g2.fillRoundRect(10, keyY, 150, 24, 8, 8);
+        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        g2.setColor(Color.WHITE);
+        g2.drawString("Chìa khóa " + worldMap.getKeysCollected() + "/" + worldMap.getKeysRequired(),
+                20, keyY + 16);
+    }
+
+    private static void renderInfectionMeter(Graphics2D g2, int infection) {
+        int x = 10;
+        int y = 94;
+        int width = 204;
+        int barX = x + 10;
+        int barY = y + 28;
+        int barWidth = width - 20;
+        int barHeight = 11;
+        Color levelColor = infection >= 90 ? new Color(255, 94, 82)
+                : infection >= 70 ? new Color(255, 188, 75) : new Color(164, 224, 99);
+
+        g2.setColor(new Color(17, 21, 16, 240));
+        g2.fillRoundRect(x, y, width, 48, 8, 8);
+        g2.setColor(infection >= 90 ? levelColor : new Color(111, 128, 92));
+        g2.drawRoundRect(x, y, width - 1, 47, 8, 8);
+
+        g2.setColor(Color.WHITE);
+        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        g2.drawString("Lây nhiễm", barX, y + 19);
+        g2.setColor(levelColor);
+        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
+        String percentage = infection + "%";
+        g2.drawString(percentage, barX + barWidth - g2.getFontMetrics().stringWidth(percentage), y + 19);
+
+        g2.setColor(new Color(63, 67, 55));
+        g2.fillRoundRect(barX, barY, barWidth, barHeight, 5, 5);
+        int fill = Math.round(barWidth * infection / 100f);
+        if (fill > 0) {
+            g2.setColor(levelColor);
+            g2.fillRoundRect(barX, barY, fill, barHeight, 5, 5);
+        }
+    }
+
+    void renderEnemyNote(Graphics2D g2, EnemyNote note) {
         Graphics2D overlay = (Graphics2D) g2.create();
         try {
             overlay.setColor(new Color(0, 0, 0, 188));
@@ -71,7 +195,7 @@ public final class HudRenderer {
             overlay.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
                     RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 
-            BufferedImage portrait = sprites.getImage(note.imagePath());
+            BufferedImage portrait = roomRenderer.getCachedImage(note.imagePath());
             int width = portrait == null ? 700 : 900;
             int height = 270;
             int x = (MainGame.WINDOW_WIDTH - width) / 2;
@@ -129,31 +253,7 @@ public final class HudRenderer {
         }
     }
 
-    private static void renderInteractionPrompt(Graphics2D g2, Player player, Room room,
-                                                WorldMap worldMap, FloorMechanic mechanic) {
-        Rectangle playerBounds = player.getMovementBounds();
-        String noteId = room.findNearbyEnemyNote(playerBounds);
-        boolean nearBossDoor = worldMap != null && worldMap.isNearLockedBossDoor(playerBounds);
-        String mechanicPrompt = mechanic.getInteractionPrompt(worldMap, room, playerBounds);
-        if (mechanicPrompt != null) {
-            renderPickupPrompt(g2, mechanicPrompt);
-        } else if (nearBossDoor && !mechanic.handlesKeyProgression()
-                && worldMap.getKeysCollected() >= worldMap.getKeysRequired()) {
-            renderPickupPrompt(g2, "Mở cửa phòng boss");
-        } else if (EnemyNote.exists(noteId)) {
-            renderPickupPrompt(g2, "Đọc hồ sơ");
-        } else {
-            Pickup pickup = room.findNearestPickup(playerBounds);
-            String pickupPrompt = mechanic.getPickupPrompt(pickup);
-            if (pickupPrompt != null) {
-                renderPickupPrompt(g2, pickupPrompt);
-            } else if (nearBossDoor && !mechanic.handlesKeyProgression()) {
-                renderPickupPrompt(g2, "Cần đủ " + worldMap.getKeysRequired() + " chìa khóa");
-            }
-        }
-    }
-
-    private static void renderPickupPrompt(Graphics2D g2, String text) {
+    private void renderPickupPrompt(Graphics2D g2, String text) {
         Graphics2D prompt = (Graphics2D) g2.create();
         try {
             prompt.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 14));
@@ -178,77 +278,13 @@ public final class HudRenderer {
         }
     }
 
-    private static void renderInfectionWarningBorder(Graphics2D g2) {
-        double pulse = 0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 220.0);
-        int alpha = (int) Math.round(32 + 36 * pulse);
-        int thickness = 18;
-        Graphics2D border = (Graphics2D) g2.create();
-        try {
-            border.setColor(new Color(145, 35, 30, alpha));
-            border.fillRect(0, 0, MainGame.WINDOW_WIDTH, thickness);
-            border.fillRect(0, MainGame.WINDOW_HEIGHT - thickness, MainGame.WINDOW_WIDTH, thickness);
-            border.fillRect(0, thickness, thickness, MainGame.WINDOW_HEIGHT - thickness * 2);
-            border.fillRect(MainGame.WINDOW_WIDTH - thickness, thickness,
-                    thickness, MainGame.WINDOW_HEIGHT - thickness * 2);
-        } finally {
-            border.dispose();
-        }
-    }
-
-    private static void renderFloorProgress(Graphics2D g2, Player player, WorldMap worldMap) {
-        boolean showInfection = worldMap.getMechanic() instanceof PipeDreamMechanic;
-        boolean maxInfection = showInfection && player.getInfection() >= 100;
-        g2.setColor(new Color(20, 26, 18, 200));
-        g2.fillRoundRect(10, 94, maxInfection ? 160 : 150, showInfection ? 40 : 24, 8, 8);
-        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
-        if (showInfection) {
-            g2.setColor(maxInfection ? new Color(255, 95, 85) : new Color(190, 230, 147));
-            g2.drawString("Infection " + player.getInfection() + "%" + (maxInfection ? " !" : ""), 20, 110);
-        }
-        g2.setColor(Color.WHITE);
-        g2.drawString("Chìa khóa " + worldMap.getKeysCollected() + "/" + worldMap.getKeysRequired(),
-                20, showInfection ? 126 : 110);
-    }
-
-    private static void renderExperimentHud(Graphics2D g2, ExperimentController experiment, Room room) {
-        Graphics2D hud = (Graphics2D) g2.create();
-        try {
-            hud.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
-            String progress = "Đã cắm " + experiment.getKeysInserted() + "/" + experiment.getKeysRequired();
-            String carry = "Đang mang " + (experiment.isCarryingKey() ? "1 chìa khóa" : "0 chìa khóa");
-            int panelWidth = Math.max(hud.getFontMetrics().stringWidth(progress),
-                    hud.getFontMetrics().stringWidth(carry)) + 16;
-            hud.setColor(new Color(10, 24, 32, 205));
-            hud.fillRoundRect(10, 94, panelWidth, 39, 8, 8);
-            hud.setColor(new Color(165, 220, 235));
-            hud.drawString(progress, 18, 109);
-            hud.drawString(carry, 18, 125);
-            String name = null;
-            if (room == experiment.getSpecimenRoom()) {
-                name = "Specimen Room · Phòng vật mẫu";
-            } else if (room == experiment.getExitRoom()) {
-                name = experiment.getTerminal().isUnlocked() ? "ACCESS GRANTED" : "Phòng thoát hiểm";
-            }
-            if (name != null) {
-                int width = hud.getFontMetrics().stringWidth(name);
-                int x = (MainGame.WINDOW_WIDTH - width) / 2;
-                hud.setColor(new Color(10, 24, 32, 205));
-                hud.fillRoundRect(x - 9, 14, width + 18, 25, 7, 7);
-                hud.setColor(new Color(200, 235, 245));
-                hud.drawString(name, x, 31);
-            }
-        } finally {
-            hud.dispose();
-        }
-    }
-
     private void renderPlayerStats(Graphics2D g2, Player player) {
         Graphics2D hud = (Graphics2D) g2.create();
         try {
             hud.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+
             hud.translate(10, 10);
             hud.scale(0.75, 0.75);
-
             int x = 0;
             int y = 0;
             hud.setFont(new Font("Minecraftia", Font.BOLD, 18));
@@ -261,11 +297,13 @@ public final class HudRenderer {
                     : Math.max(200, 140 + hud.getFontMetrics().stringWidth(ammoText) + 12);
             int height = 104;
 
+            // Khung HUD ngoài.
             hud.setColor(new Color(35, 28, 22, 105));
             hud.fillRoundRect(x, y, width, height, 8, 8);
             hud.setColor(new Color(215, 196, 150, 100));
             hud.drawRoundRect(x, y, width - 1, height - 1, 8, 8);
 
+            // Thanh HP.
             if (heartImage != null) {
                 hud.drawImage(heartImage, x + 10, y + 10, 28, 28, null);
             }
@@ -286,12 +324,14 @@ public final class HudRenderer {
             hud.fillRect(hpBarX + 2, hpBarY + 2,
                     (int) ((hpBarWidth - 4) * hpRatio), hpBarHeight - 4);
 
+            // Thanh Armor ở hàng dưới, bên trái.
             hud.setColor(Color.WHITE);
             if (armorImage != null) {
                 hud.drawImage(armorImage, x + 10, y + 43, 28, 28, null);
             }
             hud.drawString(String.valueOf(player.getArmor()), x + 43, y + 64);
 
+            // Số đạn ở hàng dưới, bên phải (băng đạn / dự trữ).
             if (equippedFirearm != null) {
                 if (bulletImage != null) {
                     hud.drawImage(bulletImage, x + 100, y + 33, 50, 50, null);
@@ -329,7 +369,7 @@ public final class HudRenderer {
         }
     }
 
-    private static void renderMiniMap(Graphics2D g2, WorldMap worldMap) {
+    private void renderMiniMap(Graphics2D g2, WorldMap worldMap) {
         int cellSize = 11;
         int gap = 2;
         int gridSize = WorldMap.GRID_SIZE;
@@ -337,6 +377,8 @@ public final class HudRenderer {
         int mapHeight = gridSize * cellSize + (gridSize - 1) * gap;
         int startX = MainGame.WINDOW_WIDTH - mapWidth - 18;
         int startY = 18;
+        Room terminalRoom = worldMap.getMechanic() instanceof ExperimentController experiment
+                ? experiment.getExitRoom() : null;
 
         Graphics2D mini = (Graphics2D) g2.create();
         try {
@@ -346,8 +388,13 @@ public final class HudRenderer {
             for (int gx = 0; gx < gridSize; gx++) {
                 for (int gy = 0; gy < gridSize; gy++) {
                     Room room = worldMap.getRoom(gx, gy);
-                    if (room == null) continue;
-                    if (!room.isVisited() && !worldMap.hasVisitedNeighbor(gx, gy)) continue;
+                    if (room == null) {
+                        continue;
+                    }
+
+                    if (!room.isVisited() && !worldMap.hasVisitedNeighbor(gx, gy)) {
+                        continue;
+                    }
 
                     int x = startX + gx * (cellSize + gap);
                     int y = startY + gy * (cellSize + gap);
@@ -365,9 +412,14 @@ public final class HudRenderer {
                         mini.setColor(Color.RED);
                         mini.fillOval(x + 3, y + 3, cellSize - 6, cellSize - 6);
                     }
+
                     if (room.getRoomType() == Room.RoomType.SPAWN) {
                         mini.setColor(Color.YELLOW);
                         mini.fillOval(x + 3, y + 3, cellSize - 6, cellSize - 6);
+                    }
+
+                    if (room == terminalRoom) {
+                        drawTerminalMapMarker(mini, x, y);
                     }
                 }
             }
@@ -376,20 +428,73 @@ public final class HudRenderer {
         }
     }
 
-    private static void renderBossHealthBar(Graphics2D g2, Room room) {
+    private static void drawTerminalMapMarker(Graphics2D mini, int x, int y) {
+        Path2D check = new Path2D.Double();
+        check.moveTo(x + 2, y + 5.5);
+        check.lineTo(x + 4.5, y + 8);
+        check.lineTo(x + 9, y + 3);
+        mini.setStroke(new BasicStroke(3.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        mini.setColor(new Color(15, 30, 21));
+        mini.draw(check);
+        mini.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        mini.setColor(new Color(122, 255, 148));
+        mini.draw(check);
+    }
+
+    private void renderExperimentHud(Graphics2D g2, ExperimentController experiment, Room room) {
+        Graphics2D hud = (Graphics2D) g2.create();
+        try {
+            hud.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+            String progress = "Đã cắm " + experiment.getKeysInserted() + "/" + experiment.getKeysRequired();
+            String carry = "Đang mang " + (experiment.isCarryingKey() ? "1 chìa khóa" : "0 chìa khóa");
+            int panelWidth = Math.max(hud.getFontMetrics().stringWidth(progress),
+                    hud.getFontMetrics().stringWidth(carry)) + 16;
+            hud.setColor(new Color(10, 24, 32, 205));
+            hud.fillRoundRect(10, 94, panelWidth, 39, 8, 8);
+            hud.setColor(new Color(165, 220, 235));
+            hud.drawString(progress, 18, 109);
+            hud.drawString(carry, 18, 125);
+            String name = null;
+            if (room == experiment.getSpecimenRoom()) {
+                name = "Specimen Room · Phòng vật mẫu";
+            } else if (room == experiment.getExitRoom()) {
+                name = experiment.getTerminal().isUnlocked() ? "ACCESS GRANTED" : "Phòng thoát hiểm";
+            }
+            if (name != null) {
+                int width = hud.getFontMetrics().stringWidth(name);
+                int x = (MainGame.WINDOW_WIDTH - width) / 2;
+                hud.setColor(new Color(10, 24, 32, 205));
+                hud.fillRoundRect(x - 9, 14, width + 18, 25, 7, 7);
+                hud.setColor(new Color(200, 235, 245));
+                hud.drawString(name, x, 31);
+            }
+        } finally {
+            hud.dispose();
+        }
+    }
+
+    private void renderBossHealthBar(Graphics2D g2, Room room) {
         if (room == null || room.getRoomType() != Room.RoomType.BOSS) {
             return;
         }
         Boss activeBoss = null;
-        for (Enemy e : room.getEnemies()) {
-            if (e instanceof Boss boss && !boss.isDead()) {
+        BossEncounterMember boss2Member = null;
+        int encounterHp = 0;
+        int encounterMaxHp = 0;
+        for (Enemy enemy : room.getEnemies()) {
+            if (enemy instanceof BossEncounterMember member && !member.isDead()) {
+                if (boss2Member == null || member.isHealthBarEnraged()) {
+                    boss2Member = member;
+                }
+                encounterHp += member.getHp();
+                encounterMaxHp += member.getMaxHp();
+            } else if (enemy instanceof Boss boss && !boss.isDead() && activeBoss == null) {
                 activeBoss = boss;
-                break;
             }
         }
-        if (activeBoss == null) {
-            return;
-        }
+        if (boss2Member == null && activeBoss == null) return;
+        int hp = boss2Member != null ? encounterHp : activeBoss.getHp();
+        int maxHp = boss2Member != null ? encounterMaxHp : activeBoss.getMaxHp();
 
         Graphics2D hg = (Graphics2D) g2.create();
         try {
@@ -404,23 +509,27 @@ public final class HudRenderer {
 
             hg.setFont(new Font("SansSerif", Font.BOLD, 13));
             hg.setColor(new Color(242, 236, 220));
-            hg.drawString(activeBoss.getHealthBarTitle(), bx, by - 6);
+            String title = boss2Member != null ? boss2Member.getHealthBarTitle() : activeBoss.getHealthBarTitle();
+            hg.drawString(title, bx, by - 6);
 
-            String hpText = activeBoss.getHp() + " / " + activeBoss.getMaxHp();
+            String hpText = hp + " / " + maxHp;
             FontMetrics fm = hg.getFontMetrics();
             hg.drawString(hpText, bx + barW - fm.stringWidth(hpText), by - 6);
 
             hg.setColor(new Color(45, 20, 22));
             hg.fillRoundRect(bx, by, barW, barH, 6, 6);
 
-            double ratio = Math.max(0.0, Math.min(1.0, activeBoss.getHp() / (double) Math.max(1, activeBoss.getMaxHp())));
+            double ratio = Math.max(0.0, Math.min(1.0, hp / (double) Math.max(1, maxHp)));
             int fillW = (int) Math.round(barW * ratio);
-            hg.setColor(activeBoss.isHealthBarEnraged() ? new Color(232, 111, 44) : new Color(201, 56, 46));
+            boolean enraged = boss2Member != null ? boss2Member.isHealthBarEnraged() : activeBoss.isHealthBarEnraged();
+            hg.setColor(enraged ? new Color(232, 111, 44) : new Color(201, 56, 46));
             hg.fillRoundRect(bx, by, fillW, barH, 6, 6);
 
-            double markerRatio = activeBoss.getHealthBarMarkerRatio();
-            if (markerRatio > 0.0 && markerRatio < 1.0) {
-                int splitX = bx + (int) Math.round(barW * markerRatio);
+            double splitRatio = boss2Member != null
+                    ? boss2Member.getHealthBarMarkerRatio()
+                    : activeBoss.getHealthBarMarkerRatio();
+            if (splitRatio > 0.0 && splitRatio < 1.0) {
+                int splitX = bx + (int) Math.round(barW * splitRatio);
                 hg.setColor(new Color(255, 255, 255, 210));
                 hg.setStroke(new BasicStroke(2f));
                 hg.drawLine(splitX, by - 2, splitX, by + barH + 2);
@@ -432,5 +541,22 @@ public final class HudRenderer {
         } finally {
             hg.dispose();
         }
+    }
+
+    void renderMutedBadge(Graphics2D g2) {
+        String text = "MUTED (M)";
+        g2.setFont(new Font("Monospaced", Font.BOLD, 12));
+        FontMetrics fm = g2.getFontMetrics();
+        int padX = 10;
+        int boxW = fm.stringWidth(text) + padX * 2;
+        int boxH = 22;
+        int boxX = (MainGame.WINDOW_WIDTH - boxW) / 2;
+        int boxY = 12;
+        g2.setColor(new Color(20, 14, 10, 195));
+        g2.fillRoundRect(boxX, boxY, boxW, boxH, 6, 6);
+        g2.setColor(new Color(196, 52, 46, 220));
+        g2.drawRoundRect(boxX, boxY, boxW, boxH, 6, 6);
+        g2.setColor(new Color(255, 228, 170));
+        g2.drawString(text, boxX + padX, boxY + (boxH - fm.getHeight()) / 2 + fm.getAscent());
     }
 }

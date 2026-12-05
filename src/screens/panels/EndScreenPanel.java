@@ -3,7 +3,7 @@ package screens.panels;
 import audio.SoundId;
 import audio.SoundService;
 import game.MainGame;
-import screens.AssetLoader;
+import screens.assets.AssetLoader;
 
 import java.awt.*;
 import java.awt.event.ActionEvent;

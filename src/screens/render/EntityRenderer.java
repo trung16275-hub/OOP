@@ -1,37 +1,28 @@
 package screens.render;
 
 import map.Room;
-import model.Combatant;
-import model.Enemy;
-import model.Projectile;
-import model.RoomEffect;
-import model.boss.Boss4;
-import model.pickup.ContainerPickup;
-import model.pickup.Pickup;
-import model.player.Player;
+import model.combatant.Combatant;
+import model.combatant.enemy.Enemy;
+import model.combatant.Projectile;
+import model.combatant.enemy.boss.Boss4;
+import model.combatant.player.Player;
 import model.prop.RoomProp;
 import model.weapon.AlmondWater;
 import model.weapon.Weapon;
-import screens.AnimationCatalog;
+import screens.assets.AnimationCatalog;
 
 import java.awt.AlphaComposite;
-import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Composite;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
-import java.awt.Stroke;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/**
- * Renders world-space pickups, Y-sorted room props, player and enemy sprites,
- * Boss4 special visuals, projectiles, and room effects.
- */
-public final class EntityRenderer {
-    // Frame durations (ms) for player animation states; increase to slow playback.
+/** Draws actors and projectiles and keeps props and actors in the same depth order. */
+final class EntityRenderer {
     private static final int PLAYER_IDLE_FRAME_DURATION_MS = 250;
     private static final int PLAYER_WALK_FRAME_DURATION_MS = 190;
     private static final int PLAYER_ATTACK_FRAME_DURATION_MS = 80;
@@ -45,61 +36,21 @@ public final class EntityRenderer {
     private static final float[] BAT_ATTACK_BODY_OFFSETS = {0.12f, -0.04f, -0.21f, -0.10f};
     private static final float[] BAT_HURT_BODY_OFFSETS = {0.02f, 0.17f, 0.02f, -0.09f};
 
-    private final EnvironmentSpriteCache sprites;
-    private final AnimationCatalog animations;
+    private final AnimationCatalog animations = AnimationCatalog.getInstance();
+    private final RoomRenderer roomRenderer;
+    private final CombatEffectRenderer combatEffectRenderer;
 
-    public EntityRenderer(EnvironmentSpriteCache sprites, AnimationCatalog animations) {
-        this.sprites = sprites;
-        this.animations = animations;
+    EntityRenderer(RoomRenderer roomRenderer, CombatEffectRenderer combatEffectRenderer) {
+        this.roomRenderer = roomRenderer;
+        this.combatEffectRenderer = combatEffectRenderer;
     }
 
-    public int getPlayerDeathDurationMs(Player player) {
-        BufferedImage[] frames = animations.getFrames(getPlayerSpriteKey(player) + ".death");
-        return frames == null ? 0 : frames.length * PLAYER_DEATH_FRAME_DURATION_MS;
-    }
-
-    public void renderGroundPickups(Graphics2D g2, Room room) {
-        for (Pickup pickup : room.getPickups()) {
-            if (!(pickup instanceof ContainerPickup)) {
-                RoomProp prop = pickup.prop();
-                BufferedImage sprite = sprites.getImage(prop.spriteKey());
-                if (sprite != null) {
-                    g2.drawImage(sprite, prop.x(), prop.y(), prop.width(), prop.height(), null);
-                }
-            }
-        }
-    }
-
-    public void renderRoomEffects(Graphics2D g2, List<RoomEffect> roomEffects) {
-        if (roomEffects == null) return;
-        for (RoomEffect effect : roomEffects) {
-            if (effect == null || effect.isExpired()) continue;
-            Graphics2D graphics = (Graphics2D) g2.create();
-            try {
-                effect.render(graphics);
-            } finally {
-                graphics.dispose();
-            }
-        }
-    }
-
-    public void renderEntitiesAndPropsYSorted(Graphics2D g2, Room room, Player player, long playerDeathElapsedMs) {
+    void renderEntitiesAndPropsYSorted(Graphics2D g2, Room room, Player player, long playerDeathElapsedMs) {
         record RenderEntry(int sortY, Runnable draw) {}
         List<RenderEntry> entries = new ArrayList<>();
 
         for (RoomProp prop : room.getProps()) {
-            BufferedImage sprite = sprites.getImage(prop.spriteKey());
-            entries.add(new RenderEntry(prop.y() + prop.height(), () -> {
-                int shadowW = Math.round(prop.width() * 0.9f);
-                int shadowH = Math.max(8, Math.round(shadowW * 0.30f));
-                sprites.drawContactShadow(g2, prop.x() + prop.width() / 2, prop.y() + prop.height() - 2, shadowW, shadowH);
-                if (sprite != null) {
-                    g2.drawImage(sprite, prop.x(), prop.y(), prop.width(), prop.height(), null);
-                } else {
-                    g2.setColor(new Color(95, 80, 65));
-                    g2.fillRect(prop.x(), prop.y(), prop.width(), prop.height());
-                }
-            }));
+            entries.add(new RenderEntry(prop.y() + prop.height(), () -> roomRenderer.renderProp(g2, prop)));
         }
 
         for (Enemy enemy : room.getEnemies()) {
@@ -107,19 +58,7 @@ public final class EntityRenderer {
                 continue;
             }
             int sortY = (int) Math.round(enemy.getY() + enemy.getHeight());
-            entries.add(new RenderEntry(sortY, () -> {
-                if (enemy instanceof Boss4 boss4) {
-                    renderBoss4SafeZone(g2, boss4);
-                    if (boss4.isSubmergedInWall()) {
-                        renderBoss4WallShadow(g2, boss4);
-                    } else {
-                        renderEnemy(g2, boss4);
-                    }
-                    if (!boss4.isStunned()) renderBoss4Arm(g2, boss4);
-                } else {
-                    renderEnemy(g2, enemy);
-                }
-            }));
+            entries.add(new RenderEntry(sortY, () -> renderEnemyWithEffects(g2, enemy)));
         }
 
         if (player != null) {
@@ -142,31 +81,34 @@ public final class EntityRenderer {
             }));
         }
 
+        // The stable sort keeps props, enemies and the player in that order when their feet align.
         entries.sort(Comparator.comparingInt(RenderEntry::sortY));
         for (RenderEntry entry : entries) {
             entry.draw().run();
         }
     }
 
-    public void renderProjectiles(Graphics2D g2, List<Projectile> projectiles) {
+    void renderProjectiles(Graphics2D g2, List<Projectile> projectiles) {
         if (projectiles == null) return;
         for (Projectile projectile : projectiles) {
-            if (projectile == null || !projectile.isActive()) continue;
-            Rectangle b = projectile.getBounds();
-            sprites.drawContactShadow(g2, b.x + b.width / 2, b.y + b.height + 16, b.width + 4, Math.max(4, b.height / 2));
-            if (projectile.getKind() == Projectile.Kind.ALMOND_WATER) {
-                BufferedImage bottle = sprites.getImage(AlmondWater.SPRITE_PATH);
-                if (bottle != null) {
-                    g2.drawImage(bottle, b.x, b.y, b.width, b.height, null);
-                    continue;
+            if (projectile != null && projectile.isActive()) {
+                Rectangle b = projectile.getBounds();
+                roomRenderer.renderContactShadow(g2, b.x + b.width / 2, b.y + b.height + 16,
+                        b.width + 4, Math.max(4, b.height / 2));
+                if (projectile.getKind() == Projectile.Kind.ALMOND_WATER) {
+                    BufferedImage bottle = roomRenderer.getCachedImage(AlmondWater.SPRITE_PATH);
+                    if (bottle != null) {
+                        g2.drawImage(bottle, b.x, b.y, b.width, b.height, null);
+                        continue;
+                    }
                 }
+                g2.setColor(new Color(255, 220, 90));
+                g2.fillOval(b.x, b.y, b.width, b.height);
             }
-            g2.setColor(new Color(255, 220, 90));
-            g2.fillOval(b.x, b.y, b.width, b.height);
         }
     }
 
-    public void renderEnemyProjectiles(Graphics2D g2, List<Projectile> enemyProjectiles) {
+    void renderEnemyProjectiles(Graphics2D g2, List<Projectile> enemyProjectiles) {
         if (enemyProjectiles == null) return;
         for (Projectile projectile : enemyProjectiles) {
             if (projectile == null || !projectile.isActive()) continue;
@@ -195,6 +137,11 @@ public final class EntityRenderer {
         return weapon != null ? weapon.getPlayerSpriteKey() : "player_unarmed";
     }
 
+    int getPlayerDeathDurationMs(Player player) {
+        BufferedImage[] frames = animations.getFrames(getPlayerSpriteKey(player) + ".death");
+        return frames == null ? 0 : frames.length * PLAYER_DEATH_FRAME_DURATION_MS;
+    }
+
     private void renderPlayer(Graphics2D g2, Player player, long deathElapsedMs) {
         int x = (int) player.getX();
         int y = (int) player.getY();
@@ -204,7 +151,6 @@ public final class EntityRenderer {
         String spriteKey = getPlayerSpriteKey(player);
         String holdAnimKey = weapon != null ? weapon.getHoldAnimationKey() : null;
         long now = System.currentTimeMillis();
-
         BufferedImage[] pickupFrames = animations.getFrames("player.pickup");
         long pickupStartTime = player.getPickupAnimationStartTime();
         long pickupEndTime = pickupStartTime
@@ -225,13 +171,22 @@ public final class EntityRenderer {
             hurtStartTime = interactEndTime;
         }
         long hurtElapsed = now - hurtStartTime;
-        String state = player.isDead() ? "death"
-                : pickupStartTime > 0 && now < pickupEndTime ? "pickup"
-                : interactStartTime > 0 && now >= interactStartTime && now < interactEndTime ? "interact"
-                : hurtStartTime > 0 && hurtElapsed >= 0 && hurtElapsed < Player.HURT_ANIMATION_DURATION_MS ? "hurt"
-                : player.isDashing() ? "dash"
-                : player.isAttacking() ? "attack"
-                : player.isMoving() ? "walk" : "idle";
+        String state;
+        if (player.isDead()) {
+            state = "death";
+        } else if (pickupStartTime > 0 && now < pickupEndTime) {
+            state = "pickup";
+        } else if (interactStartTime > 0 && now >= interactStartTime && now < interactEndTime) {
+            state = "interact";
+        } else if (hurtStartTime > 0 && hurtElapsed >= 0 && hurtElapsed < Player.HURT_ANIMATION_DURATION_MS) {
+            state = "hurt";
+        } else if (player.isDashing()) {
+            state = "dash";
+        } else if (player.isAttacking()) {
+            state = "attack";
+        } else {
+            state = player.isMoving() ? "walk" : "idle";
+        }
         BufferedImage[] frames = switch (state) {
             case "pickup" -> pickupFrames;
             case "interact" -> interactFrames;
@@ -284,7 +239,7 @@ public final class EntityRenderer {
             }
             int shadowW = Math.round(feet.width * 1.15f);
             int shadowH = Math.max(8, Math.round(shadowW * 0.35f));
-            sprites.drawContactShadow(g2, feet.x + feet.width / 2, feet.y + feet.height + 2, shadowW, shadowH);
+            roomRenderer.renderContactShadow(g2, feet.x + feet.width / 2, feet.y + feet.height + 2, shadowW, shadowH);
 
             if (player.isFacingLeft()) {
                 g2.drawImage(frame, drawX + drawWidth, drawY, -drawWidth, drawHeight, null);
@@ -292,8 +247,26 @@ public final class EntityRenderer {
                 g2.drawImage(frame, drawX, drawY, drawWidth, drawHeight, null);
             }
         } else {
+            // Fallback when player sprite assets are unavailable.
             g2.setColor(new Color(52, 152, 219));
             g2.fillOval(x, y, w, h);
+        }
+    }
+
+    private void renderEnemyWithEffects(Graphics2D g2, Enemy enemy) {
+        if (!(enemy instanceof Boss4 duller)) {
+            renderEnemy(g2, enemy);
+            return;
+        }
+
+        combatEffectRenderer.renderBoss4SafeZone(g2, duller);
+        if (duller.isSubmergedInWall()) {
+            combatEffectRenderer.renderBoss4WallShadow(g2, duller);
+        } else {
+            renderEnemy(g2, duller);
+        }
+        if (!duller.isStunned()) {
+            combatEffectRenderer.renderBoss4Arm(g2, duller);
         }
     }
 
@@ -306,7 +279,7 @@ public final class EntityRenderer {
 
         int shadowW = Math.round(w * 0.65f);
         int shadowH = Math.max(8, Math.round(shadowW * 0.35f));
-        sprites.drawContactShadow(g2, x + w / 2, y + h - 3, shadowW, shadowH);
+        roomRenderer.renderContactShadow(g2, x + w / 2, y + h - 3, shadowW, shadowH);
 
         if (key != null) {
             String state = enemy.getRenderAnimState();
@@ -329,6 +302,7 @@ public final class EntityRenderer {
                 return;
             }
         }
+        // Vẽ thân Enemy (khối đỏ)
         g2.setColor(new Color(231, 76, 60));
         g2.fillOval(x, y, w, h);
         renderFacingMarker(g2, enemy);
@@ -351,45 +325,5 @@ public final class EntityRenderer {
                 (int) Math.round(markerCenterX + combatant.getFacingX() * eyeSize * 0.15 - pupilSize / 2.0),
                 (int) Math.round(markerCenterY + combatant.getFacingY() * eyeSize * 0.15 - pupilSize / 2.0),
                 pupilSize, pupilSize);
-    }
-
-    private static void renderBoss4SafeZone(Graphics2D g2, Boss4 b4) {
-        if (!b4.isSafeZoneActive()) return;
-        Color oldColor = g2.getColor();
-        int r = (int) b4.getSafeZoneRadius();
-        g2.setColor(new Color(100, 200, 255, 55));
-        g2.fillOval((int) b4.getSafeZoneX() - r, (int) b4.getSafeZoneY() - r, r * 2, r * 2);
-        g2.setColor(oldColor);
-    }
-
-    private static void renderBoss4WallShadow(Graphics2D g2, Boss4 b4) {
-        Color oldColor = g2.getColor();
-        int cx = (int) b4.getCenterX();
-        int cy = (int) b4.getCenterY();
-        int r = 24 + (int) (Math.sin(System.currentTimeMillis() / 120.0) * 5);
-        g2.setColor(new Color(15, 10, 25, 150));
-        g2.fillOval(cx - r, cy - r, r * 2, r * 2);
-        g2.setColor(new Color(90, 20, 40, 180));
-        g2.drawOval(cx - r, cy - r, r * 2, r * 2);
-        g2.setColor(oldColor);
-    }
-
-    private static void renderBoss4Arm(Graphics2D g2, Boss4 b4) {
-        if (!b4.isArmActive()) return;
-        Stroke oldStroke = g2.getStroke();
-        Color oldColor = g2.getColor();
-        int sx = (int) b4.getArmStartX();
-        int sy = (int) b4.getArmStartY();
-        int ex = (int) b4.getArmEndX();
-        int ey = (int) b4.getArmEndY();
-        g2.setColor(new Color(140, 40, 60, 180));
-        g2.setStroke(new BasicStroke(12f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        g2.drawLine(sx, sy, ex, ey);
-        g2.setColor(new Color(25, 20, 35));
-        g2.setStroke(new BasicStroke(8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        g2.drawLine(sx, sy, ex, ey);
-        g2.fillOval(ex - 10, ey - 10, 20, 20);
-        g2.setStroke(oldStroke);
-        g2.setColor(oldColor);
     }
 }

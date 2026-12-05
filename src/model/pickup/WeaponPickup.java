@@ -3,9 +3,10 @@ package model.pickup;
 import audio.SoundId;
 import audio.SoundService;
 import java.util.List;
-import model.player.Player;
+import model.combatant.player.Player;
 import model.prop.RoomProp;
 import model.weapon.Weapon;
+import model.weapon.AlmondWater;
 
 public record WeaponPickup(RoomProp prop, Weapon weapon) implements Pickup {
     public WeaponPickup(int x, int y, String spritePath, Weapon weapon) {
@@ -29,7 +30,7 @@ public record WeaponPickup(RoomProp prop, Weapon weapon) implements Pickup {
         if (collected == weapon) {
             weapons.add(weapon);
         }
-        if (player.getCurrentWeapon() == null) {
+        if (player.getCurrentWeapon() == null && !(collected instanceof AlmondWater)) {
             player.equip(collected);
         }
         SoundService.play(SoundId.WEAPON_SWAP);

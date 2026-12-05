@@ -5,9 +5,9 @@ import audio.SoundService;
 import java.util.function.Consumer;
 import java.util.concurrent.TimeUnit;
 import map.Room;
-import model.Projectile;
+import model.combatant.Projectile;
 import model.pickup.AmmoPickup;
-import model.player.Player;
+import model.combatant.player.Player;
 import model.weapon.Weapon;
 
 public abstract class Firearm extends Weapon {
@@ -50,6 +50,10 @@ public abstract class Firearm extends Weapon {
 
     public int getMagazineSize() {
         return magazineSize;
+    }
+
+    public AmmoPickup.Kind getAmmoKind() {
+        return ammoKind;
     }
 
     public int getReserveAmmo() {
@@ -112,6 +116,7 @@ public abstract class Firearm extends Weapon {
             return 0;
         }
         updateReload();
+        rounds = Math.min(rounds, Integer.MAX_VALUE - ammo - reserveAmmo);
         int totalAdded = 0;
         if (ammo == 0 && reloadEndNanos == 0L) {
             int toMag = Math.min(rounds, magazineSize);
@@ -119,10 +124,8 @@ public abstract class Firearm extends Weapon {
             totalAdded += toMag;
             rounds -= toMag;
         }
-        int toReserve = Math.min(rounds, Integer.MAX_VALUE - reserveAmmo);
-        reserveAmmo += toReserve;
-        totalAdded += toReserve;
-        return totalAdded;
+        reserveAmmo += rounds;
+        return totalAdded + rounds;
     }
 
     @Override

@@ -18,7 +18,7 @@ import javax.swing.JPanel;
 import javax.swing.JRootPane;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
-import screens.GamePanel;
+import screens.gameplay.GamePanel;
 import screens.panels.GameOverPanel;
 import screens.panels.GameWinPanel;
 import screens.panels.IntroPanel;

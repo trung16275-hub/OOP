@@ -1,7 +1,7 @@
 package model.floor.pipedream;
 
 import map.Direction;
-import model.player.Player;
+import model.combatant.player.Player;
 
 import java.awt.Rectangle;
 import java.awt.geom.RoundRectangle2D;

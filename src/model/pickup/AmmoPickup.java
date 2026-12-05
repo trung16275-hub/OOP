@@ -6,7 +6,7 @@ import map.FloorTheme;
 import model.prop.RoomProp;
 
 import java.util.List;
-import model.player.Player;
+import model.combatant.player.Player;
 import model.weapon.Weapon;
 
 /** An ammo box placed in a room. */
@@ -81,13 +81,14 @@ public record AmmoPickup(RoomProp prop, int rounds, Kind kind) implements Pickup
 
     @Override
     public Pickup collect(Player player, List<Weapon> weapons) {
+        int remaining = rounds;
         for (var weapon : weapons) {
-            int added = weapon.addAmmo(kind, rounds);
-            if (added > 0) {
-                SoundService.play(SoundId.INTERACT_PICKUP);
-                return added == rounds ? null : new AmmoPickup(prop, rounds - added, kind);
-            }
+            remaining -= weapon.addAmmo(kind, remaining);
+            if (remaining == 0) break;
         }
-        return this;
+        remaining -= player.stashAmmo(kind, remaining);
+        if (remaining == rounds) return this;
+        SoundService.play(SoundId.INTERACT_PICKUP);
+        return remaining == 0 ? null : new AmmoPickup(prop, remaining, kind);
     }
 }

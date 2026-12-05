@@ -5,7 +5,7 @@ import map.FloorTheme;
 import map.Room;
 import map.WorldMap;
 import model.floor.FloorMechanic;
-import model.player.Player;
+import model.combatant.player.Player;
 import screens.lighting.LightSource;
 
 import java.awt.Point;

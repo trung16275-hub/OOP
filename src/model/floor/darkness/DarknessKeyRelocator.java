@@ -5,7 +5,7 @@ import map.Room;
 import map.WorldMap;
 import model.pickup.Pickup;
 import model.pickup.key.Floor1KeyPickup;
-import model.player.Player;
+import model.combatant.player.Player;
 
 import java.awt.Point;
 import java.awt.Rectangle;

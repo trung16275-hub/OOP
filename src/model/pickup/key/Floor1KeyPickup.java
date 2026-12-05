@@ -3,8 +3,8 @@ package model.pickup.key;
 import map.FloorTheme;
 import map.Room;
 import map.WorldMap;
-import model.creep.Howler;
-import model.player.Player;
+import model.combatant.enemy.creep.Howler;
+import model.combatant.player.Player;
 import model.prop.RoomProp;
 import java.awt.Point;
 import java.util.List;
@@ -33,7 +33,7 @@ public final class Floor1KeyPickup extends KeyPickup {
     }
 
     @Override
-    public String prompt() { return "Nhặt thẻ khóa"; }
+    public String prompt() { return "Thẻ khóa"; }
 
     @Override
     protected void onCollected(Player player) {

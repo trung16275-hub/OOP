@@ -1,10 +1,12 @@
 package model.pickup.key;
 
+import audio.SoundId;
+import audio.SoundService;
 import model.pickup.Pickup;
 
 import java.util.List;
 import map.WorldMap;
-import model.player.Player;
+import model.combatant.player.Player;
 import model.prop.RoomProp;
 import model.weapon.Weapon;
 
@@ -37,7 +39,9 @@ public abstract class KeyPickup implements Pickup {
         if (!collected) {
             if (!canCollect()) return this;
             collected = true;
-            world.collectKey();
+            if (world.collectKey()) {
+                SoundService.play(SoundId.WORLD_DOOR_UNLOCK);
+            }
             onCollected(player);
         }
         return null;

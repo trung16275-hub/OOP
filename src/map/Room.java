@@ -1,13 +1,13 @@
 package map;
 
 import model.floor.pipedream.SteamHazard;
-import model.Enemy;
-import model.Combatant;
+import model.combatant.enemy.Enemy;
+import model.combatant.Combatant;
 import model.prop.RoomProp;
 import model.pickup.ContainerPickup;
 import model.pickup.NotePickup;
 import model.pickup.Pickup;
-import model.player.Player;
+import model.combatant.player.Player;
 import model.weapon.Weapon;
 import screens.lighting.*;
 

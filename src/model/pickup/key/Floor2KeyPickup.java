@@ -1,7 +1,7 @@
 package model.pickup.key;
 
 import map.WorldMap;
-import model.player.Player;
+import model.combatant.player.Player;
 import model.prop.RoomProp;
 
 public final class Floor2KeyPickup extends KeyPickup {
@@ -13,7 +13,7 @@ public final class Floor2KeyPickup extends KeyPickup {
 
     @Override
     public String prompt() {
-        return "Nhặt chìa khóa nhiễm độc · +" + INFECTION_GAIN + "% Infection";
+        return "Chìa khóa nhiễm độc · +" + INFECTION_GAIN + "% Infection";
     }
 
     @Override

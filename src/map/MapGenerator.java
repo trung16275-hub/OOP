@@ -6,16 +6,14 @@ import model.floor.experiment.ExperimentController;
 import model.floor.experiment.SpecimenContainer;
 import model.floor.pipedream.PipeDreamMechanic;
 import model.floor.pipedream.SteamHazard;
-import model.Enemy;
-import model.boss.Boss1;
-import model.boss.Boss4;
-import model.boss.boss2.Boss2;
-import model.creep.AttackCreep;
-import model.creep.Clump;
-import model.creep.Deathmoth;
-import model.creep.ScaldHound;
-import model.creep.Stalker;
-import model.creep.Wretch;
+import model.combatant.enemy.Enemy;
+import model.combatant.enemy.boss.Boss1;
+import model.combatant.enemy.boss.Boss4;
+import model.combatant.enemy.boss.boss2.Boss2;
+import model.combatant.enemy.creep.Clump;
+import model.combatant.enemy.creep.Deathmoth;
+import model.combatant.enemy.creep.ScaldHound;
+import model.combatant.enemy.creep.Wretch;
 import model.pickup.AmmoPickup;
 import model.pickup.key.KeyPickup;
 import model.pickup.FirearmPickup;
@@ -24,8 +22,10 @@ import model.pickup.key.Floor2KeyPickup;
 import model.pickup.key.Floor3KeyPickup;
 import model.pickup.NotePickup;
 import model.pickup.AntidotePickup;
-import model.player.Player;
+import model.pickup.WeaponPickup;
+import model.combatant.player.Player;
 import model.prop.RoomProp;
+import model.weapon.AlmondWater;
 import model.weapon.firearm.Pistol;
 import screens.lighting.LightSource;
 
@@ -103,7 +103,9 @@ public class MapGenerator {
                     int roll = rand.nextInt(10);
                     Room.RoomSize chosenSize;
 
-                    if (roll < 2) {
+                    if (floorLevel == FloorTheme.LEVEL_2_PIPEDREAM.getFloorLevel()) {
+                        chosenSize = Room.RoomSize.SCREEN;
+                    } else if (roll < 2) {
                         chosenSize = Room.RoomSize.SMALL;
                     } else if (roll < 8) {
                         chosenSize = Room.RoomSize.SCREEN;
@@ -152,7 +154,25 @@ public class MapGenerator {
             placeFloor2Pickups(map, normalRooms);
             placeSteamHazards(map);
         }
+        placeAlmondWater(map);
         return map;
+    }
+
+    private void placeAlmondWater(WorldMap map) {
+        List<Room> candidates = new ArrayList<>();
+        for (Room room : map.getRooms()) {
+            if (room.getRoomType() == Room.RoomType.NORMAL) candidates.add(room);
+        }
+        Collections.shuffle(candidates, rand);
+        for (Room room : candidates) {
+            List<Point> spots = room.findFloorPickupSpots();
+            if (spots.isEmpty()) continue;
+            Point spot = spots.get(rand.nextInt(spots.size()));
+            int uses = map.getTheme() == FloorTheme.LEVEL_0_LOBBY ? 3 : 1;
+            room.getPickups().add(new WeaponPickup(spot.x, spot.y, AlmondWater.SPRITE_PATH,
+                    new AlmondWater(uses)));
+            return;
+        }
     }
 
     private void placeFloorKeys(WorldMap map) {
@@ -387,7 +407,7 @@ public class MapGenerator {
         exitRoom.setCleared(true);
         map.addRoom(exitX, exitY, exitRoom);
         map.addRoom(exitX + direction.getDx(), exitY + direction.getDy(),
-                new Room(Room.RoomSize.BIG, Room.RoomType.BOSS));
+                new Room(Room.RoomSize.SCREEN, Room.RoomType.BOSS));
         return exitRoom;
     }
 
@@ -474,7 +494,8 @@ public class MapGenerator {
                         int offset;
 
                         if ((r.getRoomType() == Room.RoomType.SPAWN && neighbor == exitRoom)
-                                || (r == exitRoom && neighbor.getRoomType() == Room.RoomType.SPAWN)) {
+                                || (r == exitRoom && neighbor.getRoomType() == Room.RoomType.SPAWN)
+                                || (exitRoom != null && r.getRoomType() == Room.RoomType.BOSS)) {
                             offset = r.getWidth() / 2;
                         } else if (dir == Direction.NORTH || dir == Direction.SOUTH) {
                             int minX = r.getPadX() + 3;
@@ -523,27 +544,22 @@ private void populateEnemies(WorldMap map, int floorLevel) {
             Point bossSpawnPoint = r.getCenterSpawnPosition(
                     boss.getWidth(), boss.getHeight()
             );
+            if (floorLevel == 3) {
+                // The entrance is on the south wall. Start Duller in the open north lane.
+                bossSpawnPoint.y = (r.getPadY() + 6) * Room.TILE_SIZE + Room.TILE_SIZE / 4;
+            }
             boss.setX(bossSpawnPoint.x);
             boss.setY(bossSpawnPoint.y);
 
             r.addEnemy(boss);
             r.setCleared(false);
 
-        } else if (r.getRoomType() == Room.RoomType.NORMAL) {
-            Enemy creep = switch (floorLevel) {
-                case 2 -> switch (creepSpawned) {
-                    case 0 -> new Wretch();
-                    case 1 -> new Deathmoth();
-                    case 2 -> new ScaldHound();
-                    case 3 -> new Clump();
-                    default -> null;
-                };
-                case 3 -> switch (creepSpawned) {
-                    case 0 -> new AttackCreep();
-                    case 1 -> new Stalker();
-                    case 2 -> new Clump();
-                    default -> null;
-                };
+        } else if (floorLevel == 2 && r.getRoomType() == Room.RoomType.NORMAL) {
+            Enemy creep = switch (creepSpawned) {
+                case 0 -> new Wretch();
+                case 1 -> new Deathmoth();
+                case 2 -> new ScaldHound();
+                case 3 -> new Clump();
                 default -> null;
             };
 
@@ -588,7 +604,10 @@ private void populateEnemies(WorldMap map, int floorLevel) {
     private void populateLights(WorldMap map) {
         FloorTheme theme = map.getTheme();
         for (Room r : map.getRooms()) {
-            if (theme == FloorTheme.LEVEL_3_OFFICE && r.getRoomType() == Room.RoomType.SPAWN) continue;
+            if (theme == FloorTheme.LEVEL_3_OFFICE
+                    && (r.getRoomType() == Room.RoomType.SPAWN || r.getRoomType() == Room.RoomType.BOSS)) {
+                continue;
+            }
             int innerLeftPx = (r.getPadX() + 2) * Room.TILE_SIZE;
             int innerWidthPx = (r.getWidth() - (r.getPadX() + 2) * 2) * Room.TILE_SIZE;
             int wallY = (r.getPadY() + 2) * Room.TILE_SIZE;

@@ -4,15 +4,16 @@ import audio.SoundId;
 import audio.SoundService;
 import map.Room;
 import map.WorldMap;
-import model.Enemy;
-import model.creep.Duck;
-import model.creep.Faceling;
-import model.creep.Wretch;
+import model.combatant.enemy.Enemy;
+import model.combatant.enemy.creep.Duck;
+import model.combatant.enemy.creep.Faceling;
+import model.combatant.enemy.creep.Wretch;
 import model.floor.FloorMechanic;
 import model.pickup.Pickup;
 import model.pickup.key.Floor3KeyPickup;
-import model.player.Player;
+import model.combatant.player.Player;
 
+import java.awt.Color;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.ArrayList;
@@ -29,6 +30,7 @@ public final class ExperimentController implements FloorMechanic {
     private final ExitTerminal terminal;
     private final List<SpecimenContainer> releaseOrder;
     private final Random random;
+    private final DullerRoomController dullerRoom;
     private boolean carryingKey;
 
     public ExperimentController(WorldMap world, Room specimenRoom, Room exitRoom, ExitTerminal terminal,
@@ -38,12 +40,31 @@ public final class ExperimentController implements FloorMechanic {
         this.exitRoom = exitRoom;
         this.terminal = terminal;
         this.random = random;
+        Room bossRoom = world.getBossRoom();
+        this.dullerRoom = bossRoom == null ? null : new DullerRoomController(bossRoom, new Random());
 
-        // Chốt thứ tự một lần lúc tạo tầng; Duller luôn ra trước.
-        List<SpecimenContainer> order = new ArrayList<>(specimens);
-        Collections.shuffle(order, random);
-        order.sort(Comparator.comparing(container -> container.getType() != SpecimenType.DULLER));
-        releaseOrder = List.copyOf(order);
+        releaseOrder = specimens.stream()
+                .sorted(Comparator.comparingInt(container -> switch (container.getType()) {
+                    case DULLER -> 0;
+                    case DUCK -> 1;
+                    case FACELING -> 2;
+                    case WRETCH -> 3;
+                }))
+                .toList();
+    }
+
+    @Override
+    public void onRoomEntered(Room room, Player player) {
+        if (dullerRoom != null) dullerRoom.onRoomEntered(room, player);
+    }
+
+    @Override
+    public void update(WorldMap world, Player player, double seconds) {
+        if (dullerRoom != null) dullerRoom.update(world.getCurrentRoom(), seconds);
+    }
+
+    public Color getBossRoomAmbient(Room room) {
+        return dullerRoom == null ? null : dullerRoom.getAmbientOverride(room);
     }
 
     public boolean tryCarryKey() {
@@ -92,14 +113,14 @@ public final class ExperimentController implements FloorMechanic {
             return false;
         }
         player.startInteractAnimation();
-        SoundService.play(world.isBossRoomUnlocked() ? SoundId.WORLD_DOOR_UNLOCK : SoundId.UI_CLICK);
+        SoundService.play(terminal.isUnlocked() ? SoundId.WORLD_DOOR_UNLOCK : SoundId.UI_CLICK);
         return true;
     }
 
     @Override
     public String getInteractionPrompt(WorldMap world, Room room, Rectangle playerBounds) {
         if (room == exitRoom && terminal.isNear(playerBounds) && !terminal.isUnlocked()) {
-            return carryingKey ? "C?m ch?a kh?a" : "C?n m?t ch?a kh?a ?? c?m";
+            return carryingKey ? "Cắm chìa khóa" : "Cần một chìa khóa để cắm";
         }
         return null;
     }
