@@ -22,13 +22,18 @@ public class Wretch extends Enemy {
 
     private static final long ATTACK_ANIMATION_DURATION = 350L;
     private static final long HURT_ANIMATION_DURATION = 250L;
+    private static final int DEATH_FRAME_COUNT = 4;
+    private static final int DEATH_FRAME_DURATION_MS = 120;
 
     private boolean enraged;
     private boolean moving;
+    private boolean hasAttacked;
+    private boolean deathStarted;
 
-    private long nextAttackTime;
+    private long lastAttackTime;
     private long attackAnimationEndTime;
     private long hurtAnimationEndTime;
+    private long deathAnimationStartMs;
 
     public Wretch() {
         super("Wretch", MAX_HP, BASE_SPEED, DAMAGE,
@@ -85,6 +90,9 @@ public class Wretch extends Enemy {
                     System.currentTimeMillis()
                             + HURT_ANIMATION_DURATION;
         } else {
+            moving = false;
+            deathStarted = true;
+            deathAnimationStartMs = System.currentTimeMillis();
             SoundService.play(SoundId.ENEMY_DEATH);
         }
     }
@@ -134,18 +142,18 @@ public class Wretch extends Enemy {
     private void tryWretchAttack(Player player) {
         long now = System.nanoTime();
 
-        if (now < nextAttackTime) {
+        long cooldown = enraged
+                ? ENRAGED_ATTACK_COOLDOWN
+                : BASE_ATTACK_COOLDOWN;
+        if (hasAttacked && now - lastAttackTime < cooldown) {
             return;
         }
 
         attack(player);
         SoundService.play(SoundId.BOSS_SWISH, 0.8f);
 
-        long cooldown = enraged
-                ? ENRAGED_ATTACK_COOLDOWN
-                : BASE_ATTACK_COOLDOWN;
-
-        nextAttackTime = now + cooldown;
+        hasAttacked = true;
+        lastAttackTime = now;
 
         attackAnimationEndTime =
                 System.currentTimeMillis()
@@ -169,6 +177,10 @@ public class Wretch extends Enemy {
 
     @Override
     public String getAnimState() {
+        if (isDead()) {
+            return "death";
+        }
+
         long now = System.currentTimeMillis();
 
         if (now < hurtAnimationEndTime) {
@@ -197,9 +209,31 @@ public class Wretch extends Enemy {
                 return 90;
             case "hurt":
                 return 100;
+            case "death":
+                return DEATH_FRAME_DURATION_MS;
             default:
                 return 100;
         }
+    }
+
+    @Override
+    public int resolveAnimFrameIndex(String state, int frameCount) {
+        if ("death".equals(state) && frameCount > 1 && deathStarted) {
+            int frame = (int) ((System.currentTimeMillis() - deathAnimationStartMs) / DEATH_FRAME_DURATION_MS);
+            return Math.min(Math.max(0, frame), frameCount - 1);
+        }
+        return super.resolveAnimFrameIndex(state, frameCount);
+    }
+
+    @Override
+    public boolean isRemovable() {
+        if (!isDead()) {
+            return false;
+        }
+        if (!deathStarted) {
+            return true;
+        }
+        return System.currentTimeMillis() - deathAnimationStartMs >= (long) DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_MS;
     }
 }
 

@@ -26,12 +26,13 @@ public class Player extends Combatant {
     private static final long DASH_COOLDOWN_MS = 800;
 
     private final HurtBox hurtBox = new HurtBox(0, 0, 35, 60);
-    private final MovementHitbox movementHitbox = new MovementHitbox(14, 20, 30, 40);
+    private final MovementHitbox movementHitbox = new MovementHitbox(15, 20, 30, 40);
     private int armor = DEFAULT_ARMOR;
     private int infection;
     private Weapon currentWeapon;
     private boolean moving;
     private boolean grabbed;
+    private boolean stunned;
     private long stunEndTimeNanos;
     private final MovementEffects movementEffects = new MovementEffects();
     private boolean facingLeft;
@@ -48,7 +49,7 @@ public class Player extends Combatant {
     private double aimX = 1;
     private double aimY;
     private final LightSource flashlight;
-    private double targetFlashlightAngle = 10.0;
+    private double targetFlashlightAngle = 0.0;
 
     public Player() {
         this(DEFAULT_NAME, DEFAULT_MAX_HP, DEFAULT_SPEED);
@@ -84,6 +85,10 @@ public class Player extends Combatant {
 
     public Rectangle getMovementBounds() {
         return getMovementBounds(getX(), getY());
+    }
+
+    public Rectangle getMovementBoundsAt(double candidateX, double candidateY) {
+        return getMovementBounds(candidateX, candidateY);
     }
 
     public boolean intersectsHurtBox(Combatant attacker) {
@@ -239,7 +244,11 @@ public class Player extends Combatant {
 
     public void applyStun(long durationMs) {
         if (durationMs > 0 && !isDead()) {
-            stunEndTimeNanos = Math.max(stunEndTimeNanos, System.nanoTime() + durationMs * 1_000_000L);
+            long targetEnd = System.nanoTime() + durationMs * 1_000_000L;
+            if (!stunned || targetEnd - stunEndTimeNanos > 0) {
+                stunEndTimeNanos = targetEnd;
+                stunned = true;
+            }
             dashEndTime = 0;
             stopAttackAnimation();
             SoundService.play(SoundId.PLAYER_STUN);
@@ -259,7 +268,10 @@ public class Player extends Combatant {
     }
 
     public boolean isMovementLocked() {
-        return grabbed || System.nanoTime() < stunEndTimeNanos;
+        if (stunned && System.nanoTime() - stunEndTimeNanos >= 0) {
+            stunned = false;
+        }
+        return grabbed || stunned;
     }
 
     public boolean isGrabbed() {

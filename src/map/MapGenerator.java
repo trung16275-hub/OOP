@@ -57,14 +57,33 @@ public class MapGenerator {
         return generateFloor(floorLevel, 7 + rand.nextInt(3)); // 7 - 9 phòng mỗi tầng
     }
 
+    private static final int MAX_GENERATION_ATTEMPTS = 32;
+    private static final int MAX_WALK_ITERATIONS = 4000;
+
     /**
      * Sinh toàn bộ tầng hầm ngục với số lượng phòng mục tiêu.
      */
     public WorldMap generateFloor(int floorLevel, int targetRooms) {
+        long baseSeed = rand.nextLong();
+        IllegalStateException lastFailure = null;
+        for (int attempt = 0; attempt < MAX_GENERATION_ATTEMPTS; attempt++) {
+            rand.setSeed(baseSeed + attempt * 0x9E3779B97F4A7C15L);
+            try {
+                return generateFloorAttempt(floorLevel, targetRooms);
+            } catch (IllegalStateException ex) {
+                lastFailure = ex;
+            }
+        }
+        throw lastFailure != null ? lastFailure : new IllegalStateException("Failed to generate floor " + floorLevel);
+    }
+
+    private WorldMap generateFloorAttempt(int floorLevel, int targetRooms) {
         if (floorLevel == 1) targetRooms = Math.max(5, targetRooms);
         WorldMap map = new WorldMap(floorLevel);
         targetRooms = Math.max(map.getKeysRequired() + 2, targetRooms);
         if (map.getTheme() == FloorTheme.LEVEL_3_OFFICE) targetRooms = Math.max(targetRooms, map.getKeysRequired() + 3);
+        int maxInteriorRooms = (WorldMap.GRID_SIZE - 2) * (WorldMap.GRID_SIZE - 2);
+        targetRooms = Math.min(targetRooms, maxInteriorRooms);
         int spawnX = 3;
         int spawnY = 3;
 
@@ -81,7 +100,8 @@ public class MapGenerator {
         // 2. Thuật toán rẽ nhánh ngẫu nhiên (Random Walk / Branching)
         Direction[] directions = Direction.values();
         List<Direction> explorationDoors = List.of(Direction.SOUTH, Direction.WEST, Direction.EAST);
-        while (roomPositions.size() < branchTarget) {
+        int walkIterations = 0;
+        while (roomPositions.size() < branchTarget && walkIterations++ < MAX_WALK_ITERATIONS) {
             boolean placeSpawnNeighbor = exitRoom != null && roomPositions.size() <= explorationDoors.size();
             Point current = placeSpawnNeighbor ? roomPositions.getFirst()
                     : roomPositions.get(rand.nextInt(roomPositions.size()));
@@ -99,23 +119,12 @@ public class MapGenerator {
                 // Kiểm tra số lượng phòng kề cận để tránh các cụm phòng hình vuông dày đặc
                 if (countAdjacentRooms(map, nx, ny) <= 2
                         && !createsSquareCluster(map, nx, ny)) {
-
-                    int roll = rand.nextInt(10);
-                    Room.RoomSize chosenSize;
-
-                    if (roll < 2) {
-                        chosenSize = Room.RoomSize.SMALL;
-                    } else if (roll < 8) {
-                        chosenSize = Room.RoomSize.SCREEN;
-                    } else {
-                        chosenSize = Room.RoomSize.BIG;
-                    }
-
-                    Room newRoom = new Room(chosenSize, Room.RoomType.NORMAL);
-                    map.addRoom(nx, ny, newRoom);
-                    roomPositions.add(new Point(nx, ny));
+                    addBranchRoom(map, roomPositions, nx, ny);
                 }
             }
+        }
+        if (roomPositions.size() < branchTarget) {
+            fillRemainingBranchRooms(map, roomPositions, branchTarget);
         }
 
         // Chọn 1 phòng bình thường xa spawn nhất làm boss room
@@ -170,7 +179,7 @@ public class MapGenerator {
                 if (placed == 0) {
                     Point pistolSpot = choosePickupSpot(room);
                     room.getPickups().add(new FirearmPickup(
-                            new RoomProp("/pickups/pistol.png", pistolSpot.x, pistolSpot.y, 32, 32, false),
+                            new RoomProp("/pickups/weapon/item_pistol.png", pistolSpot.x, pistolSpot.y, 36, 26, false),
                             new Pistol(true)));
                 }
                 if (++placed == map.getKeysRequired()) return;
@@ -284,12 +293,63 @@ public class MapGenerator {
         fillSteamWall(room, oppositeSpots, oppositeVents, count);
     }
 
+    private void addBranchRoom(WorldMap map, List<Point> roomPositions, int nx, int ny) {
+        int roll = rand.nextInt(10);
+        Room.RoomSize chosenSize;
+        if (roll < 2) {
+            chosenSize = Room.RoomSize.SMALL;
+        } else if (roll < 8) {
+            chosenSize = Room.RoomSize.SCREEN;
+        } else {
+            chosenSize = Room.RoomSize.BIG;
+        }
+        Room newRoom = new Room(chosenSize, Room.RoomType.NORMAL);
+        map.addRoom(nx, ny, newRoom);
+        roomPositions.add(new Point(nx, ny));
+    }
+
+    private void fillRemainingBranchRooms(WorldMap map, List<Point> roomPositions, int branchTarget) {
+        for (int pass = 0; pass < 2 && roomPositions.size() < branchTarget; pass++) {
+            boolean allowCluster = pass > 0;
+            boolean added;
+            do {
+                added = false;
+                List<Point> snapshot = new ArrayList<>(roomPositions);
+                Collections.shuffle(snapshot, rand);
+                outer:
+                for (Point current : snapshot) {
+                    List<Direction> dirs = new ArrayList<>(List.of(Direction.values()));
+                    Collections.shuffle(dirs, rand);
+                    for (Direction dir : dirs) {
+                        int nx = current.x + dir.getDx();
+                        int ny = current.y + dir.getDy();
+                        if (nx >= 1 && nx <= WorldMap.GRID_SIZE - 2
+                                && ny >= 1 && ny <= WorldMap.GRID_SIZE - 2
+                                && !map.hasRoom(nx, ny)
+                                && (allowCluster || (countAdjacentRooms(map, nx, ny) <= 2
+                                && !createsSquareCluster(map, nx, ny)))) {
+                            addBranchRoom(map, roomPositions, nx, ny);
+                            added = true;
+                            break outer;
+                        }
+                    }
+                }
+            } while (added && roomPositions.size() < branchTarget);
+        }
+        if (roomPositions.size() < branchTarget) {
+            throw new IllegalStateException("Could not place target rooms (" + roomPositions.size() + "/" + branchTarget + ")");
+        }
+    }
+
     private void fillSteamWall(Room room, List<SteamHazard> spots, List<SteamHazard> vents, int count) {
         while (vents.size() < count) {
             SteamHazard next = spots.stream()
                     .filter(spot -> !vents.contains(spot))
                     .max(Comparator.comparingInt(spot -> distanceToNearestVent(spot, vents)))
-                    .orElseThrow(() -> new IllegalStateException("Not enough safe steam vent positions"));
+                    .orElse(null);
+            if (next == null) {
+                break;
+            }
             vents.add(next);
         }
         room.getSteamHazards().addAll(vents);
@@ -362,18 +422,7 @@ public class MapGenerator {
     }
 
     private Point choosePickupSpot(Room room) {
-        List<Point> spots = new ArrayList<>();
-        for (int y = 1; y < room.getHeight() - 1; y++) {
-            for (int x = 1; x < room.getWidth() - 1; x++) {
-                if (room.getTile(x, y) != TileType.FLOOR || room.isInDoorCorridor(x, y)) continue;
-                int px = x * Room.TILE_SIZE;
-                int py = y * Room.TILE_SIZE;
-                Rectangle clearance = new Rectangle(px - 8, py - 8, 48, 48);
-                if (!room.checkCollision(clearance) && room.findNearestPickup(clearance) == null) {
-                    spots.add(new Point(px + 4, py + 8));
-                }
-            }
-        }
+        List<Point> spots = room.findFloorPickupSpots();
         if (spots.isEmpty()) throw new IllegalStateException("Không đủ chỗ đặt vật phẩm");
         return spots.get(rand.nextInt(spots.size()));
     }
@@ -398,12 +447,18 @@ public class MapGenerator {
         }
         Collections.shuffle(rooms, rand);
         int placed = 0;
-        for (Room room : rooms) {
-            List<Point> spots = findFloor3PickupSpots(room);
-            if (!spots.isEmpty()) {
-                Point spot = spots.get(rand.nextInt(spots.size()));
-                room.getPickups().add(new Floor3KeyPickup(spot.x, spot.y, map));
-                if (++placed == map.getKeysRequired()) break;
+        for (int pass = 0; pass < 2 && placed < map.getKeysRequired(); pass++) {
+            Collections.shuffle(rooms, rand);
+            for (Room room : rooms) {
+                List<Point> spots = findFloor3PickupSpots(room);
+                if (spots.isEmpty()) {
+                    spots = room.findFloorPickupSpots();
+                }
+                if (!spots.isEmpty()) {
+                    Point spot = spots.get(rand.nextInt(spots.size()));
+                    room.getPickups().add(new Floor3KeyPickup(spot.x, spot.y, map));
+                    if (++placed == map.getKeysRequired()) break;
+                }
             }
         }
         if (placed != map.getKeysRequired()) {
@@ -412,15 +467,24 @@ public class MapGenerator {
 
         List<String> noteIds = new ArrayList<>(EXPERIMENT_NOTE_IDS);
         Collections.shuffle(noteIds, rand);
-        Collections.shuffle(rooms, rand);
         int notesPlaced = 0;
-        for (Room room : rooms) {
-            List<Point> spots = findFloor3PickupSpots(room);
-            if (!spots.isEmpty()) {
-                Point spot = spots.get(rand.nextInt(spots.size()));
-                room.getPickups().add(new NotePickup(spot.x, spot.y, noteIds.get(notesPlaced),
-                        "Đọc ghi chú"));
-                if (++notesPlaced == noteIds.size()) return;
+        for (int pass = 0; pass < 3; pass++) {
+            List<Room> noteCandidates = new ArrayList<>(rooms);
+            if (pass == 2 && map.getSpawnRoom() != null) {
+                noteCandidates.add(map.getSpawnRoom());
+            }
+            Collections.shuffle(noteCandidates, rand);
+            for (Room room : noteCandidates) {
+                List<Point> spots = findFloor3PickupSpots(room);
+                if (spots.isEmpty()) {
+                    spots = room.findFloorPickupSpots();
+                }
+                if (!spots.isEmpty()) {
+                    Point spot = spots.get(rand.nextInt(spots.size()));
+                    room.getPickups().add(new NotePickup(spot.x, spot.y, noteIds.get(notesPlaced),
+                            "Đọc ghi chú"));
+                    if (++notesPlaced == noteIds.size()) return;
+                }
             }
         }
         throw new IllegalStateException("Không đủ chỗ đặt ghi chú tầng 3");
@@ -576,11 +640,7 @@ private void populateEnemies(WorldMap map, int floorLevel) {
             switch (theme) {
                 case LEVEL_0_LOBBY -> RoomTemplate.applyFloor1Layout(r, rand, map);
                 case LEVEL_2_PIPEDREAM -> RoomTemplate.applyFloor2Layout(r, rand, ammoKind, map);
-                case LEVEL_3_OFFICE -> {
-                    if (r.getRoomType() != Room.RoomType.SPAWN && r.getRoomType() != Room.RoomType.EXIT) {
-                        RoomTemplate.applyFloor3Layout(r, rand, ammoKind, map);
-                    }
-                }
+                case LEVEL_3_OFFICE -> RoomTemplate.applyFloor3Layout(r, rand, ammoKind, map);
             }
         }
     }
@@ -636,6 +696,9 @@ private void populateEnemies(WorldMap map, int floorLevel) {
                 }
             }
 
+            if (theme == FloorTheme.LEVEL_3_OFFICE && r.getRoomType() == Room.RoomType.EXIT) {
+                continue;
+            }
             int innerTopPx = (r.getPadY() + 4) * Room.TILE_SIZE;
             int innerHeightPx = (r.getHeight() - (r.getPadY() + 4) - (r.getPadY() + 2)) * Room.TILE_SIZE;
             int innerWidthTiles = r.getWidth() - (r.getPadX() + 2) * 2;

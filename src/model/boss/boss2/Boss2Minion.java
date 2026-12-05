@@ -24,7 +24,13 @@ public class Boss2Minion extends Creep {
     private static final int WIDTH = 55;
     private static final int HEIGHT = 55;
 
+    private static final int DEATH_FRAME_COUNT = 8;
+    private static final int DEATH_FRAME_DURATION_MS = 110;
+    private static final long DEATH_ANIMATION_DURATION = (long) DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_MS * 1_000_000L;
+
     private boolean moving;
+    private boolean deathStarted;
+    private long deathStartTime;
     private Point2D.Double lastTrailPosition;
 
     public Boss2Minion(double x, double y) {
@@ -51,7 +57,7 @@ public class Boss2Minion extends Creep {
 
     @Override
     public void updateRoomEffects(Consumer<RoomEffect> spawnEffect) {
-        if (isDead()) {
+        if (isDead() || spawnEffect == null) {
             return;
         }
         if (lastTrailPosition == null) {
@@ -95,6 +101,9 @@ public class Boss2Minion extends Creep {
         }
         super.takeDamage(damage);
         if (isDead()) {
+            moving = false;
+            deathStarted = true;
+            deathStartTime = System.nanoTime();
             SoundService.play(SoundId.ENEMY_DEATH);
         }
     }
@@ -106,12 +115,33 @@ public class Boss2Minion extends Creep {
 
     @Override
     public String getAnimState() {
+        if (isDead()) {
+            return "death";
+        }
         return isStaggered() ? "hurt" : moving ? "run" : "idle";
     }
 
     @Override
     public int getAnimFrameDurationMs(String state) {
+        if ("death".equals(state)) {
+            return DEATH_FRAME_DURATION_MS;
+        }
         return "run".equals(state) ? 110 : 220;
+    }
+
+    @Override
+    public int resolveAnimFrameIndex(String state, int frameCount) {
+        if ("death".equals(state) && frameCount > 1 && deathStarted) {
+            long elapsedMs = Math.max(0L, (System.nanoTime() - deathStartTime) / 1_000_000L);
+            int frame = (int) (elapsedMs / DEATH_FRAME_DURATION_MS);
+            return Math.min(frame, frameCount - 1);
+        }
+        return super.resolveAnimFrameIndex(state, frameCount);
+    }
+
+    @Override
+    public boolean isRemovable() {
+        return isDead() && (!deathStarted || System.nanoTime() - deathStartTime >= DEATH_ANIMATION_DURATION);
     }
 
     @Override

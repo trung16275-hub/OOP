@@ -153,6 +153,15 @@ public final class ExperimentController implements FloorMechanic {
                 return true;
             }
         }
+        if (!candidates.isEmpty()) {
+            Room fallbackRoom = candidates.get(0);
+            Point center = fallbackRoom.getCenterSpawnPosition(enemy.getWidth(), enemy.getHeight());
+            enemy.setX(center.x);
+            enemy.setY(center.y);
+            fallbackRoom.addEnemy(enemy);
+            fallbackRoom.setCleared(false);
+            return true;
+        }
         return false;
     }
 }

@@ -126,7 +126,7 @@ public final class RoomTemplate {
             "..K..................................K..",
             "..O..................................O..",
             "........................................",
-            ".......FF......................FF.......",
+            ".......F.F....................F.F.......",
             ".......T........................T.......",
             "........................................",
             "........................................",
@@ -185,14 +185,14 @@ public final class RoomTemplate {
             },
             // 3: Filing Maze — vertical partitions & filing cabinets for peek-shooting
             {
-                    "........................",
-                    "....V......C.......V....",
+                    "....V..............V....",
+                    "...........C............",
                     "....V......D.......V....",
                     "........................",
                     "........................",
                     "....V......D.......V....",
-                    "....V......C.......V....",
-                    "........................"
+                    "...........C............",
+                    "....V..............V...."
             },
             // 4: Break Lounge — perimeter vending/cooler, copier, and scattered boxes
             {
@@ -236,7 +236,7 @@ public final class RoomTemplate {
             "..C..................................C..",
             "..B..................................X..",
             "........................................",
-            ".......HH......................HH.......",
+            ".......H.H....................H.H.......",
             ".......D........................D.......",
             "........................................",
             "........................................",
@@ -245,7 +245,7 @@ public final class RoomTemplate {
             "........................................",
             "........................................",
             ".......D........................D.......",
-            ".......HH......................HH.......",
+            ".......H.H....................H.H.......",
             "........................................",
             "..K..................................M..",
             "..C..................................C..",
@@ -313,7 +313,7 @@ public final class RoomTemplate {
             } else if (variant == 1) {
                 placeInteriorWallBlock(room, innerMaxX - 2, innerMinY + 1, 2, 2, 2, rand, true);
             } else {
-                int x = rand.nextBoolean() ? innerMinX + 1 : innerMaxX - 3;
+                int x = rand.nextBoolean() ? innerMinX + 1 : innerMaxX - 2;
                 placeInteriorWallBlock(room, x, innerMinY + 1, 3, 2, 2, rand, true);
             }
             return;
@@ -366,7 +366,7 @@ public final class RoomTemplate {
                 // Three-Column Triangle — 3 balanced columns with open center crosslanes
                 boolean flip = rand.nextBoolean();
                 int pairY = flip ? innerMinY + 1 : innerMaxY - 2;
-                int singleY = flip ? innerMaxY - 2 : innerMinY + 1;
+                int singleY = flip ? innerMaxY - 1 : innerMinY;
                 placeInteriorWallBlock(room, innerMinX + 3, pairY, 2, 2, 2, rand, true);
                 placeInteriorWallBlock(room, innerMaxX - 4, pairY, 2, 2, 2, rand, true);
                 placeInteriorWallBlock(room, innerMinX + availW / 2 - 1, singleY, 2, 2, 2, rand, true);
@@ -375,7 +375,7 @@ public final class RoomTemplate {
                 // Split Lobby Alcoves — two flanking 3x2 partitions + 1 offset column
                 placeInteriorWallBlock(room, innerMinX + 2, innerMinY + 3, 3, 2, 2, rand, true);
                 placeInteriorWallBlock(room, innerMaxX - 4, innerMinY + 3, 3, 2, 2, rand, true);
-                int colX = rand.nextBoolean() ? innerMinX + 8 : innerMaxX - 9;
+                int colX = rand.nextBoolean() ? innerMinX + 8 : innerMaxX - 6;
                 placeInteriorWallBlock(room, colX, innerMinY, 2, 2, 2, rand, true);
             }
             default -> {
@@ -569,7 +569,7 @@ public final class RoomTemplate {
             if (prop != null && canPlaceSolidProp(room, prop)) {
                 room.addProp(prop);
                 if (ch == 'K' || ch == 'T') {
-                    addContainerPickup(room, prop, prop.spriteKey(), rand, ammoKind, false);
+                    addContainerPickup(room, prop, prop.spriteKey() + "#looted", rand, ammoKind, false);
                 }
             }
         });
@@ -587,7 +587,7 @@ public final class RoomTemplate {
                 (floorMinX + 2) * Room.TILE_SIZE, (floorMinY + 2) * Room.TILE_SIZE, 34, 40, true);
         if (canPlaceSolidProp(room, crate)) {
             room.addProp(crate);
-            addContainerPickup(room, crate, crate.spriteKey(), rand, ammoKind, false);
+            addContainerPickup(room, crate, crate.spriteKey() + "#looted", rand, ammoKind, false);
         }
 
         RoomProp barrel = new RoomProp("/floor2/props/prop_oil_barrel_intact.png",
@@ -846,12 +846,11 @@ public final class RoomTemplate {
         }
 
         Room.RoomType type = room.getRoomType();
-        if (type == Room.RoomType.SPAWN) {
-            applySpecimenRoomLayout(room);
+        paintFloor3TilesAndWalls(room, rand, worldMap);
+        if (type == Room.RoomType.SPAWN || type == Room.RoomType.EXIT) {
+            addOfficeClutter(room, rand, worldMap);
             return pickupAnchors;
         }
-
-        paintFloor3TilesAndWalls(room, rand, worldMap);
         String[] pattern;
         boolean allowMirror = true;
         if (type == Room.RoomType.BOSS) {
@@ -1400,12 +1399,15 @@ public final class RoomTemplate {
     }
 
     private static boolean canPlaceSolidProp(Room room, RoomProp candidate) {
-        Rectangle bounds = candidate.getBounds();
+        if (candidate.y() < (room.getPadY() + 2) * Room.TILE_SIZE) {
+            return false;
+        }
+        Rectangle bounds = candidate.getCollisionBounds();
         if (room.checkCollision(bounds)) {
             return false;
         }
         for (RoomProp existing : room.getProps()) {
-            if (existing.solid() && bounds.intersects(existing.getBounds())) {
+            if (existing.solid() && bounds.intersects(existing.getCollisionBounds())) {
                 return false;
             }
         }
@@ -1429,22 +1431,25 @@ public final class RoomTemplate {
         if (room.checkCollision(bounds)) {
             return false;
         }
-        for (RoomProp existing : room.getProps()) {
-            if (bounds.intersects(existing.getBounds())) {
+        for (Direction dir : room.getDoors().keySet()) {
+            if (room.isNearDoor(dir, bounds)) {
                 return false;
             }
         }
+        for (RoomProp existing : room.getProps()) {
+            Rectangle existingBox = existing.solid() ? existing.getCollisionBounds() : existing.getBounds();
+            if (bounds.intersects(existingBox)) {
+                return false;
+            }
+        }
+        int floorMinX = room.getPadX() + 2;
+        int floorMaxX = room.getWidth() - room.getPadX() - 3;
+        int floorMinY = room.getPadY() + 4;
+        int floorMaxY = room.getHeight() - room.getPadY() - 3;
         int minTx = Math.max(0, bounds.x / Room.TILE_SIZE);
         int maxTx = Math.min(room.getWidth() - 1, (bounds.x + bounds.width - 1) / Room.TILE_SIZE);
         int minTy = Math.max(0, bounds.y / Room.TILE_SIZE);
         int maxTy = Math.min(room.getHeight() - 1, (bounds.y + bounds.height - 1) / Room.TILE_SIZE);
-        for (int tx = minTx; tx <= maxTx; tx++) {
-            for (int ty = minTy; ty <= maxTy; ty++) {
-                if (room.isInDoorCorridor(tx, ty)) {
-                    return false;
-                }
-            }
-        }
-        return true;
+        return minTx >= floorMinX && maxTx <= floorMaxX && minTy >= floorMinY && maxTy <= floorMaxY;
     }
 }

@@ -84,7 +84,13 @@ public final class DarknessController implements FloorMechanic {
     public void update(WorldMap world, Player player, double seconds) {
         warningJustStarted = false;
         Room room = world.getCurrentRoom();
-        if (!applies(world.getFloorLevel(), room) || player.isDead()) {
+        if (world.getFloorLevel() != APPLICABLE_FLOOR || room == null || player.isDead()) {
+            return;
+        }
+        boolean inNormalRoom = applies(world.getFloorLevel(), room);
+        // Pause idle timer inside SPAWN/BOSS so blackouts do not start immediately,
+        // but continue active warning/darkness/recovery cycles to prevent Spawn door soft-locks.
+        if (!inNormalRoom && state == DarknessState.NORMAL) {
             return;
         }
         DarknessState previous = state;
@@ -97,7 +103,7 @@ public final class DarknessController implements FloorMechanic {
             return;
         }
         advancePhase(world, room, player);
-        warningJustStarted = previous != DarknessState.WARNING && state == DarknessState.WARNING;
+        warningJustStarted = inNormalRoom && previous != DarknessState.WARNING && state == DarknessState.WARNING;
     }
 
     @Override
@@ -131,21 +137,24 @@ public final class DarknessController implements FloorMechanic {
     }
 
     private void advancePhase(WorldMap world, Room room, Player player) {
+        boolean inNormalRoom = applies(world.getFloorLevel(), room);
         switch (state) {
             case NORMAL -> {
                 double walkBudget = WARNING_SECONDS - REACTION_MARGIN_SECONDS;
-                if (prepareZone(room, player.getMovementBounds(), player.getSpeed(), walkBudget)) {
+                if (inNormalRoom && prepareZone(room, player.getMovementBounds(), player.getSpeed(), walkBudget)) {
                     enter(DarknessState.WARNING, WARNING_SECONDS);
                 } else {
                     startNormal(NORMAL_MIN_SECONDS, NORMAL_MAX_SECONDS);
                 }
             }
             case WARNING -> {
-                // Place apparitions only once the normal room lights shut off.
-                smilers.put(room, SmilerPlacement.choosePositions(room, zones.get(room), random));
+                if (inNormalRoom) {
+                    // Place apparitions only once the normal room lights shut off.
+                    smilers.put(room, SmilerPlacement.choosePositions(room, zones.get(room), random));
+                    keyRelocator.relocateIfPresent(world, room, player);
+                }
                 darknessDamageCooldown = 0;
                 enter(DarknessState.DARKNESS, DARKNESS_SECONDS);
-                keyRelocator.relocateIfPresent(world, room, player);
             }
             case DARKNESS -> {
                 zones.clear();

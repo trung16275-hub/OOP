@@ -68,8 +68,8 @@ public enum Kind {
             throw new IllegalArgumentException("Projectile direction must be finite and non-zero.");
         }
         if (!Double.isFinite(speed) || speed <= 0 || damage < 0 || size <= 0
-                || Double.isNaN(maxDistance) || maxDistance <= 0) {
-            throw new IllegalArgumentException("Projectile speed/size/maxDistance must be positive and damage non-negative.");
+                || Double.isNaN(maxDistance) || maxDistance <= 0 || kind == null) {
+            throw new IllegalArgumentException("Projectile parameters must be valid and non-null.");
         }
 
         this.x = x;
@@ -127,12 +127,15 @@ public enum Kind {
     }
 
     public void hitPlayer(Player target) {
+        if (!active || target == null || target.isDead()) {
+            return;
+        }
         hitCombatant(target);
         kind.applyHitEffect(target);
     }
 
     public void hitCombatant(Combatant target) {
-        if (!active) return;
+        if (!active || target == null || target.isDead()) return;
         if (target instanceof Enemy) {
             SoundService.play(SoundId.COMBAT_FLESH_HIT);
         }

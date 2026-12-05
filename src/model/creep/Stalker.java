@@ -21,7 +21,9 @@ public class Stalker extends Creep {
 
     private static final long ATTACK_ANIMATION_NANOS = 350_000_000L;
 
-    private long nextAttackTime;
+    private boolean hasAttacked;
+    private long lastAttackTime;
+    private boolean attackAnimActive;
     private long attackAnimationEndTime;
 
     private boolean aggressive;
@@ -115,13 +117,15 @@ public class Stalker extends Creep {
     private void tryStalkerAttack(Player player) {
         long now = System.nanoTime();
 
-        if (now < nextAttackTime) {
+        if (hasAttacked && now - lastAttackTime < ATTACK_COOLDOWN_NANOS) {
             return;
         }
 
         attack(player);
 
-        nextAttackTime = now + ATTACK_COOLDOWN_NANOS;
+        hasAttacked = true;
+        lastAttackTime = now;
+        attackAnimActive = true;
         attackAnimationEndTime = now + ATTACK_ANIMATION_NANOS;
     }
 
@@ -155,9 +159,10 @@ public class Stalker extends Creep {
             return "hurt";
         }
 
-        if (now < attackAnimationEndTime) {
+        if (attackAnimActive && now - attackAnimationEndTime < 0L) {
             return "attack";
         }
+        attackAnimActive = false;
 
         if (moving) {
             return "run";

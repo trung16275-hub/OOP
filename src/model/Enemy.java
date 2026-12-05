@@ -9,14 +9,29 @@ import java.util.function.Consumer;
 
 // File: src/enemy/Enemy.java
 public abstract class Enemy extends Combatant {
-    private long stunEndsAtNanos = System.nanoTime();
+    private boolean stunned;
+    private long stunEndsAtNanos;
 
     public void stun(long durationNanos) {
-        stunEndsAtNanos = Math.max(stunEndsAtNanos, System.nanoTime() + durationNanos);
+        if (durationNanos <= 0 || isDead()) {
+            return;
+        }
+        long targetEnd = System.nanoTime() + durationNanos;
+        if (!stunned || targetEnd - stunEndsAtNanos > 0) {
+            stunEndsAtNanos = targetEnd;
+            stunned = true;
+        }
     }
 
     public boolean isStunned() {
-        return !isDead() && System.nanoTime() < stunEndsAtNanos;
+        if (isDead()) {
+            stunned = false;
+            return false;
+        }
+        if (stunned && System.nanoTime() - stunEndsAtNanos >= 0) {
+            stunned = false;
+        }
+        return stunned;
     }
 
     @Override
@@ -39,7 +54,7 @@ public abstract class Enemy extends Combatant {
     private int baseDamage;
     private double detectionRange ;
     private double hitboxRadius = -1;
-    private static final long CONTACT_COOLDOWN_NANOS = 10_000_000_000L; /// Thời gian 2 skill liên tiếp là 1s
+    private static final long CONTACT_COOLDOWN_NANOS = 1_000_000_000L; /// Thời gian 2 skill liên tiếp là 1s
     private long lastContactAttackTime;
     private boolean hasContactAttacked = false;
 

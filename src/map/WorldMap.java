@@ -215,6 +215,9 @@ public class WorldMap {
             Room neighbor = getRoom(bossRoom.getGridX() + dir.getDx(), bossRoom.getGridY() + dir.getDy());
             if (neighbor != null) {
                 Direction doorToBoss = dir.opposite();
+                if (!neighbor.hasDoor(doorToBoss)) {
+                    continue;
+                }
                 neighbor.unlockDoor(doorToBoss);
                 if (neighbor.isCleared()) {
                     neighbor.carveDoor(doorToBoss, true);

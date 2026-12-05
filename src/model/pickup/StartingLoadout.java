@@ -25,6 +25,9 @@ public final class StartingLoadout {
     private static final int FIREARM_OFFSET_Y = -64;
     private static final int SHOTGUN_OFFSET_Y = -48;
     private static final int FIREARM_SPRITE_SIZE = 48;
+    private static final int AK47_SPRITE_HEIGHT = 18;
+    private static final int PISTOL_SPRITE_WIDTH = 36;
+    private static final int PISTOL_SPRITE_HEIGHT = 26;
     private static final int SHOTGUN_SPRITE_HEIGHT = 14;
 
     private StartingLoadout() {
@@ -90,9 +93,9 @@ public final class StartingLoadout {
     private static FirearmPickup createFirearmPickup(int playerX, int playerY, AmmoPickup.Kind kind) {
         return switch (kind) {
             case AK47 -> new FirearmPickup(
-                    new RoomProp("/pickups/ak47.png",
-                            playerX + FIREARM_OFFSET_X, playerY + FIREARM_OFFSET_Y,
-                            FIREARM_SPRITE_SIZE, FIREARM_SPRITE_SIZE, false),
+                    new RoomProp("/pickups/weapon/item_ak47.png",
+                            playerX + FIREARM_OFFSET_X, playerY + SHOTGUN_OFFSET_Y,
+                            FIREARM_SPRITE_SIZE, AK47_SPRITE_HEIGHT, false),
                     new Ak47(false));
             case SHOTGUN -> new FirearmPickup(
                     new RoomProp("/pickups/weapon/item_shotgun.png",
@@ -100,9 +103,9 @@ public final class StartingLoadout {
                             FIREARM_SPRITE_SIZE, SHOTGUN_SPRITE_HEIGHT, false),
                     new Shotgun(false));
             default -> new FirearmPickup(
-                    new RoomProp("/pickups/pistol.png",
-                            playerX + FIREARM_OFFSET_X, playerY + FIREARM_OFFSET_Y,
-                            FIREARM_SPRITE_SIZE, FIREARM_SPRITE_SIZE, false),
+                    new RoomProp("/pickups/weapon/item_pistol.png",
+                            playerX + FIREARM_OFFSET_X, playerY + SHOTGUN_OFFSET_Y,
+                            PISTOL_SPRITE_WIDTH, PISTOL_SPRITE_HEIGHT, false),
                     new Pistol(false));
         };
     }

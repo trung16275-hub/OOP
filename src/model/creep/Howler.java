@@ -46,9 +46,10 @@ public class Howler extends Creep {
     private final boolean keyAmbush;
     private boolean darknessStunned;
     private boolean alerted;
+    private boolean hasAttacked;
     private long screechEndTimeNanos;
     private long sprintStartTimeNanos;
-    private long nextAttackTimeNanos;
+    private long lastAttackTimeNanos;
     private long attackAnimationEndMs;
     private long deathAnimationStartMs;
     private boolean moving;
@@ -101,14 +102,15 @@ public class Howler extends Creep {
             return;
         }
 
-        if (now < screechEndTimeNanos) {
+        if (now - screechEndTimeNanos < 0L) {
             return;
         }
 
         if (isWithinHitbox(player)) {
-            if (now >= nextAttackTimeNanos) {
+            if (!hasAttacked || now - lastAttackTimeNanos >= ATTACK_COOLDOWN_NANOS) {
                 attack(player);
-                nextAttackTimeNanos = now + ATTACK_COOLDOWN_NANOS;
+                hasAttacked = true;
+                lastAttackTimeNanos = now;
                 attackAnimationEndMs = System.currentTimeMillis() + ATTACK_ANIMATION_MS;
             }
             return;

@@ -138,7 +138,9 @@ public class Room {
     public void carveDoor(Direction dir, boolean open) {
         TileType doorTile = open ? TileType.DOOR_OPEN : TileType.DOOR_CLOSED;
         doors.put(dir, open);
-        int offset = getDoorOffset(dir);
+        int rawOffset = getDoorOffset(dir);
+        int maxValid = (dir == Direction.NORTH || dir == Direction.SOUTH) ? width - 2 : height - 2;
+        int offset = Math.max(1, Math.min(maxValid, rawOffset));
 
         switch (dir) {
             case NORTH -> {
@@ -402,16 +404,31 @@ public class Room {
     }
 
     public boolean checkCollision(Rectangle bounds) {
+        if (bounds == null || bounds.width <= 0 || bounds.height <= 0) {
+            return false;
+        }
+        if (bounds.x < 0 || bounds.y < 0
+                || bounds.x + bounds.width > width * TILE_SIZE
+                || bounds.y + bounds.height > height * TILE_SIZE) {
+            return true;
+        }
+
         int minTileX = Math.max(0, bounds.x / TILE_SIZE);
         int maxTileX = Math.min(width - 1, (bounds.x + bounds.width - 1) / TILE_SIZE);
         int minTileY = Math.max(0, bounds.y / TILE_SIZE);
         int maxTileY = Math.min(height - 1, (bounds.y + bounds.height - 1) / TILE_SIZE);
 
         for (int tx = minTileX; tx <= maxTileX; tx++) {
+            int tileLeft = tx * TILE_SIZE;
+            int tileRight = tileLeft + TILE_SIZE;
             for (int ty = minTileY; ty <= maxTileY; ty++) {
                 if (isTileSolid(tx, ty)) {
-                    Rectangle tileRec = new Rectangle(tx * TILE_SIZE, ty * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-                    if (bounds.intersects(tileRec)) return true;
+                    int tileTop = ty * TILE_SIZE;
+                    int tileBottom = tileTop + TILE_SIZE;
+                    if (bounds.x < tileRight && bounds.x + bounds.width > tileLeft
+                            && bounds.y < tileBottom && bounds.y + bounds.height > tileTop) {
+                        return true;
+                    }
                 }
             }
         }
@@ -561,6 +578,21 @@ public class Room {
                 }
             }
         }
+        if (!spots.isEmpty()) {
+            return spots;
+        }
+        // Fallback for dense/small rooms: accept any unobstructed floor tile clear of existing pickups.
+        for (int y = 1; y < height - 1; y++) {
+            for (int x = 1; x < width - 1; x++) {
+                int px = x * TILE_SIZE;
+                int py = y * TILE_SIZE;
+                Rectangle tileBox = new Rectangle(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+                if (getTile(x, y) == TileType.FLOOR && !checkCollision(tileBox)
+                        && findNearestPickup(tileBox) == null) {
+                    spots.add(new Point(px + 4, py + 8));
+                }
+            }
+        }
         return spots;
     }
 
@@ -635,6 +667,11 @@ public class Room {
             // Đọc note tại chỗ, kể cả note trong đồ đạc.
             if (pickup instanceof NotePickup) return pickup;
             if (pickup instanceof ContainerPickup container && container.contents() instanceof NotePickup note) {
+                if (!container.prop().spriteKey().equals(container.openSpritePath())) {
+                    RoomProp opened = container.openedProp();
+                    replaceProp(container.prop(), opened);
+                    pickups.set(index, new ContainerPickup(opened, container.openSpritePath(), container.contents()));
+                }
                 return note;
             }
             return null;

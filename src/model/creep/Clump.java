@@ -29,7 +29,8 @@ public class Clump extends Creep {
     private static final int DEATH_FRAME_DURATION_MS = 120;
 
     private boolean awakened;
-    private long nextGrabTimeNanos;
+    private boolean hasGrabbed;
+    private long lastGrabTimeNanos;
     private long attackAnimationEndMs;
     private long deathAnimationStartMs;
     private boolean moving;
@@ -70,9 +71,10 @@ public class Clump extends Creep {
         faceToward(player);
         long now = System.nanoTime();
 
-        if (distance <= GRAB_RANGE && now >= nextGrabTimeNanos) {
+        if (distance <= GRAB_RANGE && (!hasGrabbed || now - lastGrabTimeNanos >= GRAB_COOLDOWN_NANOS)) {
             attack(player);
-            nextGrabTimeNanos = now + GRAB_COOLDOWN_NANOS;
+            hasGrabbed = true;
+            lastGrabTimeNanos = now;
             attackAnimationEndMs = System.currentTimeMillis() + ATTACK_ANIMATION_MS;
             return;
         }

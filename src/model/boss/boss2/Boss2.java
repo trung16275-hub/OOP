@@ -40,6 +40,7 @@ public class Boss2 extends Boss {
     private static final double ACID_FAN_ANGLE_RAD = Math.toRadians(18.0);
 
     private static final long ATTACK_ANIMATION_DURATION = 450_000_000L;
+    private boolean attackAnimActive;
     private long attackAnimationStart;
     private long attackAnimationEnd;
     private int acidShotCount;
@@ -56,6 +57,7 @@ public class Boss2 extends Boss {
     private static final long EXPLOSION_CHARGE_DURATION = 550_000_000L;
     private static final long EXPLOSION_DURATION = 500_000_000L;
 
+    private boolean hasExploded;
     private long lastExplosion;
     private long explosionChargeStart;
     private long explosionStart;
@@ -69,13 +71,19 @@ public class Boss2 extends Boss {
     private static final double SPLIT_HP_THRESHOLD = 0.30;
     private static final long SPLIT_ANIMATION_DURATION = 700_000_000L;
     private static final long STRAFE_FLIP_INTERVAL_NANOS = 2_200_000_000L;
+    private static final int DEATH_FRAME_COUNT = 8;
+    private static final int DEATH_FRAME_DURATION_MS = 110;
+    private static final long DEATH_ANIMATION_DURATION = (long) DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_MS * 1_000_000L;
 
     private boolean splitTriggered;
     private boolean splitRequested;
     private long splitAnimationStart;
     private long splitAnimationEnd;
     private int strafeSign = 1;
+    private boolean hasStrafeFlipped;
     private long nextStrafeFlipTime;
+    private boolean deathStarted;
+    private long deathStartTime;
 
     // =========================
     // TRẠNG THÁI ANIMATION
@@ -160,6 +168,7 @@ public class Boss2 extends Boss {
                 exploding = true;
                 explosionStart = now;
                 lastExplosion = now;
+                hasExploded = true;
                 SoundService.play(SoundId.BOSS2_ACID_EXPLOSION);
 
                 if (distance <= EXPLOSION_RADIUS) {
@@ -169,9 +178,8 @@ public class Boss2 extends Boss {
             return;
         }
 
-        if (distance <= EXPLOSION_TRIGGER_RANGE
-                && !exploding
-                && now - lastExplosion >= EXPLOSION_COOLDOWN) {
+        boolean explosionReady = !hasExploded || now - lastExplosion >= EXPLOSION_COOLDOWN;
+        if (distance <= EXPLOSION_TRIGGER_RANGE && !exploding && explosionReady) {
 
             explosionCharging = true;
             explosionChargeStart = now;
@@ -189,9 +197,10 @@ public class Boss2 extends Boss {
             chase(player, room);
             moving = getX() != oldX || getY() != oldY;
         } else if (distance >= 95) {
-            if (now >= nextStrafeFlipTime) {
+            if (!hasStrafeFlipped || now - nextStrafeFlipTime >= 0L) {
                 strafeSign = -strafeSign;
                 nextStrafeFlipTime = now + STRAFE_FLIP_INTERVAL_NANOS;
+                hasStrafeFlipped = true;
             }
             double dx = player.getCenterX() - getCenterX();
             double dy = player.getCenterY() - getCenterY();
@@ -209,7 +218,7 @@ public class Boss2 extends Boss {
             } else {
                 moving = false;
             }
-        } else if (now - lastExplosion < EXPLOSION_COOLDOWN) {
+        } else if (!explosionReady) {
             double dx = getCenterX() - player.getCenterX();
             double dy = getCenterY() - player.getCenterY();
             double len = Math.hypot(dx, dy);
@@ -225,8 +234,11 @@ public class Boss2 extends Boss {
             moving = false;
         }
 
-        if (distance > EXPLOSION_TRIGGER_RANGE || now - lastExplosion < EXPLOSION_COOLDOWN) {
+        if (distance > EXPLOSION_TRIGGER_RANGE || !explosionReady) {
             if (requestAction(ACID_COOLDOWN, (currentRoom, spawnProjectile) -> {
+                if (spawnProjectile == null) {
+                    return false;
+                }
                 double dx = player.getCenterX() - getCenterX();
                 double dy = player.getCenterY() - getCenterY();
                 if (dx != 0 || dy != 0) {
@@ -249,6 +261,7 @@ public class Boss2 extends Boss {
                 }
                 return true;
             })) {
+                attackAnimActive = true;
                 attackAnimationStart = now;
                 attackAnimationEnd = now + ATTACK_ANIMATION_DURATION;
             }
@@ -270,6 +283,10 @@ public class Boss2 extends Boss {
 
         if (isDead()) {
             moving = false;
+            explosionCharging = false;
+            exploding = false;
+            deathStarted = true;
+            deathStartTime = System.nanoTime();
             SoundService.play(SoundId.BOSS_DEATH_ROAR);
             return;
         }
@@ -380,10 +397,10 @@ public class Boss2 extends Boss {
             return List.of();
         }
         int propW = 48;
-        int propH = 48;
+        int propH = 18;
         Point spot = room.findDropPosition(source.getCenterX(), source.getCenterY(), propW, propH, true);
         return List.of(new FirearmPickup(
-                new RoomProp("/pickups/ak47.png", spot.x, spot.y, propW, propH, false),
+                new RoomProp("/pickups/weapon/item_ak47.png", spot.x, spot.y, propW, propH, false),
                 new Ak47(true)
         ));
     }
@@ -427,6 +444,7 @@ public class Boss2 extends Boss {
             case "back_burst" -> 62;
             case "split" -> 100;
             case "hurt" -> 100;
+            case "death" -> DEATH_FRAME_DURATION_MS;
             default -> 160;
         };
     }
@@ -436,13 +454,31 @@ public class Boss2 extends Boss {
         if (frameCount <= 1) {
             return 0;
         }
-        long startNanos = switch (state) {
-            case "attack" -> attackAnimationStart;
-            case "back_burst" -> exploding ? explosionStart : explosionChargeStart;
-            case "split" -> splitAnimationStart;
-            default -> 0L;
-        };
-        if (startNanos > 0L) {
+        long startNanos;
+        boolean hasStart;
+        switch (state) {
+            case "attack" -> {
+                hasStart = attackAnimActive;
+                startNanos = attackAnimationStart;
+            }
+            case "back_burst" -> {
+                hasStart = exploding || explosionCharging;
+                startNanos = exploding ? explosionStart : explosionChargeStart;
+            }
+            case "split" -> {
+                hasStart = splitTriggered;
+                startNanos = splitAnimationStart;
+            }
+            case "death" -> {
+                hasStart = deathStarted;
+                startNanos = deathStartTime;
+            }
+            default -> {
+                hasStart = false;
+                startNanos = 0L;
+            }
+        }
+        if (hasStart) {
             long elapsedMs = Math.max(0L, (System.nanoTime() - startNanos) / 1_000_000L);
             int frame = (int) (elapsedMs / Math.max(1, getAnimFrameDurationMs(state)));
             return Math.min(frame, frameCount - 1);
@@ -451,11 +487,20 @@ public class Boss2 extends Boss {
     }
 
     @Override
+    public boolean isRemovable() {
+        return isDead() && (!deathStarted || System.nanoTime() - deathStartTime >= DEATH_ANIMATION_DURATION);
+    }
+
+    @Override
     public String getAnimState() {
 
         long now = System.nanoTime();
 
-        if (splitTriggered && now < splitAnimationEnd) {
+        if (isDead()) {
+            return "death";
+        }
+
+        if (splitTriggered && now - splitAnimationEnd < 0L) {
             return "split";
         }
 
@@ -463,9 +508,10 @@ public class Boss2 extends Boss {
             return "back_burst";
         }
 
-        if (now < attackAnimationEnd) {
+        if (attackAnimActive && now - attackAnimationEnd < 0L) {
             return "attack";
         }
+        attackAnimActive = false;
 
         if (moving) {
             return "run";

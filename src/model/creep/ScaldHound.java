@@ -36,13 +36,15 @@ public class ScaldHound extends Creep {
 
     private boolean telegraphingSteam;
     private long steamTelegraphStartNanos;
-    private long nextSteamTimeNanos;
+    private boolean hasUsedSteam;
+    private long lastSteamTimeNanos;
     private boolean pouncing;
     private long pounceEndTimeNanos;
     private double steamDirX = 1.0;
     private double steamDirY = 0.0;
 
-    private long nextMeleeTimeNanos;
+    private boolean hasMeleeAttacked;
+    private long lastMeleeTimeNanos;
     private long attackAnimationEndMs;
     private long deathAnimationStartMs;
     private boolean moving;
@@ -71,14 +73,15 @@ public class ScaldHound extends Creep {
                 telegraphingSteam = false;
                 pouncing = true;
                 pounceEndTimeNanos = now + POUNCE_DURATION_NANOS;
-                nextSteamTimeNanos = now + STEAM_COOLDOWN_NANOS;
+                hasUsedSteam = true;
+                lastSteamTimeNanos = now;
                 attackAnimationEndMs = System.currentTimeMillis() + ATTACK_ANIMATION_MS;
             }
             return;
         }
 
         if (pouncing) {
-            if (now >= pounceEndTimeNanos) {
+            if (now - pounceEndTimeNanos >= 0L) {
                 pouncing = false;
             } else {
                 double oldX = getX();
@@ -96,7 +99,7 @@ public class ScaldHound extends Creep {
         faceToward(player);
         double distance = distanceTo(player);
 
-        if (distance <= STEAM_TRIGGER_RANGE && now >= nextSteamTimeNanos) {
+        if (distance <= STEAM_TRIGGER_RANGE && (!hasUsedSteam || now - lastSteamTimeNanos >= STEAM_COOLDOWN_NANOS)) {
             double dx = player.getCenterX() - getCenterX();
             double dy = player.getCenterY() - getCenterY();
             double len = Math.hypot(dx, dy);
@@ -110,9 +113,10 @@ public class ScaldHound extends Creep {
         }
 
         if (isWithinHitbox(player)) {
-            if (now >= nextMeleeTimeNanos) {
+            if (!hasMeleeAttacked || now - lastMeleeTimeNanos >= MELEE_COOLDOWN_NANOS) {
                 attack(player);
-                nextMeleeTimeNanos = now + MELEE_COOLDOWN_NANOS;
+                hasMeleeAttacked = true;
+                lastMeleeTimeNanos = now;
                 attackAnimationEndMs = System.currentTimeMillis() + ATTACK_ANIMATION_MS;
             }
             return;

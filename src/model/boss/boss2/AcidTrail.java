@@ -22,6 +22,7 @@ public class AcidTrail implements RoomEffect {
     private final double y;
 
     private final long createdAt;
+    private boolean hasDamaged;
     private long lastDamageTime;
 
     public AcidTrail(double x, double y) {
@@ -44,11 +45,12 @@ public class AcidTrail implements RoomEffect {
 
         long now = System.nanoTime();
 
-        if (lastDamageTime == 0L ||
+        if (!hasDamaged ||
                 now - lastDamageTime >= DAMAGE_INTERVAL_NANOS) {
 
         SoundService.play(SoundId.ENEMY_ACID_SIZZLE);
         player.takeDamage(DAMAGE_PER_TICK, player.getCenterX() - x, player.getCenterY() - y);
+            hasDamaged = true;
             lastDamageTime = now;
         }
     }

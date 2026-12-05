@@ -112,6 +112,11 @@ public final class EnvironmentSpriteCache {
             return null;
         }
         return imageCache.computeIfAbsent(path, p -> {
+            if (p.endsWith("#looted")) {
+                String basePath = p.substring(0, p.length() - "#looted".length());
+                BufferedImage base = AssetLoader.loadImage(basePath);
+                return base == null ? null : toPremultiplied(createLootedVariant(base));
+            }
             BufferedImage raw = AssetLoader.loadImage(p);
             if (raw == null) {
                 return null;
@@ -265,6 +270,28 @@ public final class EnvironmentSpriteCache {
         }
         return count == 0 ? new double[]{255, 255, 255}
                 : new double[]{(double) r / count, (double) g / count, (double) b / count};
+    }
+
+    private static BufferedImage createLootedVariant(BufferedImage src) {
+        int w = src.getWidth();
+        int h = src.getHeight();
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int argb = src.getRGB(x, y);
+                int a = (argb >>> 24) & 0xFF;
+                if (a == 0) continue;
+                int r = (argb >>> 16) & 0xFF;
+                int g = (argb >>> 8) & 0xFF;
+                int b = argb & 0xFF;
+                int lum = Math.round(0.299f * r + 0.587f * g + 0.114f * b);
+                int dr = Math.round((r * 0.45f + lum * 0.55f) * 0.54f);
+                int dg = Math.round((g * 0.45f + lum * 0.55f) * 0.54f);
+                int db = Math.round((b * 0.45f + lum * 0.55f) * 0.58f);
+                out.setRGB(x, y, (a << 24) | (dr << 16) | (dg << 8) | db);
+            }
+        }
+        return out;
     }
 
     private static BufferedImage applyRgbTint(BufferedImage src, float rm, float gm, float bm) {

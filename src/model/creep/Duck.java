@@ -37,9 +37,10 @@ public class Duck extends Creep {
     private static final long DEATH_FRAME_DURATION_NANOS = 100_000_000L;
 
     private State state = State.IDLE;
-    private long attackStartTime = 0L;
-    private long lastAttackEndTime = 0L;
-    private boolean hasDealtAttackDamage = false;
+    private long attackStartTime;
+    private boolean hasAttacked;
+    private long lastAttackEndTime;
+    private boolean hasDealtAttackDamage;
 
     private long deathStartTime = 0L;
     private boolean splitAnimationFinished = false;
@@ -114,6 +115,7 @@ public class Duck extends Creep {
                 hasDealtAttackDamage = true;
             }
             if (elapsed >= ATTACK_DURATION_NANOS) {
+                hasAttacked = true;
                 lastAttackEndTime = now;
                 state = State.IDLE;
             }
@@ -130,7 +132,7 @@ public class Duck extends Creep {
 
         // 4. Đủ gần -> đánh thường
         if (isWithinHitbox(player)) {
-            if (now - lastAttackEndTime >= ATTACK_COOLDOWN_NANOS) {
+            if (!hasAttacked || now - lastAttackEndTime >= ATTACK_COOLDOWN_NANOS) {
                 state = State.ATTACK;
                 attackStartTime = now;
                 hasDealtAttackDamage = false;

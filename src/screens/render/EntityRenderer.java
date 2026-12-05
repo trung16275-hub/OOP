@@ -249,8 +249,8 @@ public final class EntityRenderer {
             int lastFrame = frames.length - 1;
             int frameIndex = switch (state) {
                 case "death" -> (int) Math.min(deathElapsedMs / PLAYER_DEATH_FRAME_DURATION_MS, lastFrame);
-                case "pickup" -> (int) ((now - pickupStartTime) / PLAYER_PICKUP_FRAME_DURATION_MS);
-                case "interact" -> (int) ((now - interactStartTime) / PLAYER_INTERACT_FRAME_DURATION_MS);
+                case "pickup" -> Math.min((int) ((now - pickupStartTime) / PLAYER_PICKUP_FRAME_DURATION_MS), lastFrame);
+                case "interact" -> Math.min((int) ((now - interactStartTime) / PLAYER_INTERACT_FRAME_DURATION_MS), lastFrame);
                 case "hurt" -> Math.min((int) (hurtElapsed
                         * frames.length / Player.HURT_ANIMATION_DURATION_MS), lastFrame);
                 case "dash" -> Math.min((int) ((now - player.getDashStartTime())
@@ -304,10 +304,6 @@ public final class EntityRenderer {
         int h = enemy.getHeight();
         String key = enemy.getSpriteKey();
 
-        int shadowW = Math.round(w * 0.65f);
-        int shadowH = Math.max(8, Math.round(shadowW * 0.35f));
-        sprites.drawContactShadow(g2, x + w / 2, y + h - 3, shadowW, shadowH);
-
         if (key != null) {
             String state = enemy.getRenderAnimState();
             BufferedImage[] frames = animations.getFrames(key + "." + state);
@@ -316,19 +312,33 @@ public final class EntityRenderer {
             }
             if (frames != null && frames.length > 0) {
                 int frameIndex = enemy.resolveAnimFrameIndex(state, frames.length);
+                BufferedImage frame = frames[frameIndex];
+                float scale = (float) h / Math.max(1, frame.getHeight());
+                int drawHeight = Math.max(1, Math.round(frame.getHeight() * scale));
+                int drawWidth = Math.max(1, Math.round(frame.getWidth() * scale));
+                int drawX = x + (w - drawWidth) / 2;
+                int drawY = y + h - drawHeight;
+
+                int shadowDrawW = Math.round(Math.max(w, drawWidth) * 0.65f);
+                int shadowDrawH = Math.max(8, Math.round(shadowDrawW * 0.35f));
+                sprites.drawContactShadow(g2, drawX + drawWidth / 2, y + h - 3, shadowDrawW, shadowDrawH);
+
                 Composite previousComposite = g2.getComposite();
                 if (enemy.isHitFlashing()) {
                     g2.setComposite(AlphaComposite.SrcOver.derive(0.55f));
                 }
                 if (enemy.getFacingX() >= 0) {
-                    g2.drawImage(frames[frameIndex], x, y, w, h, null);
+                    g2.drawImage(frame, drawX, drawY, drawWidth, drawHeight, null);
                 } else {
-                    g2.drawImage(frames[frameIndex], x + w, y, -w, h, null);
+                    g2.drawImage(frame, drawX + drawWidth, drawY, -drawWidth, drawHeight, null);
                 }
                 g2.setComposite(previousComposite);
                 return;
             }
         }
+        int shadowW = Math.round(w * 0.65f);
+        int shadowH = Math.max(8, Math.round(shadowW * 0.35f));
+        sprites.drawContactShadow(g2, x + w / 2, y + h - 3, shadowW, shadowH);
         g2.setColor(new Color(231, 76, 60));
         g2.fillOval(x, y, w, h);
         renderFacingMarker(g2, enemy);

@@ -174,6 +174,10 @@ protected void onDamaged() {
 }
 
     public final void takeDamage(int damage, Combatant attacker) {
+        if (attacker == null) {
+            takeDamage(damage);
+            return;
+        }
         takeDamage(damage, getCenterX() - attacker.getCenterX(), getCenterY() - attacker.getCenterY());
     }
 
@@ -192,7 +196,7 @@ protected void onDamaged() {
             }
         }
         double length = Math.hypot(directionX, directionY);
-        if (Double.isFinite(length)) {
+        if (Double.isFinite(length) && length > 0.0) {
             knockbackX = directionX / length;
             knockbackY = directionY / length;
         }
@@ -245,6 +249,9 @@ protected void onDamaged() {
     }
 
     public void move(double dx, double dy, Room room) {
+        if (room == null || !Double.isFinite(dx) || !Double.isFinite(dy)) {
+            return;
+        }
         int steps = Math.max(1, (int) Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) * speed));
         for (int i = 0; i < steps; i++) {
             moveStep(dx / steps, dy / steps, room);

@@ -7,17 +7,21 @@ import map.*;
 import model.Enemy;
 import model.Projectile;
 import model.RoomEffect;
+import model.boss.Boss4;
 import model.floor.FloorMechanic;
 import model.note.EnemyNote;
 import model.pickup.NotePickup;
 import model.pickup.StartingLoadout;
 import model.player.Player;
+import model.weapon.AlmondWater;
 import model.weapon.Weapon;
 import model.weapon.firearm.Firearm;
 import screens.input.KeyHandler;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -59,6 +63,12 @@ public class GamePanel extends JPanel implements Runnable {
         this.renderer = new GameRenderer();
         this.mapGenerator = new MapGenerator();
         this.addKeyListener(keyH);
+        this.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusLost(FocusEvent e) {
+                keyH.reset();
+            }
+        });
 
         setFocusable(true);
         // Khởi tạo nhân vật, tải file map, load hội thoại cốt truyện đầu game ở đây
@@ -67,6 +77,7 @@ public class GamePanel extends JPanel implements Runnable {
 
     public void initNewGame() {
         lastUpdateNanos = 0;
+        keyH.reset();
         SoundService.stopAllSfxLoops();
         clearRoomProjectilesAndEffects();
         renderer.clearRoomTransitionVfx();
@@ -156,6 +167,7 @@ public class GamePanel extends JPanel implements Runnable {
                 keyH.consumeDashPress();
                 keyH.consumeWeaponSwitchPress();
                 keyH.consumeReloadPress();
+                keyH.consumeStrugglePress();
                 if (closeNote || toggleNote) {
                     openNote = null;
                     player.startInteractAnimation();
@@ -236,7 +248,21 @@ public class GamePanel extends JPanel implements Runnable {
         double previousY = player.getY();
         player.updateMovement(moveX, moveY, room);
         if (stopForFloorDanger()) return;
-        if (keyH.consumePickupPress() && !worldMap.getMechanic().tryInteract(worldMap, player)) {
+        boolean pickupPressed = keyH.consumePickupPress();
+        boolean strugglePressed = keyH.consumeStrugglePress();
+        if (player.isGrabbed()) {
+            boolean usedAlmondWater = player.getCurrentWeapon() instanceof AlmondWater water
+                    && water.getUsesLeft() > 0 && keyH.spacePressed;
+            if (!usedAlmondWater && (strugglePressed || pickupPressed) && room.getEnemies() != null) {
+                for (Enemy enemy : room.getEnemies()) {
+                    if (enemy instanceof Boss4 boss4 && boss4.isGrabbingPlayer()) {
+                        boss4.onPlayerStruggle(player);
+                    }
+                }
+            }
+            pickupPressed = false;
+        }
+        if (pickupPressed && !worldMap.getMechanic().tryInteract(worldMap, player)) {
             if (worldMap.tryUnlockBossRoom(player.getMovementBounds())) {
                 SoundService.play(SoundId.WORLD_DOOR_UNLOCK);
             } else {
@@ -276,7 +302,10 @@ public class GamePanel extends JPanel implements Runnable {
         }
 
         // Fire input is processed independently of movement collision, so touching a wall does not block shooting.
-        if (player.isDashing() || player.isMovementLocked()) {
+        boolean canUseAlmondWaterWhileGrabbed = player.isGrabbed()
+                && player.getCurrentWeapon() instanceof AlmondWater water
+                && water.getUsesLeft() > 0;
+        if (player.isDashing() || (player.isMovementLocked() && !canUseAlmondWaterWhileGrabbed)) {
             player.stopAttackAnimation();
         } else if (keyH.spacePressed) {
             player.requestWeaponAttack();

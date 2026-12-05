@@ -35,17 +35,18 @@ public class Boss4 extends Boss {
         RETRACTING  // Thu tay lại
     }
     private static final int DEATH_FRAME_COUNT = 4;
-private static final long DEATH_FRAME_DURATION_NANOS = 160_000_000L;
-private static final long DEATH_CORPSE_HOLD_NANOS = 350_000_000L;
-private long deathStartTime = 0L;
-    private boolean submergedInWall = false;
-private long sprintStartTime = 0L;
-private long wallEnterTime = 0L;
-private long wallHideEndTime = 0L;
-private static final long MIN_SPRINT_BEFORE_DIVE_NANOS = 550_000_000L; // Chạy lộ diện ít nhất 0.55s rồi mới lặn
-private static final long MIN_WALL_HIDE_BEFORE_SNATCH_NANOS = 900_000_000L; // Trượt ngầm ít nhất 0.9s để Player kịp thấy dấu vết
-private static final long WALL_HIDE_DURATION_NANOS = 3_000_000_000L; // Tối đa 3 giây trong tường
-private double wallPerimeterPos = 0.0;
+    private static final long DEATH_FRAME_DURATION_NANOS = 160_000_000L;
+    private static final long DEATH_CORPSE_HOLD_NANOS = 350_000_000L;
+    private boolean deathStarted;
+    private long deathStartTime;
+    private boolean submergedInWall;
+    private long sprintStartTime;
+    private long wallEnterTime;
+    private long wallHideEndTime;
+    private static final long MIN_SPRINT_BEFORE_DIVE_NANOS = 550_000_000L; // Chạy lộ diện ít nhất 0.55s rồi mới lặn
+    private static final long MIN_WALL_HIDE_BEFORE_SNATCH_NANOS = 900_000_000L; // Trượt ngầm ít nhất 0.9s để Player kịp thấy dấu vết
+    private static final long WALL_HIDE_DURATION_NANOS = 3_000_000_000L; // Tối đa 3 giây trong tường
+    private double wallPerimeterPos;
     private State state = State.SHADOW_AMBUSH;
     private SnatchPhase snatchPhase = SnatchPhase.EXTENDING;
 
@@ -61,13 +62,14 @@ private double wallPerimeterPos = 0.0;
     private static final int SNATCH_HEAVY_DAMAGE = 45;
     private static final long SNATCH_TELEGRAPH_NANOS = 380_000_000L;
     private static final long SNATCH_COOLDOWN_NANOS = 1_800_000_000L;
-    private long snatchTelegraphStartTime = 0L;
-    private long nextSnatchTime = 0L;
+    private long snatchTelegraphStartTime;
+    private boolean hasSnatched;
+    private long nextSnatchTime;
 
     // --- Chiêu 2: Panic Sprint ---
     private static final double SPRINT_MULTIPLIER = 2.4;
     private static final long SPRINT_DURATION_NANOS = 3_000_000_000L; // 3 giây
-    private long sprintEndTime = 0L;
+    private long sprintEndTime;
     private int turnSign = 1; // Hướng bẻ góc (1: rẽ trái, -1: rẽ phải)
 
     // --- Chiêu 3: Shadow Ambush ---
@@ -76,11 +78,14 @@ private double wallPerimeterPos = 0.0;
     private double ambushCharge = 0.0;
 
     // --- Chiêu 4: Almond Water Repulsion ---
+    private static final long WALL_BAN_MIN_NANOS = 6_000_000_000L;
     private double safeZoneX, safeZoneY, safeZoneRadius;
-    private long safeZoneEndTime = 0L;
-    private boolean pendingWallExpel = false;
-    private long wallBanEndTime = 0L;
-    private long repelEndTime = 0L;
+    private boolean safeZoneActive;
+    private long safeZoneEndTime;
+    private boolean wallBanActive;
+    private long wallBanEndTime;
+    private boolean repelActive;
+    private long repelEndTime;
 
     public Boss4() {
         this(DEFAULT_HITBOX_RADIUS);
@@ -100,59 +105,75 @@ private double wallPerimeterPos = 0.0;
         setHeight(DEFAULT_HEIGHT);
     }
 
-    public void updateBoss4(Player player, Room room, long now) {
-    if (player == null) return;
-
-    if (state == State.DEATH) {
-        releasePlayer(player);
-        return;
+    private static boolean isBefore(long now, long deadline, boolean active) {
+        return active && now - deadline < 0L;
     }
 
-    // Ép Boss 4 bật ra khỏi tường vào giữa phòng ngay khi dùng Almond Water
-    if (pendingWallExpel) {
-        pendingWallExpel = false;
-        releasePlayer(player);
-        ejectFromWall(room);
-        state = State.REPELLED;
+    private static boolean isAtOrAfter(long now, long deadline, boolean active) {
+        return !active || now - deadline >= 0L;
     }
 
-    // Trong suốt thời gian vùng an toàn còn hiệu lực: chặn chui tường & đẩy lùi nếu lại gần
-    if (now < safeZoneEndTime) {
-        if (submergedInWall || state == State.IN_WALL) {
-            releasePlayer(player);
-            ejectFromWall(room);
-            state = State.REPELLED;
-            repelEndTime = now + 2_000_000_000L;
-        } else if (isGrabbingPlayer || isInsideSafeZone(getCenterX(), getCenterY())) {
-            releasePlayer(player);
-            isArmActive = false;
-            state = State.REPELLED;
-            if (repelEndTime < now) {
-                repelEndTime = now + 1_500_000_000L;
-            }
+    @Override
+    public void stun(long durationNanos) {
+        if (!submergedInWall) {
+            super.stun(durationNanos);
         }
     }
 
-    switch (state) {
-        case REPELLED:
-            handleRepelled(player, room, now);
-            break;
-        case PANIC_SPRINT:
-            handlePanicSprint(player, room, now);
-            break;
-        case IN_WALL:
-            handleInWall(player, room, now);
-            break;
-        case WALL_SNATCH:
-            handleWallSnatch(player, room, now);
-            break;
-        case SHADOW_AMBUSH:
-            handleShadowAmbush(player, room, now);
-            break;
-        case DEATH:
-            break;
+    public void updateBoss4(Player player, Room room, long now) {
+        if (player == null || player.isDead()) {
+            releasePlayer(player);
+            return;
+        }
+        if (getHp() <= 0) {
+            enterDeathState();
+        }
+        if (state == State.DEATH) {
+            releasePlayer(player);
+            return;
+        }
+
+        // Trong suốt thời gian vùng an toàn còn hiệu lực: chặn chui tường & đẩy lùi nếu lại gần
+        if (isBefore(now, safeZoneEndTime, safeZoneActive)) {
+            if (submergedInWall || state == State.IN_WALL) {
+                releasePlayer(player);
+                ejectFromWall(room);
+                state = State.REPELLED;
+                repelEndTime = now + 2_000_000_000L;
+                repelActive = true;
+            } else if (isGrabbingPlayer || isInsideSafeZone(getCenterX(), getCenterY())) {
+                releasePlayer(player);
+                isArmActive = false;
+                state = State.REPELLED;
+                if (isAtOrAfter(now, repelEndTime, repelActive)) {
+                    repelEndTime = now + 1_500_000_000L;
+                    repelActive = true;
+                }
+            }
+        } else {
+            safeZoneActive = false;
+        }
+
+        switch (state) {
+            case REPELLED:
+                handleRepelled(player, room, now);
+                break;
+            case PANIC_SPRINT:
+                handlePanicSprint(player, room, now);
+                break;
+            case IN_WALL:
+                handleInWall(player, room, now);
+                break;
+            case WALL_SNATCH:
+                handleWallSnatch(player, room, now);
+                break;
+            case SHADOW_AMBUSH:
+                handleShadowAmbush(player, room, now);
+                break;
+            case DEATH:
+                break;
+        }
     }
-}
 
 private void ejectFromWall(Room room) {
     submergedInWall = false;
@@ -211,7 +232,8 @@ private void ejectFromWall(Room room) {
 
                 // Kiểm tra bàn tay có chộp trúng Player không (trong vùng an toàn thì miễn nhiễm)
                 double distToHand = Math.hypot(playerCenterX - armEndX, playerCenterY - armEndY);
-                if (distToHand <= 32.0 && !(now < safeZoneEndTime && isInsideSafeZone(playerCenterX, playerCenterY))) {
+                if (distToHand <= 32.0 && !(isBefore(now, safeZoneEndTime, safeZoneActive)
+                        && isInsideSafeZone(playerCenterX, playerCenterY))) {
                     isGrabbingPlayer = true;
                     struggleProgress = 0;
                     player.setGrabbed(true); // Khóa di chuyển của Player
@@ -224,23 +246,26 @@ private void ejectFromWall(Room room) {
                 break;
 
             case GRABBED:
-                // Kéo Player dần về phía bức tường (armStartX, armStartY)
+                // Kéo Player dần về phía bức tường (armStartX, armStartY) có kiểm tra va chạm tường/vật cản
                 double dx = armStartX - playerCenterX;
                 double dy = armStartY - playerCenterY;
                 double dist = Math.hypot(dx, dy);
 
-                if (dist > 25.0) {
+                if (dist > 28.0) {
                     double pullSpeed = 2.8;
-                    player.setX(player.getX() + (dx / dist) * pullSpeed);
-                    player.setY(player.getY() + (dy / dist) * pullSpeed);
-                    armEndX = player.getX() + player.getWidth() / 2.0;
-                    armEndY = player.getY() + player.getHeight() / 2.0;
-                } else {
-                    // Kéo hết quãng đường -> gây sát thương lớn và thả ra
-        player.takeDamage(SNATCH_HEAVY_DAMAGE, this);
-                    releasePlayer(player);
-                    snatchPhase = SnatchPhase.RETRACTING;
+                    double stepX = (dx / dist) * pullSpeed;
+                    double stepY = (dy / dist) * pullSpeed;
+                    boolean moved = moveGrabbedPlayer(player, room, stepX, stepY);
+                    armEndX = player.getCenterX();
+                    armEndY = player.getCenterY();
+                    if (moved) {
+                        break;
+                    }
                 }
+                // Kéo sát tường/hết quãng đường -> gây sát thương lớn và thả ra
+                player.takeDamage(SNATCH_HEAVY_DAMAGE, this);
+                releasePlayer(player);
+                snatchPhase = SnatchPhase.RETRACTING;
                 break;
 
             case RETRACTING:
@@ -263,19 +288,43 @@ private void ejectFromWall(Room room) {
         }
     }
 
+    private boolean moveGrabbedPlayer(Player player, Room room, double stepX, double stepY) {
+        if (room == null) {
+            player.setX(player.getX() + stepX);
+            player.setY(player.getY() + stepY);
+            return true;
+        }
+        boolean moved = false;
+        if (Math.abs(stepX) > 1e-6) {
+            double nextX = player.getX() + stepX;
+            if (!room.checkCollision(player.getMovementBoundsAt(nextX, player.getY()))) {
+                player.setX(nextX);
+                moved = true;
+            }
+        }
+        if (Math.abs(stepY) > 1e-6) {
+            double nextY = player.getY() + stepY;
+            if (!room.checkCollision(player.getMovementBoundsAt(player.getX(), nextY))) {
+                player.setY(nextY);
+                moved = true;
+            }
+        }
+        return moved;
+    }
+
     // =========================================================
     // CHIÊU 2: PANIC SPRINT (Bỏ chạy tốc độ cao & bẻ góc)
     // =========================================================
     private void handlePanicSprint(Player player, Room room, long now) {
-    if (now >= sprintEndTime) {
-        if (isNearWall(room)) {
-            enterWall(room, now);
-        } else {
-            ambushCharge = 0.0;
-            state = State.SHADOW_AMBUSH;
+        if (now - sprintEndTime >= 0L) {
+            if (isNearWall(room)) {
+                enterWall(room, now);
+            } else {
+                ambushCharge = 0.0;
+                state = State.SHADOW_AMBUSH;
+            }
+            return;
         }
-        return;
-    }
 
     double awayX = getCenterX() - (player.getX() + player.getWidth() / 2.0);
     double awayY = getCenterY() - (player.getY() + player.getHeight() / 2.0);
@@ -311,9 +360,10 @@ private void ejectFromWall(Room room) {
 }
 private void enterWall(Room room, long now) {
     // Đang chịu khắc chế của Almond Water -> cấm chui vào tường
-    if (now < wallBanEndTime) {
+    if (isBefore(now, wallBanEndTime, wallBanActive)) {
         return;
     }
+    wallBanActive = false;
     submergedInWall = true;
     isArmActive = false;
     state = State.IN_WALL;
@@ -362,15 +412,17 @@ private void handleInWall(Player player, Room room, long now) {
 
     // Đủ thời gian trượt ngầm & Player đứng gần tường -> thò tay Wall Snatch ngay từ trong tường
     boolean canStrike = (now - wallEnterTime) >= MIN_WALL_HIDE_BEFORE_SNATCH_NANOS;
-    boolean playerProtected = (now < safeZoneEndTime) && isInsideSafeZone(playerCenterX, playerCenterY);
+    boolean playerProtected = isBefore(now, safeZoneEndTime, safeZoneActive)
+            && isInsideSafeZone(playerCenterX, playerCenterY);
 
-    if (canStrike && now >= nextSnatchTime && Math.abs(diff) <= 30.0 && distToPlayer <= 190.0 && !playerProtected) {
+    if (canStrike && isAtOrAfter(now, nextSnatchTime, hasSnatched)
+            && Math.abs(diff) <= 30.0 && distToPlayer <= 190.0 && !playerProtected) {
         startWallSnatch(player, room);
         return;
     }
 
     // Hết thời gian trốn (Player né tốt ở giữa phòng) -> chui ra khỏi tường
-    if (now >= wallHideEndTime) {
+    if (now - wallHideEndTime >= 0L) {
         submergedInWall = false;
         ambushCharge = 0.0;
         state = State.SHADOW_AMBUSH;
@@ -380,57 +432,63 @@ private void handleInWall(Player player, Room room, long now) {
     // CHIÊU 3: SHADOW AMBUSH (Rình sát tường, bị phát hiện thì chạy)
     // =========================================================
     private void handleShadowAmbush(Player player, Room room, long now) {
-    double playerCenterX = player.getX() + player.getWidth() / 2.0;
-    double playerCenterY = player.getY() + player.getHeight() / 2.0;
-    double toPlayerX = playerCenterX - getCenterX();
-    double toPlayerY = playerCenterY - getCenterY();
-    double dist = Math.hypot(toPlayerX, toPlayerY);
+        double playerCenterX = player.getCenterX();
+        double playerCenterY = player.getCenterY();
+        double toPlayerX = playerCenterX - getCenterX();
+        double toPlayerY = playerCenterY - getCenterY();
+        double dist = Math.hypot(toPlayerX, toPlayerY);
 
-    if (!isNearWall(room)) {
-        ambushCharge = 0.0;
-        isArmActive = false;
-        moveTowardNearestWall(room);
-        return;
-    }
+        if (!isNearWall(room)) {
+            ambushCharge = 0.0;
+            isArmActive = false;
+            moveTowardNearestWall(room);
+            return;
+        }
 
-    if (dist > AMBUSH_DETECT_RANGE) {
-        ambushCharge = 0.0;
-        isArmActive = false;
-        return;
-    }
+        if (dist > AMBUSH_DETECT_RANGE) {
+            ambushCharge = 0.0;
+            isArmActive = false;
+            return;
+        }
 
-    // Tình huống 1: Player ở phía bên kia bức tường -> thò tay xuyên tường (Chiêu 1)
-    if (hasWallBetween(getCenterX(), getCenterY(), playerCenterX, playerCenterY, room)) {
-        if (dist <= 180.0) {
+        // Tình huống 1: Player ở phía bên kia bức tường -> thò tay xuyên tường (Chiêu 1)
+        if (hasWallBetween(getCenterX(), getCenterY(), playerCenterX, playerCenterY, room)) {
+            if (dist <= 180.0 && isAtOrAfter(now, nextSnatchTime, hasSnatched)) {
+                startWallSnatch(player, room);
+            }
+            return;
+        }
+
+        if (dist <= 1e-6) {
+            return;
+        }
+
+        // Tình huống 2: Cùng một không gian tối -> phục kích trực diện (Chiêu 3)
+        faceToward(player);
+        ambushCharge = Math.min(1.0, ambushCharge + 0.025);
+        isArmActive = true;
+        armStartX = getCenterX();
+        armStartY = getCenterY();
+        armEndX = armStartX + (toPlayerX / dist) * (65.0 * ambushCharge);
+        armEndY = armStartY + (toPlayerY / dist) * (65.0 * ambushCharge);
+
+        double toBossX = -toPlayerX / dist;
+        double toBossY = -toPlayerY / dist;
+        double lookX = Math.cos(player.getTargetFlashlightAngle());
+        double lookY = Math.sin(player.getTargetFlashlightAngle());
+        double lookDot = lookX * toBossX + lookY * toBossY;
+
+        if (lookDot > 0.75 && dist < 170.0) {
+            isArmActive = false;
+            ambushCharge = 0.0;
+            triggerPanicSprint(player, now);
+            return;
+        }
+
+        if ((dist <= AMBUSH_LUNGE_RANGE || ambushCharge >= 1.0) && isAtOrAfter(now, nextSnatchTime, hasSnatched)) {
             startWallSnatch(player, room);
         }
-        return;
     }
-
-    // Tình huống 2: Cùng một không gian tối -> phục kích trực diện (Chiêu 3)
-    faceToward(player);
-    ambushCharge = Math.min(1.0, ambushCharge + 0.025);
-    isArmActive = true;
-    armStartX = getCenterX();
-    armStartY = getCenterY();
-    armEndX = armStartX + (toPlayerX / dist) * (65.0 * ambushCharge);
-    armEndY = armStartY + (toPlayerY / dist) * (65.0 * ambushCharge);
-
-    double toBossX = -toPlayerX / dist;
-    double toBossY = -toPlayerY / dist;
-    double lookDot = player.getFacingX() * toBossX + player.getFacingY() * toBossY;
-
-    if (lookDot > 0.75 && dist < 170.0) {
-        isArmActive = false;
-        ambushCharge = 0.0;
-        triggerPanicSprint(player, now);
-        return;
-    }
-
-    if ((dist <= AMBUSH_LUNGE_RANGE || ambushCharge >= 1.0) && now >= nextSnatchTime) {
-        startWallSnatch(player, room);
-    }
-}
 
     // =========================================================
     // CHIÊU 4: ALMOND WATER REPULSION (Co rúm & lùi khỏi vùng an toàn)
@@ -444,8 +502,9 @@ private void handleInWall(Player player, Room room, long now) {
             dist = 1;
         }
 
-        if (now >= repelEndTime && (now >= safeZoneEndTime || dist > safeZoneRadius + 45.0)) {
-            if (now < wallBanEndTime) {
+        if (isAtOrAfter(now, repelEndTime, repelActive)
+                && (isAtOrAfter(now, safeZoneEndTime, safeZoneActive) || dist > safeZoneRadius + 45.0)) {
+            if (isBefore(now, wallBanEndTime, wallBanActive)) {
                 triggerPanicSprint(player, now);
             } else {
                 state = State.SHADOW_AMBUSH;
@@ -457,7 +516,7 @@ private void handleInWall(Player player, Room room, long now) {
         if (dist <= safeZoneRadius + 20.0) {
             double repelSpeed = Math.max(1.0, getSpeed()) * 1.2;
             boolean moved = tryMove((awayX / dist) * repelSpeed, (awayY / dist) * repelSpeed, room);
-            if (!moved && now >= wallBanEndTime) {
+            if (!moved && isAtOrAfter(now, wallBanEndTime, wallBanActive)) {
                 triggerPanicSprint(player, now);
             }
         }
@@ -489,6 +548,7 @@ public void takeDamage(int amount) {
 private void enterDeathState() {
     if (state == State.DEATH) return;
     state = State.DEATH;
+    deathStarted = true;
     deathStartTime = System.nanoTime();
     submergedInWall = false;
     isArmActive = false;
@@ -501,7 +561,7 @@ public boolean isDying() {
 }
 
 public int getDeathFrameIndex() {
-    if (state != State.DEATH) return 0;
+    if (state != State.DEATH || !deathStarted) return 0;
     long elapsed = Math.max(0L, System.nanoTime() - deathStartTime);
     int idx = (int) (elapsed / DEATH_FRAME_DURATION_NANOS);
     return Math.min(idx, DEATH_FRAME_COUNT - 1);
@@ -509,34 +569,37 @@ public int getDeathFrameIndex() {
 
 @Override
 public boolean isDead() {
-    if (getHp() <= 0 && state != State.DEATH) {
-        enterDeathState();
-    }
     return getHp() <= 0;
 }
 
 @Override
 public boolean isRemovable() {
-    if (state == State.DEATH) {
+    if (state == State.DEATH && deathStarted) {
         long totalNanos = DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_NANOS + DEATH_CORPSE_HOLD_NANOS;
         return (System.nanoTime() - deathStartTime) >= totalNanos;
     }
-    return false;
+    return getHp() <= 0 && !deathStarted;
 }
 
     public void onAlmondWaterUsed(double x, double y, double radius, long durationNanos) {
-    this.safeZoneX = x;
-    this.safeZoneY = y;
-    this.safeZoneRadius = radius;
-    this.safeZoneEndTime = System.nanoTime() + durationNanos;
+        long now = System.nanoTime();
+        this.safeZoneX = x;
+        this.safeZoneY = y;
+        this.safeZoneRadius = radius;
+        this.safeZoneEndTime = now + durationNanos;
+        this.safeZoneActive = true;
+        this.wallBanEndTime = now + Math.max(durationNanos, WALL_BAN_MIN_NANOS);
+        this.wallBanActive = true;
 
-    if (isGrabbingPlayer || isInsideSafeZone(getCenterX(), getCenterY())) {
-        isGrabbingPlayer = false;
-        submergedInWall = false;
-        isArmActive = false;
-        this.state = State.REPELLED;
+        if (isGrabbingPlayer || isInsideSafeZone(getCenterX(), getCenterY())) {
+            isGrabbingPlayer = false;
+            submergedInWall = false;
+            isArmActive = false;
+            this.state = State.REPELLED;
+            this.repelEndTime = now + 2_000_000_000L;
+            this.repelActive = true;
+        }
     }
-}
 
     // Gọi hàm này khi Player bấm phím vùng thoát lúc đang bị tóm
     public void onPlayerStruggle(Player player) {
@@ -545,6 +608,8 @@ public boolean isRemovable() {
         if (struggleProgress >= STRUGGLE_TO_ESCAPE) {
             releasePlayer(player);
             snatchPhase = SnatchPhase.RETRACTING;
+            nextSnatchTime = System.nanoTime() + SNATCH_COOLDOWN_NANOS;
+            hasSnatched = true;
             SoundService.play(SoundId.PLAYER_DASH);
         }
     }
@@ -628,6 +693,7 @@ private void moveTowardNearestWall(Room room) {
     snatchPhase = SnatchPhase.TELEGRAPH;
     snatchTelegraphStartTime = now;
     nextSnatchTime = now + SNATCH_COOLDOWN_NANOS;
+    hasSnatched = true;
     isArmActive = true;
     armProgress = 0.0;
 
@@ -837,7 +903,7 @@ public boolean isSubmergedInWall() {
     public double getArmStartY() { return armStartY; }
     public double getArmEndX() { return armEndX; }
     public double getArmEndY() { return armEndY; }
-    public boolean isSafeZoneActive() { return System.nanoTime() < safeZoneEndTime; }
+    public boolean isSafeZoneActive() { return isBefore(System.nanoTime(), safeZoneEndTime, safeZoneActive); }
     public double getSafeZoneX() { return safeZoneX; }
     public double getSafeZoneY() { return safeZoneY; }
     public double getSafeZoneRadius() { return safeZoneRadius; }

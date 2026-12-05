@@ -38,9 +38,12 @@ public final class AudioManager implements SoundEngine {
     public record DecodedAudio(AudioFormat format, byte[] pcmData) {
     }
 
+    private static final int MAX_OPEN_SFX_CLIPS = 24;
+
     private static final class VoicePool {
         final List<Clip> clips = new ArrayList<>();
         int nextIndex;
+        boolean hasPlayed;
         long lastPlayNanos;
     }
 
@@ -111,7 +114,7 @@ public final class AudioManager implements SoundEngine {
 
         VoicePool pool = sfxPools.computeIfAbsent(id, k -> new VoicePool());
         long now = System.nanoTime();
-        if (entry.cooldownMs() > 0 && pool.lastPlayNanos > 0
+        if (entry.cooldownMs() > 0 && pool.hasPlayed
                 && (now - pool.lastPlayNanos) < entry.cooldownMs() * 1_000_000L) {
             return;
         }
@@ -121,6 +124,7 @@ public final class AudioManager implements SoundEngine {
             return;
         }
 
+        pool.hasPlayed = true;
         pool.lastPlayNanos = now;
         applyGain(clip, computeEffectiveGain(entry, gainScale));
         clip.stop();
@@ -282,6 +286,13 @@ public final class AudioManager implements SoundEngine {
     }
 
     @Override
+    public synchronized boolean toggleMute() {
+        boolean next = !muted;
+        setMuted(next);
+        return next;
+    }
+
+    @Override
     public void preloadAsync() {
         Thread loader = new Thread(() -> {
             for (AudioConfig.SoundEntry entry : config.getEntries().values()) {
@@ -414,7 +425,13 @@ public final class AudioManager implements SoundEngine {
             }
         }
         if (pool.clips.size() < entry.maxVoices()) {
+            if (countOpenPooledClips() >= MAX_OPEN_SFX_CLIPS) {
+                evictIdlePoolClip(pool);
+            }
             Clip created = openClip(entry.resourcePath());
+            if (created == null && evictIdlePoolClip(pool)) {
+                created = openClip(entry.resourcePath());
+            }
             if (created != null) {
                 pool.clips.add(created);
                 return created;
@@ -429,6 +446,42 @@ public final class AudioManager implements SoundEngine {
         return stolen;
     }
 
+    private int countOpenPooledClips() {
+        int total = 0;
+        for (VoicePool p : sfxPools.values()) {
+            total += p.clips.size();
+        }
+        return total;
+    }
+
+    private boolean evictIdlePoolClip(VoicePool exclude) {
+        VoicePool oldestPool = null;
+        Clip oldestClip = null;
+        long oldestPlayNanos = Long.MAX_VALUE;
+        for (VoicePool p : sfxPools.values()) {
+            if (p == exclude || p.clips.isEmpty()) {
+                continue;
+            }
+            for (Clip candidate : p.clips) {
+                if (!candidate.isRunning()) {
+                    long ageKey = p.hasPlayed ? p.lastPlayNanos : Long.MIN_VALUE;
+                    if (oldestPool == null || ageKey - oldestPlayNanos < 0L) {
+                        oldestPool = p;
+                        oldestClip = candidate;
+                        oldestPlayNanos = ageKey;
+                    }
+                    break;
+                }
+            }
+        }
+        if (oldestPool != null && oldestClip != null) {
+            oldestPool.clips.remove(oldestClip);
+            stopAndCloseClip(oldestClip);
+            return true;
+        }
+        return false;
+    }
+
     private Clip openClip(String resourcePath) {
         DecodedAudio decoded = loadDecodedAudio(resourcePath);
         if (decoded == null || decoded.pcmData().length == 0) {
@@ -439,7 +492,10 @@ public final class AudioManager implements SoundEngine {
             Clip clip = (Clip) AudioSystem.getLine(info);
             clip.open(decoded.format(), decoded.pcmData(), 0, decoded.pcmData().length);
             return clip;
-        } catch (LineUnavailableException | IllegalArgumentException | SecurityException e) {
+        } catch (LineUnavailableException e) {
+            System.err.println("Audio mixer line busy (" + e.getMessage() + "); skipping clip.");
+            return null;
+        } catch (IllegalArgumentException | SecurityException e) {
             audioAvailable = false;
             System.err.println("Audio output unavailable (" + e.getMessage() + "); running silently.");
             return null;

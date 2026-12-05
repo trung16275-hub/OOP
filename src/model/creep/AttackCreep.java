@@ -16,11 +16,15 @@ public class AttackCreep extends Creep {
 
     private static final long ATTACK_COOLDOWN_NANOS = 1_000_000_000L;
     private static final long ATTACK_ANIMATION_NANOS = 350_000_000L;
+    private static final int DEATH_FRAME_DURATION_MS = 150;
     private static final long DEATH_ANIMATION_NANOS = 600_000_000L;
 
-    private long nextAttackTime = 0L;
-    private long attackAnimationEndTime = 0L;
-    private long deathAnimationEndTime = 0L;
+    private boolean hasAttacked;
+    private long lastAttackTime;
+    private boolean attackAnimActive;
+    private long attackAnimationEndTime;
+    private boolean deathStarted;
+    private long deathAnimationStartTime;
 
     private boolean moving = false;
 
@@ -81,38 +85,40 @@ public class AttackCreep extends Creep {
     }
 
     private void tryBite(Player player, long now) {
-        if (now < nextAttackTime) {
+        if (hasAttacked && now - lastAttackTime < ATTACK_COOLDOWN_NANOS) {
             return;
         }
 
         attack(player);
         SoundService.play(SoundId.ENEMY_CREEP_AGGRO);
 
-        nextAttackTime = now + ATTACK_COOLDOWN_NANOS;
+        hasAttacked = true;
+        lastAttackTime = now;
+        attackAnimActive = true;
         attackAnimationEndTime = now + ATTACK_ANIMATION_NANOS;
     }
 
-   @Override
-public void takeDamage(int damage) {
-    if (damage <= 0 || isDead()) {
-        return;
+    @Override
+    public void takeDamage(int damage) {
+        if (damage <= 0 || isDead()) {
+            return;
+        }
+
+        super.takeDamage(damage);
+
+        if (isDead()) {
+            deathStarted = true;
+            deathAnimationStartTime = System.nanoTime();
+            moving = false;
+            attackAnimActive = false;
+            SoundService.play(SoundId.ENEMY_DEATH);
+        }
     }
 
-    super.takeDamage(damage);
-
-    if (isDead()) {
-        deathAnimationEndTime = System.nanoTime() + DEATH_ANIMATION_NANOS;
-
-        moving = false;
-        attackAnimationEndTime = 0L;
-        SoundService.play(SoundId.ENEMY_DEATH);
+    @Override
+    public String getSpriteKey() {
+        return "attack_creep";
     }
-}
-
-   @Override
-public String getSpriteKey() {
-    return "attack_creep";
-}
 
     @Override
     public String getAnimState() {
@@ -126,21 +132,38 @@ public String getSpriteKey() {
             return "hurt";
         }
 
-        if (now < attackAnimationEndTime) {
+        if (attackAnimActive && now - attackAnimationEndTime < 0L) {
             return "attack";
         }
+        attackAnimActive = false;
 
         return moving ? "run" : "idle";
     }
 
-       // Kiß╗âm tra hoß║ít ß║únh chß║┐t c├▓n ─æang ph├ít hay kh├┤ng
-    public boolean isPlayingDeathAnimation() {
-    return isDead()
-            && deathAnimationEndTime > 0L
-            && System.nanoTime() < deathAnimationEndTime;
+    @Override
+    public int getAnimFrameDurationMs(String state) {
+        return "death".equals(state) ? DEATH_FRAME_DURATION_MS : super.getAnimFrameDurationMs(state);
     }
-@Override
-public boolean isRemovable() {
-    return isDead() && !isPlayingDeathAnimation();
-}
+
+    @Override
+    public int resolveAnimFrameIndex(String state, int frameCount) {
+        if ("death".equals(state) && frameCount > 1 && deathStarted) {
+            long elapsedMs = Math.max(0L, (System.nanoTime() - deathAnimationStartTime) / 1_000_000L);
+            int frame = (int) (elapsedMs / DEATH_FRAME_DURATION_MS);
+            return Math.min(frame, frameCount - 1);
+        }
+        return super.resolveAnimFrameIndex(state, frameCount);
+    }
+
+    // Kiểm tra hoạt ảnh chết còn đang phát hay không
+    public boolean isPlayingDeathAnimation() {
+        return isDead()
+                && deathStarted
+                && System.nanoTime() - deathAnimationStartTime < DEATH_ANIMATION_NANOS;
+    }
+
+    @Override
+    public boolean isRemovable() {
+        return isDead() && !isPlayingDeathAnimation();
+    }
 }
