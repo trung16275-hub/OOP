@@ -57,15 +57,13 @@ public final class Faceling extends Creep {
 
     @Override
     public void updateBehavior(Player player, Room room) {
-        if (player == null || player.isDead() || isDead() || isStaggered()) {
+        if (player == null || player.isDead() || isDead() || isStaggered() || isInRoomEntryGrace()) {
             moving = false;
             return;
         }
 
         moving = false;
-        double dx = player.getCenterX() - getCenterX();
-        double dy = player.getCenterY() - getCenterY();
-        double distance = Math.hypot(dx, dy);
+        double distance = distanceTo(player);
 
         if (!aggressive && distance > DETECTION_RANGE) {
             return;
@@ -78,7 +76,7 @@ public final class Faceling extends Creep {
         }
 
         if (distance > 0.0) {
-            moving = moveAndTrack(dx / distance, dy / distance, room);
+            moving = chaseAndTrack(player, room);
         }
     }
 

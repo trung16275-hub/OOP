@@ -177,6 +177,13 @@ public final class Floor3LayoutBuilder {
     /** Populates Floor 3 office architecture, furniture containers, and anomaly dressing. */
     public static List<Point> applyLayout(Room room, Random rand,
                                         AmmoPickup.Kind ammoKind, WorldMap worldMap) {
+        return applyLayout(room, rand, ammoKind, worldMap, new ArrayList<>(List.of("shift_log", "lost_memo")));
+    }
+
+    /** Populates Floor 3 office architecture using a shared floor-wide {@code remainingNotes} pool. */
+    public static List<Point> applyLayout(Room room, Random rand,
+                                        AmmoPickup.Kind ammoKind, WorldMap worldMap,
+                                        List<String> remainingNotes) {
         List<Point> pickupAnchors = new ArrayList<>();
         if (room == null) {
             return pickupAnchors;
@@ -206,10 +213,10 @@ public final class Floor3LayoutBuilder {
                 room.addProp(prop);
                 if (ch == 'D' || ch == 'C') {
                     String openSprite = prop.spriteKey().replace(".png", "_open.png");
-                    LootTable.addContainerPickup(room, prop, openSprite, rand, ammoKind);
+                    LootTable.addContainerPickup(room, prop, openSprite, rand, ammoKind, remainingNotes, true);
                 } else if (ch == 'G' && prop.spriteKey().endsWith("/trash_can_overflowing.png")) {
                     LootTable.addContainerPickup(room, prop, "/floor3/props_addon/trash_can_searched.png",
-                            rand, ammoKind);
+                            rand, ammoKind, remainingNotes, true);
                 }
                 if (ch == 'D') {
                     addPairedDeskDressing(room, prop, rand);

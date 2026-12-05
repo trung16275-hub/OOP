@@ -83,7 +83,7 @@ public final class ExperimentController implements FloorMechanic {
 
     @Override
     public boolean spawnsFloorLoadout() {
-        return false;
+        return true;
     }
 
     @Override
@@ -120,7 +120,7 @@ public final class ExperimentController implements FloorMechanic {
     @Override
     public String getInteractionPrompt(WorldMap world, Room room, Rectangle playerBounds) {
         if (room == exitRoom && terminal.isNear(playerBounds) && !terminal.isUnlocked()) {
-            return carryingKey ? "C?m ch?a kh?a" : "C?n m?t ch?a kh?a ?? c?m";
+            return carryingKey ? "Cắm chìa khóa" : "Cần một chìa khóa để cắm";
         }
         return null;
     }
@@ -128,7 +128,7 @@ public final class ExperimentController implements FloorMechanic {
     @Override
     public String getPickupPrompt(Pickup pickup) {
         if (pickup instanceof Floor3KeyPickup && carryingKey) {
-            return "B?n ?ang mang m?t ch?a kh?a";
+            return "Bạn đang mang một chìa khóa";
         }
         return FloorMechanic.super.getPickupPrompt(pickup);
     }
@@ -171,6 +171,7 @@ public final class ExperimentController implements FloorMechanic {
                 enemy.setY(spawn.y);
                 room.addEnemy(enemy);
                 room.setCleared(false);
+                room.closeDoors();
                 return true;
             }
         }
@@ -181,6 +182,7 @@ public final class ExperimentController implements FloorMechanic {
             enemy.setY(center.y);
             fallbackRoom.addEnemy(enemy);
             fallbackRoom.setCleared(false);
+            fallbackRoom.closeDoors();
             return true;
         }
         return false;

@@ -5,14 +5,9 @@ import audio.SoundService;
 import game.GameClock;
 import map.Room;
 import model.Combatant;
-import model.pickup.AmmoPickup;
-import model.pickup.BandagePickup;
 import model.pickup.Pickup;
-import model.pickup.WeaponPickup;
-import model.weapon.AlmondWater;
 import model.player.Player;
 
-import java.awt.Point;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.ThreadLocalRandom;
@@ -39,11 +34,6 @@ public class Howler extends Creep {
     private static final int DEATH_FRAME_COUNT = 4;
     private static final int DEATH_FRAME_DURATION_MS = 110;
     private static final long DEATH_ANIMATION_NANOS = (long) DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_MS * 1_000_000L;
-    private static final double AMMO_DROP_CHANCE = 0.40;
-    private static final double BANDAGE_DROP_CHANCE = 0.25;
-    private static final double ALMOND_WATER_DROP_CHANCE = 0.15;
-    private static final int MIN_AMMO_DROP = 10;
-    private static final int MAX_AMMO_DROP = 15;
 
     private final boolean keyAmbush;
     private boolean darknessStunned;
@@ -217,22 +207,6 @@ public class Howler extends Creep {
     }
 
     List<Pickup> createDeathDrops(Room room, Random rng) {
-        double roll = rng.nextDouble();
-        double bandageCutoff = AMMO_DROP_CHANCE + BANDAGE_DROP_CHANCE;
-        if (roll >= bandageCutoff + ALMOND_WATER_DROP_CHANCE) {
-            return List.of();
-        }
-        int dropHeight = roll < bandageCutoff ? 30 : 32;
-        Point spot = room != null
-                ? room.findDropPosition(getCenterX(), getCenterY(), 32, dropHeight, false)
-                : new Point((int) Math.round(getCenterX() - 16), (int) Math.round(getCenterY() - dropHeight / 2.0));
-        if (roll < AMMO_DROP_CHANCE) {
-            int rounds = MIN_AMMO_DROP + rng.nextInt(MAX_AMMO_DROP - MIN_AMMO_DROP + 1);
-            return List.of(new AmmoPickup(spot.x, spot.y, rounds, AmmoPickup.Kind.PISTOL));
-        }
-        if (roll < bandageCutoff) {
-            return List.of(new BandagePickup(spot.x, spot.y));
-        }
-        return List.of(new WeaponPickup(spot.x, spot.y, AlmondWater.SPRITE_PATH, new AlmondWater(1)));
+        return CreepLootHelper.createDrops(this, room, getLootTier(), getDropAmmoKind(), rng);
     }
 }

@@ -8,9 +8,9 @@ import model.player.Player;
 
 public class AttackCreep extends Creep {
 
-    private static final int MAX_HP = 30;
+    private static final int MAX_HP = 65;
     private static final int SPEED = 3;
-    private static final int DAMAGE = 5;
+    private static final int DAMAGE = 11;
 
     private static final double DETECTION_RANGE = 250.0;
 
@@ -39,16 +39,7 @@ public class AttackCreep extends Creep {
         }
 
         long now = GameClock.nanos();
-        if (isStaggered()) {
-            moving = false;
-            return;
-        }
-
-        double dx = player.getCenterX() - getCenterX();
-        double dy = player.getCenterY() - getCenterY();
-        double distance = Math.hypot(dx, dy);
-
-        if (distance > DETECTION_RANGE) {
+        if (isStaggered() || !canDetect(player)) {
             moving = false;
             return;
         }
@@ -61,7 +52,7 @@ public class AttackCreep extends Creep {
             return;
         }
 
-        moving = distance > 0 && moveAndTrack(dx / distance, dy / distance, room);
+        moving = chaseAndTrack(player, room);
     }
 
     private void tryBite(Player player, long now) {

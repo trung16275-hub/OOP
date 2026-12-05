@@ -10,6 +10,7 @@ import model.floor.FloorMechanic;
 import model.note.EnemyNote;
 import model.pickup.Pickup;
 import model.player.Player;
+import model.weapon.AlmondWater;
 import model.weapon.Weapon;
 import screens.AssetLoader;
 
@@ -54,6 +55,7 @@ public final class HudRenderer {
                 renderInfectionWarningBorder(g2);
             }
             renderPlayerStats(g2, player);
+            renderWeaponHotbar(g2, player);
             FloorMechanic.ProgressHudView customHud = mechanic != null ? mechanic.getProgressHudView(room) : null;
             if (customHud != null) {
                 renderCustomProgressHud(g2, customHud);
@@ -340,6 +342,57 @@ public final class HudRenderer {
                     (int) ((dashBarWidth - 4) * dashProgress), dashBarHeight - 4, 5, 5);
         } finally {
             hud.dispose();
+        }
+    }
+
+    private static void renderWeaponHotbar(Graphics2D g2, Player player) {
+        int slotW = 46;
+        int slotH = 34;
+        int gap = 4;
+        int startX = 12;
+        int startY = MainGame.WINDOW_HEIGHT - slotH - 12;
+
+        String[] labels = {"Gậy", "Pist", "Shot", "AK47", "Nước"};
+        Weapon current = player.getCurrentWeapon();
+
+        Graphics2D bar = (Graphics2D) g2.create();
+        try {
+            bar.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            for (int i = 0; i < labels.length; i++) {
+                int slotNum = i + 1;
+                Weapon owned = player.getWeaponForSlot(slotNum);
+                boolean active = owned != null && owned == current;
+                int x = startX + i * (slotW + gap);
+
+                bar.setColor(active ? new Color(46, 72, 42, 220)
+                        : (owned != null ? new Color(24, 22, 20, 195) : new Color(18, 16, 16, 125)));
+                bar.fillRoundRect(x, startY, slotW, slotH, 6, 6);
+
+                bar.setColor(active ? new Color(125, 232, 130)
+                        : (owned != null ? new Color(165, 152, 122, 145) : new Color(80, 75, 70, 90)));
+                bar.setStroke(new BasicStroke(active ? 1.8f : 1.0f));
+                bar.drawRoundRect(x, startY, slotW, slotH, 6, 6);
+
+                bar.setFont(new Font(Font.MONOSPACED, Font.BOLD, 10));
+                bar.setColor(active ? new Color(160, 255, 160)
+                        : (owned != null ? new Color(215, 196, 150) : new Color(115, 110, 105)));
+                bar.drawString(String.valueOf(slotNum), x + 4, startY + 11);
+
+                bar.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10));
+                bar.setColor(owned != null ? Color.WHITE : new Color(115, 110, 105));
+                bar.drawString(labels[i], x + 15, startY + 11);
+
+                if (owned != null) {
+                    String badge = owned instanceof AlmondWater bottle
+                            ? bottle.getUsesLeft() + "/" + AlmondWater.MAX_USES
+                            : (owned.getAmmoHudText() != null ? owned.getAmmoHudText() : "∞");
+                    bar.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 9));
+                    bar.setColor(active ? new Color(220, 250, 200) : new Color(195, 195, 185));
+                    bar.drawString(badge, x + 5, startY + 27);
+                }
+            }
+        } finally {
+            bar.dispose();
         }
     }
 

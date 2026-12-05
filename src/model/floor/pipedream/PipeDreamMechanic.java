@@ -29,13 +29,20 @@ public final class PipeDreamMechanic implements FloorMechanic {
         if (GameClock.isClockPaused()) {
             return;
         }
-        if (player == null || player.isDead()) {
+        if (world == null || player == null || player.isDead()) {
             if (player != null) {
                 player.getMovementEffects().removeSlow(INFECTION_SLOW_SOURCE);
             }
             return;
         }
-        updateInfection(player, seconds);
+        Room currentRoom = world.getCurrentRoom();
+        boolean pauseInfection = world.isFloorCleared()
+                || (currentRoom != null && currentRoom.getRoomType() == Room.RoomType.SPAWN);
+        if (pauseInfection) {
+            player.getMovementEffects().removeSlow(INFECTION_SLOW_SOURCE);
+        } else {
+            updateInfection(player, seconds);
+        }
         updateSteamHazards(world, player, seconds);
     }
 

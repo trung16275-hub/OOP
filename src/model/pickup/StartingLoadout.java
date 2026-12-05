@@ -4,6 +4,7 @@ import map.FloorTheme;
 import model.player.Player;
 import model.prop.RoomProp;
 import model.weapon.AlmondWater;
+import model.weapon.AmmoKind;
 import model.weapon.Weapon;
 import model.weapon.firearm.Ak47;
 import model.weapon.firearm.Firearm;
@@ -11,6 +12,7 @@ import model.weapon.firearm.Pistol;
 import model.weapon.firearm.Shotgun;
 import model.weapon.melee.Bat;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -46,13 +48,31 @@ public final class StartingLoadout {
             return List.of();
         }
         if (!hasWeapon(weapons, Firearm.class)) {
+            if (floorLevel == FloorTheme.LEVEL_3_OFFICE.getFloorLevel() && !hasWeapon(weapons, AlmondWater.class)) {
+                List<Pickup> drops = new ArrayList<>(createFirearmPickups(player, floorLevel));
+                drops.add(new WeaponPickup((int) player.getX() + 56, (int) player.getY() + 10,
+                        AlmondWater.SPRITE_PATH, new AlmondWater(2)));
+                return drops;
+            }
             return createFirearmPickups(player, floorLevel);
         }
-        if (floorLevel == FloorTheme.LEVEL_2_PIPEDREAM.getFloorLevel() && hasWeapon(weapons, Shotgun.class)) {
-            return List.of(createFloorAmmoPickup(player, AmmoPickup.Kind.SHOTGUN));
+        if (floorLevel == FloorTheme.LEVEL_2_PIPEDREAM.getFloorLevel()) {
+            AmmoPickup.Kind kind = hasWeapon(weapons, Shotgun.class)
+                    ? AmmoPickup.Kind.SHOTGUN
+                    : AmmoPickup.Kind.PISTOL;
+            return List.of(createFloorAmmoPickup(player, kind));
         }
-        if (floorLevel == FloorTheme.LEVEL_3_OFFICE.getFloorLevel() && hasWeapon(weapons, Ak47.class)) {
-            return List.of(createFloorAmmoPickup(player, AmmoPickup.Kind.AK47));
+        if (floorLevel == FloorTheme.LEVEL_3_OFFICE.getFloorLevel()) {
+            List<Pickup> drops = new ArrayList<>();
+            AmmoPickup.Kind kind = hasWeapon(weapons, Ak47.class)
+                    ? AmmoPickup.Kind.AK47
+                    : (hasWeapon(weapons, Shotgun.class) ? AmmoPickup.Kind.SHOTGUN : AmmoPickup.Kind.PISTOL);
+            drops.add(createFloorAmmoPickup(player, kind));
+            if (!hasWeapon(weapons, AlmondWater.class)) {
+                drops.add(new WeaponPickup((int) player.getX() + 56, (int) player.getY() + 10,
+                        AlmondWater.SPRITE_PATH, new AlmondWater(2)));
+            }
+            return drops;
         }
         return List.of();
     }
@@ -66,7 +86,12 @@ public final class StartingLoadout {
     public static Pickup createFloorAmmoPickup(Player player, AmmoPickup.Kind kind) {
         int x = (int) player.getX() + player.getWidth() + AMMO_OFFSET_X;
         int y = (int) player.getY() + player.getHeight() + AMMO_OFFSET_Y;
-        return new AmmoPickup(x, y, kind);
+        int rounds = switch (kind) {
+            case PISTOL -> 12;
+            case SHOTGUN -> 6;
+            case AK47 -> 20;
+        };
+        return new AmmoPickup(x, y, rounds, kind);
     }
 
     public static List<Pickup> createFirearmPickups(Player player, int floorLevel) {

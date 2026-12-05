@@ -62,8 +62,11 @@ public class Deathmoth extends Creep {
         }
 
         if (distance < MIN_DISTANCE && distance > 0.001) {
-            moving = moveAndTrack(-dx / distance, -dy / distance, room);
-            return;
+            double retreatX = -dx / distance;
+            double retreatY = -dy / distance;
+            moving = moveAndTrack(retreatX, retreatY, room)
+                    || moveAndTrack(-retreatY, retreatX, room)
+                    || moveAndTrack(retreatY, -retreatX, room);
         }
 
         tryPoisonAttack(player);

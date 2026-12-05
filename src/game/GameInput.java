@@ -56,6 +56,15 @@ public interface GameInput {
     boolean consumeWeaponSwitchPress();
 
     /**
+     * Consumes a pending direct weapon hotbar key ({@code 1..5}), or {@code -1} if none.
+     *
+     * @return requested 1-based slot number or {@code -1}
+     */
+    default int consumeWeaponSlotPress() {
+        return -1;
+    }
+
+    /**
      * Consumes a pending reload edge trigger.
      *
      * @return {@code true} if reload was pressed since the previous poll

@@ -4,6 +4,7 @@ import audio.SoundId;
 import audio.SoundService;
 import game.GameClock;
 import map.Room;
+import map.RoomPhysics;
 import model.CombatTelegraph;
 import model.Combatant;
 import model.player.Player;
@@ -60,6 +61,11 @@ public class ScaldHound extends Creep {
     }
 
     @Override
+    protected LootTier getLootTier() {
+        return LootTier.HEAVY;
+    }
+
+    @Override
     public void updateBehavior(Player player, Room room) {
         if (player == null || player.isDead() || isDead() || isStaggered()) {
             moving = false;
@@ -73,7 +79,7 @@ public class ScaldHound extends Creep {
 
         if (telegraphingSteam) {
             if (now - steamTelegraphStartNanos >= STEAM_TELEGRAPH_NANOS) {
-                executeSteamBurst(player);
+                executeSteamBurst(player, room);
                 telegraphingSteam = false;
                 pouncing = true;
                 pounceEndTimeNanos = now + POUNCE_DURATION_NANOS;
@@ -127,14 +133,16 @@ public class ScaldHound extends Creep {
         moving = chaseAndTrack(player, room);
     }
 
-    private void executeSteamBurst(Player player) {
+    private void executeSteamBurst(Player player, Room room) {
         SoundService.play(SoundId.ENEMY_ACID_SPIT);
         double dx = player.getCenterX() - getCenterX();
         double dy = player.getCenterY() - getCenterY();
         double dist = Math.hypot(dx, dy);
         if (dist <= STEAM_CONE_RANGE && dist > 0.001) {
             double dot = (dx / dist) * steamDirX + (dy / dist) * steamDirY;
-            if (dot >= Math.cos(STEAM_CONE_HALF_ANGLE_RAD)) {
+            if (dot >= Math.cos(STEAM_CONE_HALF_ANGLE_RAD)
+                    && RoomPhysics.hasLineOfSight(
+                            room, getCenterX(), getCenterY(), player.getCenterX(), player.getCenterY())) {
                 player.takeDamage(getBaseDamage(), this);
                 player.getMovementEffects().applySlow(this, STEAM_SLOW_MULTIPLIER, STEAM_SLOW_NANOS);
             }

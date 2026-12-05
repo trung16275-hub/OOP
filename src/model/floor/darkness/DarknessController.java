@@ -23,8 +23,8 @@ import java.util.Random;
  */
 public final class DarknessController implements FloorMechanic {
     private static final int APPLICABLE_FLOOR = FloorTheme.LEVEL_0_LOBBY.getFloorLevel();
-    private static final int NORMAL_MIN_SECONDS = 15;
-    private static final int NORMAL_MAX_SECONDS = 18;
+    private static final int NORMAL_MIN_SECONDS = 17;
+    private static final int NORMAL_MAX_SECONDS = 20;
     private static final double WARNING_SECONDS = 4.0;
     private static final double DARKNESS_SECONDS = 5.0;
     private static final double RECOVERY_SECONDS = 1.0;
@@ -294,6 +294,9 @@ public final class DarknessController implements FloorMechanic {
     public float getRoomPower() {
         if (state == DarknessState.DARKNESS) {
             return 0f;
+        }
+        if (state == DarknessState.RECOVERY) {
+            return duration <= 0.0 ? 1f : (float) Math.max(0.0, Math.min(1.0, elapsed / duration));
         }
         if (state != DarknessState.WARNING) {
             return 1f;

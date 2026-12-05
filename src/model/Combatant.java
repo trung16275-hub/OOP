@@ -34,6 +34,22 @@ public abstract class Combatant {
         boolean execute(Room room, Consumer<Projectile> spawnProjectile);
     }
 
+    /**
+     * Checks whether an actor's collision checks should skip other living combatants
+     * (e.g., player dashing cleanly past enemies).
+     */
+    public boolean ignoresCombatantCollision() {
+        return false;
+    }
+
+    /** Resets active action cooldown to {@code delayNanos} from now (used when swapping weapons). */
+    protected final void resetActionCooldown(long delayNanos) {
+        pendingAction = null;
+        pendingCooldownNanos = 0L;
+        lastActionNanos = GameClock.nanos();
+        actionCooldownNanos = Math.max(0L, delayNanos);
+    }
+
     protected final boolean requestAction(long cooldownNanos, Action action) {
         if (isDead() || pendingAction != null
                 || (actionCooldownNanos > 0 && GameClock.nanos() - lastActionNanos < actionCooldownNanos)) {
@@ -208,15 +224,26 @@ protected void onDamaged() {
         }
 
         for (int pixel = 0; pixel < KNOCKBACK_PIXELS; pixel++) {
-            Rectangle bounds = getMovementBounds(x + stepX, y + stepY);
-            if (bounds.x < 0 || bounds.y < 0
-                    || bounds.x + bounds.width > room.getWidth() * Room.TILE_SIZE
-                    || bounds.y + bounds.height > room.getHeight() * Room.TILE_SIZE
-                    || room.checkCollision(bounds) || room.checkCombatantCollision(this, bounds)) {
+            boolean moved = false;
+            if (Math.abs(stepX) > 1e-6) {
+                Rectangle boxX = getMovementBounds(x + stepX, y);
+                if (!room.checkCollision(boxX)
+                        && (ignoresCombatantCollision() || !room.checkCombatantCollision(this, boxX))) {
+                    x += stepX;
+                    moved = true;
+                }
+            }
+            if (Math.abs(stepY) > 1e-6) {
+                Rectangle boxY = getMovementBounds(x, y + stepY);
+                if (!room.checkCollision(boxY)
+                        && (ignoresCombatantCollision() || !room.checkCombatantCollision(this, boxY))) {
+                    y += stepY;
+                    moved = true;
+                }
+            }
+            if (!moved) {
                 break;
             }
-            x += stepX;
-            y += stepY;
         }
     }
 
@@ -255,13 +282,15 @@ protected void onDamaged() {
     private void moveStep(double dx, double dy, Room room) {
         double stepX = dx * speed;
         Rectangle boxX = getMovementBounds(x + stepX, y);
-        if (!room.checkCollision(boxX) && !room.checkCombatantCollision(this, boxX)) {
+        if (!room.checkCollision(boxX)
+                && (ignoresCombatantCollision() || !room.checkCombatantCollision(this, boxX))) {
             x += stepX;
         }
 
         double stepY = dy * speed;
         Rectangle boxY = getMovementBounds(x, y + stepY);
-        if (!room.checkCollision(boxY) && !room.checkCombatantCollision(this, boxY)) {
+        if (!room.checkCollision(boxY)
+                && (ignoresCombatantCollision() || !room.checkCombatantCollision(this, boxY))) {
             y += stepY;
         }
     }

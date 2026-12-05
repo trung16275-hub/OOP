@@ -87,6 +87,11 @@ public record AmmoPickup(RoomProp prop, int rounds, Kind kind) implements Pickup
                 return added == rounds ? null : new AmmoPickup(prop, rounds - added, kind);
             }
         }
+        int stashed = player != null ? player.addStashedAmmo(targetKind, rounds) : 0;
+        if (stashed > 0) {
+            SoundService.play(SoundId.INTERACT_PICKUP);
+            return stashed == rounds ? null : new AmmoPickup(prop, rounds - stashed, kind);
+        }
         return this;
     }
 }

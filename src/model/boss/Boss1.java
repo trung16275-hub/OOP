@@ -17,18 +17,18 @@ import java.util.List;
 public class Boss1 extends Boss {
 
     private static final String DEFAULT_NAME = "The Fluorescent Sovereign";
-    private static final int DEFAULT_MAX_HP = 210;
+    private static final int DEFAULT_MAX_HP = 320;
     private static final int DEFAULT_SPEED = 3;
     private static final int DEFAULT_BASE_DAMAGE = 30;
     private static final double DEFAULT_DETECTION_RANGE = 900;
-    private static final double DEFAULT_HITBOX_RADIUS = 60;
+    private static final double DEFAULT_HITBOX_RADIUS = 76;
     private static final int DEFAULT_WIDTH = 180;
     private static final int DEFAULT_HEIGHT = 180;
 
     // Skill 1: Lao tới
-    private static final double DASH_MIN_RANGE = 150;
-    private static final double DASH_MAX_RANGE = 250;
-    private static final double DASH_PREVIEW_LENGTH = 240.0;
+    private static final double DASH_MIN_RANGE = 130;
+    private static final double DASH_MAX_RANGE = 420;
+    private static final double DASH_PREVIEW_LENGTH = 260.0;
     private static final long DASH_WINDUP_NANOS = 600_000_000L;
     private static final long ENRAGED_DASH_WINDUP_NANOS = 500_000_000L;
     private static final long DASH_DURATION = 350_000_000L;
@@ -106,9 +106,24 @@ public class Boss1 extends Boss {
 
     @Override
     public void onRoomEntered() {
+        super.onRoomEntered();
         if (!isDead()) {
             SoundService.play(SoundId.BOSS1_ROAR);
         }
+    }
+
+    @Override
+    public boolean isWithinHitbox(Player player) {
+        if (super.isWithinHitbox(player)) {
+            return true;
+        }
+        Rectangle bodyBounds = new Rectangle(
+                (int) Math.round(getX() + 14),
+                (int) Math.round(getY() + 12),
+                Math.max(1, getWidth() - 28),
+                Math.max(1, getHeight() - 10)
+        );
+        return player != null && bodyBounds.intersects(player.getHurtBounds());
     }
 
     @Override
@@ -308,15 +323,13 @@ public class Boss1 extends Boss {
                 lockedDirY * DASH_SPEED_MULTIPLIER,
                 room
         );
-        if (Math.hypot(getX() - oldX, getY() - oldY) < 0.5) {
-            enterRecover(now, WALL_SLAM_RECOVER_NANOS);
-            return;
-        }
-
-        // Chỉ gây sát thương một lần
         if (!dashHit && isWithinHitbox(player)) {
             player.takeDamage(DASH_DAMAGE, this);
             dashHit = true;
+        }
+        if (Math.hypot(getX() - oldX, getY() - oldY) < 0.5) {
+            enterRecover(now, WALL_SLAM_RECOVER_NANOS);
+            return;
         }
     }
 

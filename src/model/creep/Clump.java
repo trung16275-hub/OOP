@@ -4,8 +4,12 @@ import audio.SoundId;
 import audio.SoundService;
 import game.GameClock;
 import map.Room;
+import map.RoomPhysics;
+import model.CombatTelegraph;
 import model.Combatant;
 import model.player.Player;
+
+import java.util.List;
 
 /**
  * Floor 2 & 3 ambush trapper: remains dormant until approached or damaged, then whip-grabs and slows.
@@ -21,6 +25,7 @@ public class Clump extends Creep {
     private static final double GRAB_RANGE = 85.0;
     private static final double HITBOX_RADIUS = 24.0;
 
+    private static final long GRAB_TELEGRAPH_NANOS = 350_000_000L;
     private static final long GRAB_COOLDOWN_NANOS = 2_600_000_000L;
     private static final long GRAB_SLOW_NANOS = 1_200_000_000L;
     private static final double GRAB_SLOW_MULTIPLIER = 0.45;
@@ -33,6 +38,8 @@ public class Clump extends Creep {
     private boolean awakened;
     private boolean hasGrabbed;
     private long lastGrabTimeNanos;
+    private boolean grabTelegraphing;
+    private long grabTelegraphStartNanos;
     private long attackAnimationEndMs;
     private boolean moving;
 
@@ -42,19 +49,40 @@ public class Clump extends Creep {
         setHeight(58);
     }
 
+    @Override
+    protected LootTier getLootTier() {
+        return LootTier.HEAVY;
+    }
+
     public boolean isAwakened() {
         return awakened;
     }
 
     @Override
     public void updateBehavior(Player player, Room room) {
-        if (player == null || player.isDead() || isDead() || isStaggered()) {
+        if (player == null || player.isDead() || isDead() || isStaggered() || isInRoomEntryGrace()) {
             moving = false;
+            grabTelegraphing = false;
             return;
         }
 
         moving = false;
         double distance = distanceTo(player);
+        long now = GameClock.nanos();
+
+        if (grabTelegraphing) {
+            if (now - grabTelegraphStartNanos >= GRAB_TELEGRAPH_NANOS) {
+                grabTelegraphing = false;
+                hasGrabbed = true;
+                lastGrabTimeNanos = now;
+                if (distance <= GRAB_RANGE && RoomPhysics.hasLineOfSight(
+                        room, getCenterX(), getCenterY(), player.getCenterX(), player.getCenterY())) {
+                    attack(player);
+                    attackAnimationEndMs = GameClock.millis() + ATTACK_ANIMATION_MS;
+                }
+            }
+            return;
+        }
 
         if (!awakened) {
             if (distance <= AMBUSH_RANGE) {
@@ -70,13 +98,13 @@ public class Clump extends Creep {
         }
 
         faceToward(player);
-        long now = GameClock.nanos();
 
-        if (distance <= GRAB_RANGE && (!hasGrabbed || now - lastGrabTimeNanos >= GRAB_COOLDOWN_NANOS)) {
-            attack(player);
-            hasGrabbed = true;
-            lastGrabTimeNanos = now;
-            attackAnimationEndMs = GameClock.millis() + ATTACK_ANIMATION_MS;
+        if (distance <= GRAB_RANGE
+                && (!hasGrabbed || now - lastGrabTimeNanos >= GRAB_COOLDOWN_NANOS)
+                && RoomPhysics.hasLineOfSight(
+                        room, getCenterX(), getCenterY(), player.getCenterX(), player.getCenterY())) {
+            grabTelegraphing = true;
+            grabTelegraphStartNanos = now;
             return;
         }
 
@@ -85,6 +113,22 @@ public class Clump extends Creep {
         }
 
         moving = chaseAndTrack(player, room);
+    }
+
+    @Override
+    public List<CombatTelegraph> getTelegraphs() {
+        if (isDead() || !grabTelegraphing) {
+            return List.of();
+        }
+        double progress = Math.min(1.0, Math.max(0.0,
+                (GameClock.nanos() - grabTelegraphStartNanos) / (double) GRAB_TELEGRAPH_NANOS));
+        return List.of(new CombatTelegraph.Circle(
+                getCenterX(),
+                getCenterY(),
+                GRAB_RANGE,
+                progress,
+                false
+        ));
     }
 
     @Override
@@ -106,6 +150,7 @@ public class Clump extends Creep {
             awakened = true;
             SoundService.play(SoundId.ENEMY_CREEP_AGGRO);
         } else if (isDead()) {
+            grabTelegraphing = false;
             startDeathAnimation();
             SoundService.play(SoundId.ENEMY_DEATH);
         }

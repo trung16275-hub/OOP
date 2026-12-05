@@ -71,6 +71,9 @@ public final class RoomPhysics {
         if (room == null || bounds == null) {
             return false;
         }
+        if (mover != null && mover.ignoresCombatantCollision()) {
+            return false;
+        }
         Player player = room.getPlayer();
         if (player != null && player != mover && !player.isDead()
                 && bounds.intersects(player.getMovementBounds())) {
@@ -282,6 +285,27 @@ public final class RoomPhysics {
             }
         }
         return nearest;
+    }
+
+    /**
+     * Checks line-of-sight between two world coordinates against solid tiles and solid props
+     * using 4px stepped probes (stopping shy of solid obstacles).
+     */
+    public static boolean hasLineOfSight(Room room, double x1, double y1, double x2, double y2) {
+        if (room == null) {
+            return true;
+        }
+        double dist = Math.hypot(x2 - x1, y2 - y1);
+        int steps = Math.max(1, (int) Math.ceil(dist / 4.0));
+        for (int i = 1; i < steps; i++) {
+            double t = (double) i / steps;
+            double px = x1 + (x2 - x1) * t;
+            double py = y1 + (y2 - y1) * t;
+            if (checkCollision(room, new Rectangle((int) Math.round(px) - 2, (int) Math.round(py) - 2, 4, 4))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Computes Euclidean distance between two axis-aligned rectangles (0 when intersecting). */

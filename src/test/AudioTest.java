@@ -5,6 +5,7 @@ import audio.AudioManager;
 import audio.SoundEngine;
 import audio.SoundId;
 import audio.SoundService;
+import game.GameClock;
 import java.util.ArrayList;
 import java.util.List;
 import map.Room;
@@ -119,9 +120,19 @@ public final class AudioTest {
         manager.close();
     }
 
+    private static void advanceSeconds(GameClock clock, double seconds) {
+        int steps = Math.max(1, (int) Math.ceil(seconds / GameClock.MAX_STEP_SECONDS));
+        double dt = seconds / steps;
+        for (int i = 0; i < steps; i++) {
+            clock.advance(dt);
+        }
+    }
+
     private static void testPlayerAndWeaponSoundTriggers() {
         SpySoundEngine spy = new SpySoundEngine();
         SoundService.setEngine(spy);
+        GameClock clock = new GameClock();
+        GameClock.bind(clock);
         try {
             Room room = new Room();
             Player player = new Player();
@@ -131,12 +142,14 @@ public final class AudioTest {
             assert player.startDash(1, 0);
             assert spy.played.contains(SoundId.PLAYER_DASH) : "Expected PLAYER_DASH";
 
+            advanceSeconds(clock, (Player.DASH_DURATION_MS + 50) / 1000.0);
             spy.clear();
-            player.takeDamage(10); // absorbed by 30 default armor
+            player.takeDamage(10); // absorbed by 30 default armor after dash i-frames end
             assert spy.played.contains(SoundId.PLAYER_ARMOR_HIT) : "Expected PLAYER_ARMOR_HIT";
 
+            advanceSeconds(clock, 0.55);
             spy.clear();
-            player.takeDamage(50); // breaks armor and deals HP damage
+            player.takeDamage(50); // breaks armor and deals HP damage after hit i-frames expire
             assert spy.played.contains(SoundId.PLAYER_HURT) : "Expected PLAYER_HURT";
 
             spy.clear();
@@ -189,6 +202,7 @@ public final class AudioTest {
             assert player.isDead();
             assert spy.played.contains(SoundId.PLAYER_DEATH) : "Expected PLAYER_DEATH";
         } finally {
+            GameClock.useSystemClock();
             SoundService.reset();
         }
     }
@@ -236,6 +250,7 @@ public final class AudioTest {
             new LiquidPain(0, 0).collect(player, weapons);
             assert spy.played.contains(SoundId.INTERACT_LIQUID_PAIN) : "Expected INTERACT_LIQUID_PAIN";
         } finally {
+            GameClock.useSystemClock();
             SoundService.reset();
         }
     }
@@ -279,6 +294,7 @@ public final class AudioTest {
             duck.takeDamage(50);
             assert spy.played.contains(SoundId.ENEMY_DUCK_QUACK) : "Expected ENEMY_DUCK_QUACK";
         } finally {
+            GameClock.useSystemClock();
             SoundService.reset();
         }
     }

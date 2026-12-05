@@ -3,9 +3,9 @@ package model.weapon.firearm;
 import model.weapon.AmmoKind;
 
 public class Pistol extends Firearm {
-    private static final int DAMAGE = 15;
+    private static final int DAMAGE = 14;
     private static final int MAGAZINE_SIZE = 15;
-    private static final long SHOT_INTERVAL_MS = 300;
+    private static final long SHOT_INTERVAL_MS = 340;
     private static final long RELOAD_DURATION_MS = 850;
     private static final double BULLET_SPEED_PIXELS_PER_TICK = 10.0;
 

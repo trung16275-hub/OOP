@@ -12,13 +12,20 @@ import model.boss.Boss4;
 import model.boss.boss2.Boss2;
 import model.creep.AttackCreep;
 import model.creep.Clump;
+import model.creep.Creep;
 import model.creep.Deathmoth;
+import model.creep.Duck;
+import model.creep.Faceling;
+import model.creep.Howler;
 import model.creep.ScaldHound;
 import model.creep.Stalker;
 import model.creep.Wretch;
 import model.pickup.AmmoPickup;
+import model.pickup.BandagePickup;
+import model.pickup.KevlarArmorPickup;
 import model.pickup.key.KeyPickup;
 import model.pickup.FirearmPickup;
+import model.pickup.LiquidPain;
 import model.pickup.key.Floor1KeyPickup;
 import model.pickup.key.Floor2KeyPickup;
 import model.pickup.key.Floor3KeyPickup;
@@ -180,16 +187,74 @@ public class MapGenerator {
             if (!spots.isEmpty()) {
                 Point spot = spots.get(rand.nextInt(spots.size()));
                 room.getPickups().add(new Floor1KeyPickup(spot.x, spot.y, map));
-                if (placed == 0) {
-                    Point pistolSpot = RoomPhysics.choosePickupSpot(room, rand);
-                    room.getPickups().add(new FirearmPickup(
-                            new RoomProp("/pickups/weapon/item_pistol.png", pistolSpot.x, pistolSpot.y, 36, 26, false),
-                            new Pistol(true)));
+                if (++placed == map.getKeysRequired()) {
+                    placeFloor1Pistol(map);
+                    return;
                 }
-                if (++placed == map.getKeysRequired()) return;
             }
         }
         throw new IllegalStateException("Không đủ chỗ đặt ba thẻ khóa Floor 1");
+    }
+
+    private void placeFloor1Pistol(WorldMap map) {
+        Room spawn = map.getSpawnRoom();
+        List<Room> adjacentNormal = new ArrayList<>();
+        if (spawn != null) {
+            for (Direction dir : Direction.values()) {
+                Room neighbor = map.getUnlockedNeighbor(spawn, dir);
+                if (neighbor != null && neighbor.getRoomType() == Room.RoomType.NORMAL) {
+                    adjacentNormal.add(neighbor);
+                }
+            }
+        }
+        Collections.shuffle(adjacentNormal, rand);
+        Room target = adjacentNormal.stream().findFirst().orElse(null);
+        if (target == null) {
+            target = map.getRooms().stream()
+                    .filter(room -> room.getRoomType() == Room.RoomType.NORMAL)
+                    .findFirst()
+                    .orElse(null);
+        }
+        if (target == null) {
+            return;
+        }
+        List<Point> spots = target.findFloorPickupSpots();
+        Point pistolSpot = !spots.isEmpty()
+                ? spots.get(rand.nextInt(spots.size()))
+                : RoomPhysics.choosePickupSpot(target, rand);
+        target.getPickups().add(new FirearmPickup(
+                new RoomProp("/pickups/weapon/item_pistol.png", pistolSpot.x, pistolSpot.y, 36, 26, false),
+                new Pistol(true)));
+        placeFloor1Supplies(map, target);
+    }
+
+    private void placeFloor1Supplies(WorldMap map, Room pistolRoom) {
+        List<Room> rooms = new ArrayList<>();
+        for (Room r : map.getRooms()) {
+            if (r.getRoomType() == Room.RoomType.NORMAL && r != pistolRoom) {
+                rooms.add(r);
+            }
+        }
+        if (rooms.isEmpty()) {
+            rooms = map.getRooms().stream()
+                    .filter(r -> r.getRoomType() == Room.RoomType.NORMAL)
+                    .toList();
+            rooms = new ArrayList<>(rooms);
+        }
+        Collections.shuffle(rooms, rand);
+        if (rooms.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < 3; i++) {
+            Room r = rooms.get(i % rooms.size());
+            List<Point> spots = r.findFloorPickupSpots();
+            Point spot = !spots.isEmpty() ? spots.get(rand.nextInt(spots.size())) : RoomPhysics.choosePickupSpot(r, rand);
+            switch (i) {
+                case 0 -> r.getPickups().add(new BandagePickup(spot.x, spot.y));
+                case 1 -> r.getPickups().add(new KevlarArmorPickup(spot.x, spot.y));
+                default -> r.getPickups().add(new AmmoPickup(spot.x, spot.y, 7, AmmoPickup.Kind.PISTOL));
+            }
+        }
     }
 
     private void placeFloor1Notes(WorldMap map) {
@@ -243,8 +308,14 @@ public class MapGenerator {
             Point antidoteSpot = RoomPhysics.choosePickupSpot(room, rand);
             room.getPickups().add(new AntidotePickup(antidoteSpot.x, antidoteSpot.y));
             if (room.getEnemies().isEmpty()) {
-                spawnCreep(room, i % 2 == 0 ? new Wretch() : new Deathmoth());
+                spawnCreep(room, i % 2 == 0 ? new Wretch() : new Deathmoth(), 2);
             }
+        }
+
+        if (!rooms.isEmpty()) {
+            Room stimRoom = rooms.get(rand.nextInt(rooms.size()));
+            Point stimSpot = RoomPhysics.choosePickupSpot(stimRoom, rand);
+            stimRoom.getPickups().add(new LiquidPain(stimSpot.x, stimSpot.y));
         }
 
         List<String> notes = new ArrayList<>(List.of("pipedream_air", "pipedream_pipes",
@@ -266,6 +337,7 @@ public class MapGenerator {
 
     private void placeSteamHazards(WorldMap map) {
         for (Room room : map.getRooms()) {
+            if (room.getRoomType() == Room.RoomType.SPAWN) continue;
             boolean hasKey = room.getPickups().stream().anyMatch(KeyPickup.class::isInstance);
             int ventsPerWall = hasKey ? 2 : 1;
             List<Rectangle> safeAreas = steamSafeAreas(room);
@@ -380,6 +452,7 @@ public class MapGenerator {
         int first = sideWall ? top : left;
         int last = sideWall ? bottom : right;
         int length = (sideWall ? right - left + 1 : bottom - top + 1) * tile;
+        Direction plumeDir = wall.opposite();
         for (int offset = first; offset <= last; offset++) {
             int x = sideWall ? (wall == Direction.WEST ? left : right) : offset;
             int y = sideWall ? offset : (wall == Direction.NORTH ? top : bottom);
@@ -387,12 +460,33 @@ public class MapGenerator {
 
             int nozzleX = x * tile + (wall.getDx() + 1) * tile / 2;
             int nozzleY = y * tile + (wall.getDy() + 1) * tile / 2;
-            SteamHazard hazard = new SteamHazard(nozzleX, nozzleY, wall.opposite(), length, rand.nextLong());
+            int clippedLength = clipSteamLength(room, nozzleX, nozzleY, plumeDir, length);
+            if (clippedLength < Room.TILE_SIZE) continue;
+            SteamHazard hazard = new SteamHazard(nozzleX, nozzleY, plumeDir, clippedLength, rand.nextLong());
             Rectangle plume = hazard.getMaxPlumeBounds();
             if (safeAreas.stream().noneMatch(plume::intersects)) spots.add(hazard);
         }
         Collections.shuffle(spots, rand);
         return spots;
+    }
+
+    private static int clipSteamLength(Room room, int nozzleX, int nozzleY, Direction plumeDir, int maxLength) {
+        int halfWidth = 10; // Matches SteamHazard.PLUME_WIDTH / 2
+        int step = 4;
+        boolean horizontal = plumeDir.getDx() != 0;
+        int safeLength = 0;
+        for (int dist = step; dist <= maxLength; dist += step) {
+            int cx = nozzleX + plumeDir.getDx() * dist;
+            int cy = nozzleY + plumeDir.getDy() * dist;
+            Rectangle frontier = horizontal
+                    ? new Rectangle(Math.min(nozzleX + plumeDir.getDx() * safeLength, cx), cy - halfWidth, step, halfWidth * 2)
+                    : new Rectangle(cx - halfWidth, Math.min(nozzleY + plumeDir.getDy() * safeLength, cy), halfWidth * 2, step);
+            if (room.checkCollision(frontier)) {
+                break;
+            }
+            safeLength = dist;
+        }
+        return safeLength;
     }
 
     private List<Rectangle> steamSafeAreas(Room room) {
@@ -456,6 +550,18 @@ public class MapGenerator {
         }
         if (placed != map.getKeysRequired()) {
             throw new IllegalStateException("Không đủ chỗ đặt khóa an ninh tầng 3");
+        }
+
+        if (!rooms.isEmpty()) {
+            Room stimRoom = rooms.get(rand.nextInt(rooms.size()));
+            List<Point> stimSpots = RoomPhysics.findFloorPickupSpots(stimRoom, 4, 4, false);
+            if (stimSpots.isEmpty()) {
+                stimSpots = stimRoom.findFloorPickupSpots();
+            }
+            if (!stimSpots.isEmpty()) {
+                Point stimSpot = stimSpots.get(rand.nextInt(stimSpots.size()));
+                stimRoom.getPickups().add(new LiquidPain(stimSpot.x, stimSpot.y));
+            }
         }
 
         List<String> noteIds = new ArrayList<>(EXPERIMENT_NOTE_IDS);
@@ -547,62 +653,141 @@ public class MapGenerator {
      * Sinh kẻ thù và Boss vào các phòng.
      */
 
-private void populateEnemies(WorldMap map, int floorLevel) {
-    int creepSpawned = 0;
+    private void populateEnemies(WorldMap map, int floorLevel) {
+        int normalIndex = 0;
 
-    for (Room r : map.getRooms()) {
-        if (r.getRoomType() == Room.RoomType.BOSS) {
-            Enemy boss = switch (floorLevel) {
-                case 1 -> new Boss1();
-                case 2 -> new Boss2();
-                case 3 -> new Boss4();
-                default -> throw new IllegalArgumentException(
-                        "Unsupported floor: " + floorLevel
+        for (Room r : map.getRooms()) {
+            if (r.getRoomType() == Room.RoomType.BOSS) {
+                Enemy boss = switch (floorLevel) {
+                    case 1 -> new Boss1();
+                    case 2 -> new Boss2();
+                    case 3 -> new Boss4();
+                    default -> throw new IllegalArgumentException(
+                            "Unsupported floor: " + floorLevel
+                    );
+                };
+
+                Point bossSpawnPoint = r.getCenterSpawnPosition(
+                        boss.getWidth(), boss.getHeight()
                 );
-            };
+                boss.setX(bossSpawnPoint.x);
+                boss.setY(bossSpawnPoint.y);
 
-            Point bossSpawnPoint = r.getCenterSpawnPosition(
-                    boss.getWidth(), boss.getHeight()
-            );
-            boss.setX(bossSpawnPoint.x);
-            boss.setY(bossSpawnPoint.y);
-
-            r.addEnemy(boss);
-            r.setCleared(false);
-
-        } else if (r.getRoomType() == Room.RoomType.NORMAL) {
-            Enemy creep = switch (floorLevel) {
-                case 2 -> switch (creepSpawned) {
-                    case 0 -> new Wretch();
-                    case 1 -> new Deathmoth();
-                    case 2 -> new ScaldHound();
-                    case 3 -> new Clump();
-                    default -> null;
-                };
-                case 3 -> switch (creepSpawned) {
-                    case 0 -> new AttackCreep();
-                    case 1 -> new Stalker();
-                    case 2 -> new Clump();
-                    default -> null;
-                };
-                default -> null;
-            };
-
-            if (creep != null) {
-                spawnCreep(r, creep);
-                creepSpawned++;
+                r.addEnemy(boss);
+                r.setCleared(false);
+            } else if (r.getRoomType() == Room.RoomType.NORMAL) {
+                List<Enemy> pack = buildCreepPack(floorLevel, normalIndex, r.getRoomSize());
+                normalIndex++;
+                if (pack.isEmpty()) {
+                    r.setCleared(true);
+                } else {
+                    for (Enemy enemy : pack) {
+                        spawnCreep(r, enemy, floorLevel);
+                    }
+                }
             } else {
                 r.setCleared(true);
             }
-
-        } else {
-            r.setCleared(true);
         }
     }
-}
 
-    private void spawnCreep(Room room, Enemy creep) {
-        Point spawnPoint = room.getCenterSpawnPosition(creep.getWidth(), creep.getHeight());
+    private List<Enemy> buildCreepPack(int floorLevel, int normalIndex, Room.RoomSize size) {
+        boolean largeRoom = size == Room.RoomSize.BIG;
+        boolean smallRoom = size == Room.RoomSize.SMALL;
+        List<Enemy> pack = new ArrayList<>();
+
+        switch (floorLevel) {
+            case 1 -> {
+                if (smallRoom && normalIndex % 3 == 2) {
+                    return pack;
+                }
+                switch (normalIndex % 4) {
+                    case 0 -> {
+                        pack.add(new Howler());
+                        if (!smallRoom) pack.add(new AttackCreep());
+                    }
+                    case 1 -> {
+                        pack.add(new AttackCreep());
+                        if (largeRoom) pack.add(new Howler());
+                    }
+                    case 2 -> {
+                        pack.add(new Faceling());
+                        if (largeRoom) pack.add(new Stalker());
+                    }
+                    default -> {
+                        pack.add(new Stalker());
+                        if (!smallRoom) pack.add(new Howler());
+                    }
+                }
+            }
+            case 2 -> {
+                switch (normalIndex % 5) {
+                    case 0 -> {
+                        pack.add(new Wretch());
+                        if (!smallRoom) pack.add(new Deathmoth());
+                    }
+                    case 1 -> {
+                        pack.add(new ScaldHound());
+                        if (!smallRoom) pack.add(new AttackCreep());
+                    }
+                    case 2 -> {
+                        pack.add(new Clump());
+                        if (!smallRoom) pack.add(new Deathmoth());
+                    }
+                    case 3 -> {
+                        pack.add(new Wretch());
+                        if (!smallRoom) pack.add(new ScaldHound());
+                    }
+                    default -> {
+                        pack.add(new Deathmoth());
+                        if (!smallRoom) pack.add(new Clump());
+                    }
+                }
+                if (largeRoom) {
+                    pack.add(normalIndex % 2 == 0 ? new ScaldHound() : new AttackCreep());
+                }
+            }
+            case 3 -> {
+                switch (normalIndex % 5) {
+                    case 0 -> {
+                        pack.add(new AttackCreep());
+                        pack.add(new Faceling());
+                    }
+                    case 1 -> {
+                        pack.add(new Stalker());
+                        pack.add(new Clump());
+                    }
+                    case 2 -> {
+                        pack.add(new Duck());
+                        if (largeRoom) pack.add(new Stalker());
+                    }
+                    case 3 -> {
+                        pack.add(new Wretch());
+                        pack.add(new Faceling());
+                    }
+                    default -> {
+                        pack.add(new Clump());
+                        pack.add(new AttackCreep());
+                    }
+                }
+                if (largeRoom && normalIndex % 5 != 2) {
+                    pack.add(new Stalker());
+                }
+            }
+            default -> {}
+        }
+        return pack;
+    }
+
+    private void spawnCreep(Room room, Enemy creep, int floorLevel) {
+        if (creep instanceof Creep c) {
+            c.setDropAmmoKind(AmmoPickup.Kind.forFloor(floorLevel));
+        }
+        Point center = room.getCenterSpawnPosition(creep.getWidth(), creep.getHeight());
+        Point spawnPoint = room.findFreePosition(creep, center.x, center.y, room.getEnemies());
+        if (spawnPoint == null) {
+            spawnPoint = center;
+        }
         creep.setX(spawnPoint.x);
         creep.setY(spawnPoint.y);
         room.addEnemy(creep);
@@ -612,12 +797,18 @@ private void populateEnemies(WorldMap map, int floorLevel) {
     private void applyRoomLayouts(WorldMap map, int floorLevel) {
         FloorTheme theme = map.getTheme();
         AmmoPickup.Kind ammoKind = AmmoPickup.Kind.forFloor(floorLevel);
+        List<String> floor3Notes = floorLevel == 3
+                ? new ArrayList<>(List.of("shift_log", "lost_memo"))
+                : List.of();
+        if (floorLevel == 3) {
+            Collections.shuffle(floor3Notes, rand);
+        }
 
         for (Room r : map.getRooms()) {
             switch (theme) {
                 case LEVEL_0_LOBBY -> Floor1LayoutBuilder.applyLayout(r, rand, map);
                 case LEVEL_2_PIPEDREAM -> Floor2LayoutBuilder.applyLayout(r, rand, ammoKind, map);
-                case LEVEL_3_OFFICE -> Floor3LayoutBuilder.applyLayout(r, rand, ammoKind, map);
+                case LEVEL_3_OFFICE -> Floor3LayoutBuilder.applyLayout(r, rand, ammoKind, map, floor3Notes);
             }
         }
     }

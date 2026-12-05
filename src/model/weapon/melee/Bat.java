@@ -4,11 +4,11 @@ import audio.SoundId;
 
 /** Baseball bat melee weapon. */
 public class Bat extends MeleeWeapon {
-    private static final int DAMAGE = 15;
+    private static final int DAMAGE = 18;
     private static final int HITBOX_WIDTH = 30;
     private static final int HITBOX_HEIGHT = 44;
     private static final int HITBOX_OVERLAP = 8;
-    private static final long COOLDOWN_NANOS = 450_000_000L;
+    private static final long COOLDOWN_NANOS = 420_000_000L;
 
     public Bat() {
         super("Bat", DAMAGE, HITBOX_WIDTH, HITBOX_HEIGHT, HITBOX_OVERLAP,

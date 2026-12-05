@@ -7,38 +7,52 @@ import map.Room;
 import model.Combatant;
 import model.Enemy;
 import model.lighting.LightSource;
+import model.weapon.AlmondWater;
+import model.weapon.AmmoKind;
 import model.weapon.Weapon;
+import model.weapon.firearm.Ak47;
+import model.weapon.firearm.Pistol;
+import model.weapon.firearm.Shotgun;
+import model.weapon.melee.MeleeWeapon;
 
 import java.awt.Color;
 import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 public class Player extends Combatant {
     public static final int HURT_ANIMATION_DURATION_MS = 320;
+    public static final long INVULNERABILITY_DURATION_MS = 500;
+    public static final long SWAP_DELAY_NANOS = 150_000_000L;
     public static final int DEFAULT_WIDTH = 60;
     public static final int DEFAULT_HEIGHT = 60;
     public static final int MOVEMENT_BOX_X = 15;
     public static final int MOVEMENT_BOX_Y = 20;
     public static final int MOVEMENT_BOX_WIDTH = 30;
     public static final int MOVEMENT_BOX_HEIGHT = 40;
+    public static final int MAX_ARMOR = 100;
 
     private static final String DEFAULT_NAME = "Hero";
     private static final int DEFAULT_MAX_HP = 100;
     private static final int DEFAULT_SPEED = 3;
     private static final int DEFAULT_ARMOR = 30;
-    public static final double DASH_SPEED_MULTIPLIER = 1.7;
-    public static final long DASH_DURATION_MS = 600;
+    public static final double DASH_SPEED_MULTIPLIER = 2.4;
+    public static final long DASH_DURATION_MS = 360;
     private static final long DASH_COOLDOWN_MS = 800;
 
-    private final RelativeBox hurtBox = new RelativeBox(0, 0, 35, 60);
+    private final RelativeBox hurtBox = new RelativeBox(13, 6, 34, 50);
     private final RelativeBox movementHitbox = new RelativeBox(
             MOVEMENT_BOX_X, MOVEMENT_BOX_Y, MOVEMENT_BOX_WIDTH, MOVEMENT_BOX_HEIGHT);
     private final List<Weapon> weapons = new ArrayList<>();
+    private final Map<AmmoKind, Integer> ammoStash = new EnumMap<>(AmmoKind.class);
     private int armor = DEFAULT_ARMOR;
     private int infection;
     private Weapon currentWeapon;
+    private long invulnerableUntilMillis;
+    private long lastAcidDamageNanos;
     private boolean moving;
     private boolean grabbed;
     private boolean stunned;
@@ -156,13 +170,76 @@ public class Player extends Combatant {
         if (weapons.size() < 2) {
             return;
         }
+        int currentIndex = weapons.indexOf(currentWeapon);
+        switchToWeapon(weapons.get((currentIndex + 1) % weapons.size()));
+    }
+
+    /** Returns the carried weapon bound to top-row slot {@code 1..5}, or {@code null} if unowned. */
+    public Weapon getWeaponForSlot(int slot) {
+        Class<? extends Weapon> targetType = switch (slot) {
+            case 1 -> MeleeWeapon.class;
+            case 2 -> Pistol.class;
+            case 3 -> Shotgun.class;
+            case 4 -> Ak47.class;
+            case 5 -> AlmondWater.class;
+            default -> null;
+        };
+        if (targetType == null) {
+            return null;
+        }
+        for (Weapon weapon : weapons) {
+            if (targetType.isInstance(weapon)) {
+                return weapon;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Equips carried weapon assigned to top-row slot 1 (Melee), 2 (Pistol), 3 (Shotgun),
+     * 4 (AK47), or 5 (AlmondWater). Returns {@code false} if unowned or invalid.
+     */
+    public boolean equipWeaponSlot(int slot) {
+        Weapon match = getWeaponForSlot(slot);
+        if (match == null) {
+            return false;
+        }
+        if (match != currentWeapon) {
+            switchToWeapon(match);
+        }
+        return true;
+    }
+
+    private void switchToWeapon(Weapon target) {
         if (currentWeapon != null) {
             currentWeapon.cancelReload();
         }
-        int currentIndex = weapons.indexOf(currentWeapon);
-        equip(weapons.get((currentIndex + 1) % weapons.size()));
+        equip(target);
         stopAttackAnimation();
+        resetActionCooldown(SWAP_DELAY_NANOS);
         SoundService.play(SoundId.WEAPON_SWAP);
+    }
+
+    public int addStashedAmmo(AmmoKind kind, int rounds) {
+        if (kind == null || rounds <= 0) {
+            return 0;
+        }
+        int current = ammoStash.getOrDefault(kind, 0);
+        int added = Math.min(rounds, Integer.MAX_VALUE - current);
+        ammoStash.put(kind, current + added);
+        return added;
+    }
+
+    public int getStashedAmmo(AmmoKind kind) {
+        return kind == null ? 0 : ammoStash.getOrDefault(kind, 0);
+    }
+
+    public int consumeStashedAmmo(AmmoKind kind) {
+        if (kind == null) {
+            return 0;
+        }
+        Integer stored = ammoStash.remove(kind);
+        return stored != null ? stored : 0;
     }
 
     public void resetTransientStates() {
@@ -249,7 +326,7 @@ public class Player extends Combatant {
         dashDirectionY = directionY / length;
         dashStartTime = now;
         dashEndTime = now + DASH_DURATION_MS;
-        nextDashAvailableTime = now + DASH_COOLDOWN_MS;
+        nextDashAvailableTime = dashEndTime + DASH_COOLDOWN_MS;
         stopAttackAnimation();
         if (dashDirectionX != 0) {
             facingLeft = dashDirectionX < 0;
@@ -262,12 +339,25 @@ public class Player extends Combatant {
         return !isMovementLocked() && dashEndTime > 0 && GameClock.millis() < dashEndTime;
     }
 
+    @Override
+    public boolean ignoresCombatantCollision() {
+        return isDashing();
+    }
+
+    public boolean isInvulnerable() {
+        return isDashing() || (invulnerableUntilMillis > 0 && GameClock.millis() < invulnerableUntilMillis);
+    }
+
     public double getDashCooldownProgress() {
         if (nextDashAvailableTime <= 0) {
             return 1.0;
         }
-        long remainingMs = Math.max(0, nextDashAvailableTime - GameClock.millis());
-        return Math.max(0.0, Math.min(1.0, 1.0 - remainingMs / (double) DASH_COOLDOWN_MS));
+        long now = GameClock.millis();
+        if (now < dashEndTime) {
+            return 0.0;
+        }
+        long elapsedAfterDash = Math.max(0L, now - dashEndTime);
+        return Math.max(0.0, Math.min(1.0, elapsedAfterDash / (double) DASH_COOLDOWN_MS));
     }
 
     public long getDashStartTime() {
@@ -318,13 +408,13 @@ public class Player extends Combatant {
     }
 
     public void updateMovement(double moveX, double moveY, Room room) {
+        double multiplier = movementEffects.getSpeedMultiplier();
         if (isMovementLocked()) {
             move(0, 0, room);
         } else if (isDashing()) {
-            move(getDashDirectionX() * DASH_SPEED_MULTIPLIER,
-                    getDashDirectionY() * DASH_SPEED_MULTIPLIER, room);
+            move(getDashDirectionX() * DASH_SPEED_MULTIPLIER * multiplier,
+                    getDashDirectionY() * DASH_SPEED_MULTIPLIER * multiplier, room);
         } else {
-            double multiplier = movementEffects.getSpeedMultiplier();
             move(moveX * multiplier, moveY * multiplier, room);
         }
     }
@@ -353,8 +443,8 @@ public class Player extends Combatant {
     }
 
     public void addArmor(int amount) {
-        if (amount > 0) {
-            armor += Math.min(amount, Integer.MAX_VALUE - armor);
+        if (amount > 0 && armor < MAX_ARMOR) {
+            armor = Math.min(MAX_ARMOR, armor + Math.min(amount, Integer.MAX_VALUE - armor));
         }
     }
 
@@ -391,6 +481,16 @@ public class Player extends Combatant {
         super.takeDamage(getHp());
     }
 
+    /** Enforces a single global cooldown across overlapping acid puddles. */
+    public boolean tryConsumeAcidDamageCooldown(long intervalNanos) {
+        long now = GameClock.nanos();
+        if (lastAcidDamageNanos > 0L && now - lastAcidDamageNanos < intervalNanos) {
+            return false;
+        }
+        lastAcidDamageNanos = now;
+        return true;
+    }
+
     public void equip(Weapon weapon) {
         this.currentWeapon = weapon;
     }
@@ -402,7 +502,9 @@ public class Player extends Combatant {
     public void requestWeaponAttack() {
         Weapon weapon = currentWeapon;
         if (weapon != null) {
-            requestAction(weapon.getAttackCooldownNanos(), (room, spawnProjectile) -> {
+            long effectiveCooldown = Math.max(0L,
+                    Math.round(weapon.getAttackCooldownNanos() / movementEffects.getAttackRateMultiplier()));
+            requestAction(effectiveCooldown, (room, spawnProjectile) -> {
                 boolean attacked = weapon.tryAttack(this, room, spawnProjectile);
                 if (attacked && weapon.usesInteractAnimationOnAttack()) {
                     stopAttackAnimation();
@@ -419,10 +521,11 @@ public class Player extends Combatant {
 
     @Override
     public void takeDamage(int damage) {
-        if (damage <= 0 || isDead()) {
+        if (damage <= 0 || isDead() || isInvulnerable()) {
             return;
         }
         hurtAnimationStartTime = GameClock.millis();
+        invulnerableUntilMillis = hurtAnimationStartTime + INVULNERABILITY_DURATION_MS;
         int absorbed = Math.min(armor, damage);
         armor -= absorbed;
         int hpDamage = damage - absorbed;

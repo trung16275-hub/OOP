@@ -4,18 +4,25 @@ package model.boss.boss2;
 import audio.SoundId;
 import audio.SoundService;
 import game.GameClock;
+import map.Room;
 import model.CombatTelegraph;
 import model.Enemy;
-import model.boss.Boss;
 import model.Projectile;
+import model.RoomEffect;
+import model.boss.Boss;
 import model.pickup.FirearmPickup;
 import model.pickup.Pickup;
 import model.player.Player;
 import model.prop.RoomProp;
 import model.weapon.firearm.Ak47;
-import map.Room;
+
 import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.geom.Point2D;
+import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
+import java.util.function.Consumer;
 
 public class Boss2 extends Boss {
 
@@ -24,11 +31,11 @@ public class Boss2 extends Boss {
     // =========================
 
     private static final String DEFAULT_NAME = "The Boiler Cathedral";
-    private static final int DEFAULT_MAX_HP = 240;
+    private static final int DEFAULT_MAX_HP = 320;
     private static final int DEFAULT_SPEED = 2;
-    private static final int DEFAULT_BASE_DAMAGE = 10;
+    private static final int DEFAULT_BASE_DAMAGE = 12;
     private static final double DEFAULT_DETECTION_RANGE = 900;
-    private static final double DEFAULT_HITBOX_RADIUS = 50;
+    private static final double DEFAULT_HITBOX_RADIUS = 68;
     private static final int DEFAULT_WIDTH = 160;
     private static final int DEFAULT_HEIGHT = 160;
 
@@ -37,26 +44,32 @@ public class Boss2 extends Boss {
     // =========================
 
     private static final int ACID_DAMAGE = 12;
-    private static final long ACID_COOLDOWN = 2_800_000_000L;
-    private static final double PHASE2_HP_THRESHOLD = 0.60;
-    private static final double ACID_FAN_ANGLE_RAD = Math.toRadians(18.0);
+    private static final long ACID_COOLDOWN_PHASE1 = 2_200_000_000L;
+    private static final long ACID_COOLDOWN_PHASE2 = 1_700_000_000L;
+    private static final long BURST_SHOT_INTERVAL = 200_000_000L;
+    private static final double PHASE2_HP_THRESHOLD = 0.65;
+    private static final double ACID_FAN_ANGLE_RAD = Math.toRadians(15.0);
+    private static final double MAX_AIM_LEAD_PIXELS = 80.0;
+    private static final double BODY_TRAIL_STEP_DIST = 56.0;
+    private static final double SURGE_TRAIL_STEP_DIST = 34.0;
 
-    private static final long ATTACK_ANIMATION_DURATION = 450_000_000L;
+    private static final long ATTACK_ANIMATION_DURATION = 420_000_000L;
     private boolean attackAnimActive;
     private long attackAnimationStart;
     private long attackAnimationEnd;
-    private int acidShotCount;
+    private int acidVolleyCount;
+    private int burstShotsRemaining;
 
     // =========================
     // KỸ NĂNG NỔ AXIT
     // =========================
 
     private static final int EXPLOSION_DAMAGE = 20;
-    private static final double EXPLOSION_TRIGGER_RANGE = 90;
-    private static final double EXPLOSION_RADIUS = 110;
+    private static final double EXPLOSION_TRIGGER_RANGE = 110;
+    private static final double EXPLOSION_RADIUS = 130;
 
-    private static final long EXPLOSION_COOLDOWN = 5_000_000_000L;
-    private static final long EXPLOSION_CHARGE_DURATION = 550_000_000L;
+    private static final long EXPLOSION_COOLDOWN = 4_200_000_000L;
+    private static final long EXPLOSION_CHARGE_DURATION = 520_000_000L;
     private static final long EXPLOSION_DURATION = 500_000_000L;
 
     private boolean hasExploded;
@@ -67,12 +80,52 @@ public class Boss2 extends Boss {
     private boolean exploding;
 
     // =========================
-    // KỸ NĂNG TÁCH ĐÔI
+    // KỸ NĂNG LAO TĂNG ÁP (GAP CLOSER)
     // =========================
 
-    private static final double SPLIT_HP_THRESHOLD = 0.30;
+    private static final double SURGE_TRIGGER_RANGE = 180.0;
+    private static final double SURGE_TELEGRAPH_LENGTH = 280.0;
+    private static final int SURGE_HALF_WIDTH = 48;
+    private static final long SURGE_WINDUP_NANOS = 520_000_000L;
+    private static final long SURGE_DURATION_NANOS = 420_000_000L;
+    private static final double SURGE_SPEED_MULTIPLIER = 3.4;
+    private static final int SURGE_DAMAGE = 16;
+    private static final long SURGE_COOLDOWN_PHASE1 = 5_500_000_000L;
+    private static final long SURGE_COOLDOWN_PHASE2 = 4_000_000_000L;
+
+    private boolean surgeWindup;
+    private long surgeWindupStart;
+    private boolean surging;
+    private long surgeStartTime;
+    private boolean hasSurged;
+    private long lastSurgeTime;
+    private double surgeDirX = 1.0;
+    private double surgeDirY;
+    private boolean surgeHit;
+
+    // =========================
+    // MƯA AXIT VÙNG CHỌN (PHASE 2 MORTARS)
+    // =========================
+
+    private static final long MORTAR_COOLDOWN_NANOS = 5_200_000_000L;
+    private static final long MORTAR_TELEGRAPH_NANOS = 850_000_000L;
+    private static final double MORTAR_RADIUS = 74.0;
+    private static final int MORTAR_DAMAGE = 16;
+
+    private record MortarZone(double x, double y, long startNanos, long durationNanos) {}
+
+    private final List<MortarZone> activeMortars = new ArrayList<>();
+    private final List<RoomEffect> pendingEffects = new ArrayList<>();
+    private boolean hasUsedMortar;
+    private long lastMortarTime;
+
+    // =========================
+    // KỸ NĂNG TÁCH ĐÔI & DI CHUYỂN
+    // =========================
+
+    private static final double SPLIT_HP_THRESHOLD = 0.38;
     private static final long SPLIT_ANIMATION_DURATION = 700_000_000L;
-    private static final long STRAFE_FLIP_INTERVAL_NANOS = 2_200_000_000L;
+    private static final long STRAFE_FLIP_INTERVAL_NANOS = 2_000_000_000L;
     private static final int DEATH_FRAME_COUNT = 8;
     private static final int DEATH_FRAME_DURATION_MS = 110;
     private static final long DEATH_ANIMATION_DURATION = (long) DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_MS * 1_000_000L;
@@ -83,6 +136,12 @@ public class Boss2 extends Boss {
     private int strafeSign = 1;
     private boolean hasStrafeFlipped;
     private long nextStrafeFlipTime;
+    private Point2D.Double lastTrailPosition;
+    private boolean hasPrevPlayerPos;
+    private double prevPlayerX;
+    private double prevPlayerY;
+    private double estPlayerVelX;
+    private double estPlayerVelY;
 
     // =========================
     // TRẠNG THÁI ANIMATION
@@ -126,40 +185,50 @@ public class Boss2 extends Boss {
             exploding = false;
         }
 
-        if (isDead()) {
-            explosionCharging = false;
-            exploding = false;
-            moving = false;
+        if (isDead() || player == null || player.isDead()) {
+            clearTransientAttacks();
             return;
         }
 
-        if (player == null) {
-            explosionCharging = false;
-            moving = false;
-            return;
-        }
-
-        // Đang thực hiện tách đôi
         if (splitTriggered) {
-            explosionCharging = false;
-            moving = false;
+            clearTransientAttacks();
             return;
         }
+
+        updatePlayerVelocityEstimate(player);
+        updateMortars(player, now);
 
         if (!canDetect(player)) {
-            explosionCharging = false;
+            clearTransientAttacks();
+            return;
+        }
+
+        if (surgeWindup) {
             moving = false;
+            if (now - surgeWindupStart >= SURGE_WINDUP_NANOS) {
+                surgeWindup = false;
+                surging = true;
+                surgeStartTime = now;
+                lastSurgeTime = now;
+                hasSurged = true;
+                surgeHit = false;
+                SoundService.play(SoundId.BOSS_SWISH);
+            }
+            return;
+        }
+
+        if (surging) {
+            updateSurge(player, room, now);
             return;
         }
 
         faceToward(player);
+        recordAcidTrailIfMoved(SURGE_TRAIL_STEP_DIST, BODY_TRAIL_STEP_DIST, false);
 
         double distance = distanceTo(player);
+        boolean phase2 = isPhase2();
 
-        // =========================
         // KỸ NĂNG NỔ AXIT (CÓ TELEGRAPH)
-        // =========================
-
         if (explosionCharging) {
             moving = false;
             if (now - explosionChargeStart >= EXPLOSION_CHARGE_DURATION) {
@@ -173,24 +242,35 @@ public class Boss2 extends Boss {
                 if (distance <= EXPLOSION_RADIUS) {
                     player.takeDamage(EXPLOSION_DAMAGE, this);
                 }
+                pendingEffects.add(new AcidTrail(getCenterX(), getCenterY()));
             }
             return;
         }
 
         boolean explosionReady = !hasExploded || now - lastExplosion >= EXPLOSION_COOLDOWN;
         if (distance <= EXPLOSION_TRIGGER_RANGE && !exploding && explosionReady) {
-
             explosionCharging = true;
             explosionChargeStart = now;
             moving = false;
             return;
         }
 
-        // =========================
-        // DI CHUYỂN VÀ PHUN AXIT
-        // =========================
+        // KỸ NĂNG LAO TĂNG ÁP KHI ĐỊCH GIỮ KHOẢNG CÁCH XA
+        long surgeCooldown = phase2 ? SURGE_COOLDOWN_PHASE2 : SURGE_COOLDOWN_PHASE1;
+        if (distance >= SURGE_TRIGGER_RANGE && (!hasSurged || now - lastSurgeTime >= surgeCooldown)) {
+            startSurgeWindup(player, now);
+            return;
+        }
 
-        if (distance > 190) {
+        // KỸ NĂNG MƯA AXIT PHASE 2
+        if (phase2 && (!hasUsedMortar || now - lastMortarTime >= MORTAR_COOLDOWN_NANOS)) {
+            spawnMortarVolley(player, room, now);
+            hasUsedMortar = true;
+            lastMortarTime = now;
+        }
+
+        // DI CHUYỂN VÀ PHUN AXIT
+        if (distance > 200) {
             moving = chaseAndTrack(player, room);
         } else if (distance >= 95) {
             if (!hasStrafeFlipped || now - nextStrafeFlipTime >= 0L) {
@@ -202,8 +282,8 @@ public class Boss2 extends Boss {
             double dy = player.getCenterY() - getCenterY();
             double len = Math.hypot(dx, dy);
             if (len > 0.001) {
-                double sx = (-dy / len) * strafeSign * 0.85;
-                double sy = (dx / len) * strafeSign * 0.85;
+                double sx = (-dy / len) * strafeSign;
+                double sy = (dx / len) * strafeSign;
                 moving = moveAndTrack(sx, sy, room);
                 if (!moving) {
                     strafeSign = -strafeSign;
@@ -216,7 +296,7 @@ public class Boss2 extends Boss {
             double dy = getCenterY() - player.getCenterY();
             double len = Math.hypot(dx, dy);
             if (len > 0.001) {
-                moving = moveAndTrack((dx / len) * 0.75, (dy / len) * 0.75, room);
+                moving = moveAndTrack((dx / len) * 0.85, (dy / len) * 0.85, room);
             } else {
                 moving = false;
             }
@@ -224,38 +304,223 @@ public class Boss2 extends Boss {
             moving = false;
         }
 
-        if (distance > EXPLOSION_TRIGGER_RANGE || !explosionReady) {
-            if (requestAction(ACID_COOLDOWN, (currentRoom, spawnProjectile) -> {
-                if (spawnProjectile == null) {
-                    return false;
+        queueAcidSpitAction(player, now, phase2);
+    }
+
+    private boolean isPhase2() {
+        return !isDead() && getHp() <= getMaxHp() * PHASE2_HP_THRESHOLD;
+    }
+
+    private void clearTransientAttacks() {
+        explosionCharging = false;
+        exploding = false;
+        surgeWindup = false;
+        surging = false;
+        burstShotsRemaining = 0;
+        activeMortars.clear();
+        moving = false;
+    }
+
+    private void updatePlayerVelocityEstimate(Player player) {
+        double px = player.getCenterX();
+        double py = player.getCenterY();
+        if (hasPrevPlayerPos) {
+            estPlayerVelX = px - prevPlayerX;
+            estPlayerVelY = py - prevPlayerY;
+        }
+        prevPlayerX = px;
+        prevPlayerY = py;
+        hasPrevPlayerPos = true;
+    }
+
+    private void startSurgeWindup(Player player, long now) {
+        double dx = player.getCenterX() - getCenterX();
+        double dy = player.getCenterY() - getCenterY();
+        double len = Math.hypot(dx, dy);
+        if (len > 0.001) {
+            surgeDirX = dx / len;
+            surgeDirY = dy / len;
+        } else {
+            surgeDirX = getFacingX() >= 0 ? 1.0 : -1.0;
+            surgeDirY = 0.0;
+        }
+        faceToward(player);
+        surgeWindup = true;
+        surgeWindupStart = now;
+        moving = false;
+        SoundService.play(SoundId.BOSS2_ROAR);
+    }
+
+    private void updateSurge(Player player, Room room, long now) {
+        double prevX = getX();
+        double prevY = getY();
+        move(surgeDirX * SURGE_SPEED_MULTIPLIER, surgeDirY * SURGE_SPEED_MULTIPLIER, room);
+        moving = Math.hypot(getX() - prevX, getY() - prevY) > 0.4;
+        recordAcidTrailIfMoved(SURGE_TRAIL_STEP_DIST, SURGE_TRAIL_STEP_DIST, true);
+
+        if (!surgeHit && isWithinHitbox(player)) {
+            player.takeDamage(SURGE_DAMAGE, this);
+            surgeHit = true;
+        }
+
+        if (!moving || now - surgeStartTime >= SURGE_DURATION_NANOS) {
+            surging = false;
+            moving = false;
+            if (distanceTo(player) <= EXPLOSION_TRIGGER_RANGE
+                    && (!hasExploded || now - lastExplosion >= EXPLOSION_COOLDOWN)) {
+                explosionCharging = true;
+                explosionChargeStart = now;
+            }
+        }
+    }
+
+    private void spawnMortarVolley(Player player, Room room, long now) {
+        double px = player.getCenterX();
+        double py = player.getCenterY();
+        double leadX = px + Math.max(-MAX_AIM_LEAD_PIXELS, Math.min(MAX_AIM_LEAD_PIXELS, estPlayerVelX * 14.0));
+        double leadY = py + Math.max(-MAX_AIM_LEAD_PIXELS, Math.min(MAX_AIM_LEAD_PIXELS, estPlayerVelY * 14.0));
+        addClampedMortar(room, leadX, leadY, now);
+
+        double tangentX = -surgeDirY;
+        double tangentY = surgeDirX;
+        double sideOffset = ((acidVolleyCount % 2 == 0) ? 1.0 : -1.0) * 115.0;
+        addClampedMortar(room, leadX + tangentX * sideOffset, leadY + tangentY * sideOffset, now);
+    }
+
+    private void addClampedMortar(Room room, double x, double y, long now) {
+        if (room != null) {
+            double minX = (room.getPadX() + 2) * Room.TILE_SIZE + 24;
+            double maxX = (room.getWidth() - room.getPadX() - 2) * Room.TILE_SIZE - 24;
+            double minY = (room.getPadY() + 4) * Room.TILE_SIZE + 24;
+            double maxY = (room.getHeight() - room.getPadY() - 2) * Room.TILE_SIZE - 24;
+            x = Math.max(minX, Math.min(maxX, x));
+            y = Math.max(minY, Math.min(maxY, y));
+        }
+        activeMortars.add(new MortarZone(x, y, now, MORTAR_TELEGRAPH_NANOS));
+    }
+
+    private void updateMortars(Player player, long now) {
+        Iterator<MortarZone> it = activeMortars.iterator();
+        while (it.hasNext()) {
+            MortarZone zone = it.next();
+            if (now - zone.startNanos() >= zone.durationNanos()) {
+                it.remove();
+                SoundService.play(SoundId.BOSS2_ACID_EXPLOSION, 0.7f);
+                if (Math.hypot(player.getCenterX() - zone.x(), player.getCenterY() - zone.y()) <= MORTAR_RADIUS) {
+                    player.takeDamage(MORTAR_DAMAGE, player.getCenterX() - zone.x(), player.getCenterY() - zone.y());
                 }
-                double dx = player.getCenterX() - getCenterX();
-                double dy = player.getCenterY() - getCenterY();
-                if (dx != 0 || dy != 0) {
-                    SoundService.play(SoundId.ENEMY_ACID_SPIT);
-                    acidShotCount++;
-                    boolean fanShot = getHp() <= DEFAULT_MAX_HP * PHASE2_HP_THRESHOLD && (acidShotCount % 2 == 0);
-                    if (fanShot) {
-                        double baseAngle = Math.atan2(dy, dx);
-                        for (int offset = -1; offset <= 1; offset++) {
-                            double angle = baseAngle + offset * ACID_FAN_ANGLE_RAD;
-                            spawnProjectile.accept(new Projectile(
-                                    getCenterX(), getCenterY(),
-                                    Math.cos(angle), Math.sin(angle),
-                                    ACID_PROJECTILE_SPEED, getAcidDamage(), ACID_PROJECTILE_SIZE, Projectile.Kind.ACID));
-                        }
-                    } else {
-                        spawnProjectile.accept(new Projectile(getCenterX(), getCenterY(), dx, dy,
-                                ACID_PROJECTILE_SPEED, getAcidDamage(), ACID_PROJECTILE_SIZE, Projectile.Kind.ACID));
-                    }
-                }
-                return true;
+                pendingEffects.add(new AcidTrail(zone.x(), zone.y()));
+            }
+        }
+    }
+
+    private void recordAcidTrailIfMoved(double surgeStep, double bodyStep, boolean isSurge) {
+        double threshold = isSurge ? surgeStep : bodyStep;
+        if (lastTrailPosition == null) {
+            lastTrailPosition = new Point2D.Double(getCenterX(), getCenterY());
+            return;
+        }
+        if (lastTrailPosition.distance(getCenterX(), getCenterY()) >= threshold) {
+            pendingEffects.add(new AcidTrail(lastTrailPosition.x, lastTrailPosition.y));
+            lastTrailPosition.setLocation(getCenterX(), getCenterY());
+        }
+    }
+
+    private void queueAcidSpitAction(Player player, long now, boolean phase2) {
+        if (burstShotsRemaining > 0) {
+            boolean lastBurstShot = burstShotsRemaining == 1;
+            long nextCooldown = lastBurstShot ? ACID_COOLDOWN_PHASE2 : BURST_SHOT_INTERVAL;
+            if (requestAction(nextCooldown, (currentRoom, spawnProjectile) -> {
+                burstShotsRemaining = Math.max(0, burstShotsRemaining - 1);
+                return firePredictedSingleAcid(player, spawnProjectile);
             })) {
                 attackAnimActive = true;
                 attackAnimationStart = now;
                 attackAnimationEnd = now + ATTACK_ANIMATION_DURATION;
             }
+            return;
         }
+
+        boolean startFan = phase2 && (acidVolleyCount % 2 == 0);
+        boolean startBurst = phase2 && !startFan;
+        long volleyCooldown = startBurst ? BURST_SHOT_INTERVAL : (phase2 ? ACID_COOLDOWN_PHASE2 : ACID_COOLDOWN_PHASE1);
+
+        if (requestAction(volleyCooldown, (currentRoom, spawnProjectile) -> {
+            if (spawnProjectile == null) {
+                return false;
+            }
+            acidVolleyCount++;
+            if (startFan) {
+                return fireFanAcid(player, spawnProjectile);
+            }
+            if (startBurst) {
+                burstShotsRemaining = 2;
+            }
+            return firePredictedSingleAcid(player, spawnProjectile);
+        })) {
+            attackAnimActive = true;
+            attackAnimationStart = now;
+            attackAnimationEnd = now + ATTACK_ANIMATION_DURATION;
+        }
+    }
+
+    private boolean firePredictedSingleAcid(Player player, Consumer<Projectile> spawnProjectile) {
+        if (spawnProjectile == null || player == null || player.isDead()) {
+            return false;
+        }
+        double startX = getCenterX();
+        double startY = getCenterY();
+        double dist = Math.hypot(player.getCenterX() - startX, player.getCenterY() - startY);
+        double travelTicks = dist / ACID_PROJECTILE_SPEED;
+        double leadX = Math.max(-MAX_AIM_LEAD_PIXELS,
+                Math.min(MAX_AIM_LEAD_PIXELS, estPlayerVelX * travelTicks * 0.45));
+        double leadY = Math.max(-MAX_AIM_LEAD_PIXELS,
+                Math.min(MAX_AIM_LEAD_PIXELS, estPlayerVelY * travelTicks * 0.45));
+        double dx = (player.getCenterX() + leadX) - startX;
+        double dy = (player.getCenterY() + leadY) - startY;
+        if (Math.hypot(dx, dy) < 1e-4) {
+            dx = player.getCenterX() - startX;
+            dy = player.getCenterY() - startY;
+        }
+        if (dx == 0 && dy == 0) {
+            return false;
+        }
+        SoundService.play(SoundId.ENEMY_ACID_SPIT);
+        spawnProjectile.accept(new Projectile(
+                startX, startY, dx, dy,
+                ACID_PROJECTILE_SPEED, getAcidDamage(), ACID_PROJECTILE_SIZE, Projectile.Kind.ACID));
+        return true;
+    }
+
+    private boolean fireFanAcid(Player player, Consumer<Projectile> spawnProjectile) {
+        double startX = getCenterX();
+        double startY = getCenterY();
+        double dx = player.getCenterX() - startX;
+        double dy = player.getCenterY() - startY;
+        if (dx == 0 && dy == 0) {
+            return false;
+        }
+        SoundService.play(SoundId.ENEMY_ACID_SPIT);
+        double baseAngle = Math.atan2(dy, dx);
+        for (int offset = -2; offset <= 2; offset++) {
+            double angle = baseAngle + offset * ACID_FAN_ANGLE_RAD;
+            spawnProjectile.accept(new Projectile(
+                    startX, startY,
+                    Math.cos(angle), Math.sin(angle),
+                    ACID_PROJECTILE_SPEED, getAcidDamage(), ACID_PROJECTILE_SIZE, Projectile.Kind.ACID));
+        }
+        return true;
+    }
+
+    @Override
+    public void updateRoomEffects(Consumer<RoomEffect> spawnEffect) {
+        if (spawnEffect == null || pendingEffects.isEmpty()) {
+            return;
+        }
+        for (RoomEffect effect : pendingEffects) {
+            spawnEffect.accept(effect);
+        }
+        pendingEffects.clear();
     }
 
     // =========================
@@ -322,16 +587,45 @@ public class Boss2 extends Boss {
 
     @Override
     public List<CombatTelegraph> getTelegraphs() {
-        if (!isExplosionCharging()) {
+        if (isDead() || splitTriggered) {
             return List.of();
         }
-        return List.of(new CombatTelegraph.Circle(
-                getCenterX(),
-                getCenterY(),
-                EXPLOSION_RADIUS,
-                getExplosionChargeProgress(),
-                true
-        ));
+        List<CombatTelegraph> telegraphs = new ArrayList<>();
+        if (isExplosionCharging()) {
+            telegraphs.add(new CombatTelegraph.Circle(
+                    getCenterX(),
+                    getCenterY(),
+                    EXPLOSION_RADIUS,
+                    getExplosionChargeProgress(),
+                    true
+            ));
+        }
+        if (surgeWindup) {
+            double progress = Math.min(1.0, Math.max(0.0,
+                    (GameClock.nanos() - surgeWindupStart) / (double) SURGE_WINDUP_NANOS));
+            telegraphs.add(new CombatTelegraph.Line(
+                    getCenterX(),
+                    getCenterY(),
+                    surgeDirX,
+                    surgeDirY,
+                    SURGE_TELEGRAPH_LENGTH,
+                    SURGE_HALF_WIDTH,
+                    progress
+            ));
+        }
+        long now = GameClock.nanos();
+        for (MortarZone zone : activeMortars) {
+            double progress = Math.min(1.0, Math.max(0.0,
+                    (now - zone.startNanos()) / (double) Math.max(1L, zone.durationNanos())));
+            telegraphs.add(new CombatTelegraph.Circle(
+                    zone.x(),
+                    zone.y(),
+                    MORTAR_RADIUS,
+                    progress,
+                    true
+            ));
+        }
+        return telegraphs;
     }
 
     public double getSplitHpThreshold() {
@@ -339,8 +633,13 @@ public class Boss2 extends Boss {
     }
 
     @Override
+    public String getHealthBarTitle() {
+        return isPhase2() ? DEFAULT_NAME + "  [ÁP SUẤT CAO]" : DEFAULT_NAME;
+    }
+
+    @Override
     public boolean isHealthBarEnraged() {
-        return !isDead() && getHp() <= getMaxHp() * PHASE2_HP_THRESHOLD;
+        return isPhase2();
     }
 
     @Override
@@ -360,10 +659,11 @@ public class Boss2 extends Boss {
 
     @Override
     public List<Boss2Minion> createReplacements(Room room) {
-        return List.of(
-                createMinionAt(room, getX() - 10, getY() + 28),
-                createMinionAt(room, getX() + 65, getY() + 28)
-        );
+        List<Enemy> placed = new ArrayList<>();
+        Boss2Minion left = createMinionAt(room, getX() - 12, getY() + 28, -1, placed);
+        placed.add(left);
+        Boss2Minion right = createMinionAt(room, getX() + 68, getY() + 28, 1, placed);
+        return List.of(left, right);
     }
 
     @Override
@@ -389,14 +689,12 @@ public class Boss2 extends Boss {
         ));
     }
 
-    private Boss2Minion createMinionAt(Room room, double spawnX, double spawnY) {
-        Boss2Minion minion = new Boss2Minion(spawnX, spawnY);
-        if (room != null && room.checkCollision(new java.awt.Rectangle(
-                (int) Math.round(spawnX), (int) Math.round(spawnY),
-                minion.getWidth(), minion.getHeight()))) {
-            double fallbackX = getCenterX() - minion.getWidth() / 2.0;
-            double fallbackY = getCenterY() - minion.getHeight() / 2.0;
-            return new Boss2Minion(fallbackX, fallbackY);
+    private Boss2Minion createMinionAt(Room room, double spawnX, double spawnY, int flankSign, List<Enemy> placed) {
+        Boss2Minion minion = new Boss2Minion(spawnX, spawnY, flankSign);
+        if (room != null) {
+            Point spot = room.findFreePosition(minion, spawnX, spawnY, placed);
+            minion.setX(spot.x);
+            minion.setY(spot.y);
         }
         return minion;
     }
@@ -409,7 +707,26 @@ public class Boss2 extends Boss {
     public static final int ACID_PROJECTILE_SIZE = 12;
 
     @Override
+    public boolean isWithinHitbox(Player player) {
+        if (super.isWithinHitbox(player)) {
+            return true;
+        }
+        Rectangle bodyBounds = new Rectangle(
+                (int) Math.round(getX() + 14),
+                (int) Math.round(getY() + 12),
+                Math.max(1, getWidth() - 28),
+                Math.max(1, getHeight() - 10)
+        );
+        return player != null && bodyBounds.intersects(player.getHurtBounds());
+    }
+
+    @Override
     public void onRoomEntered() {
+        super.onRoomEntered();
+        hasPrevPlayerPos = false;
+        lastTrailPosition = null;
+        clearTransientAttacks();
+        pendingEffects.clear();
         if (!isDead()) {
             SoundService.play(SoundId.BOSS2_ROAR);
         }
@@ -491,12 +808,12 @@ public class Boss2 extends Boss {
             return "back_burst";
         }
 
-        if (attackAnimActive && now - attackAnimationEnd < 0L) {
+        if (surgeWindup || (attackAnimActive && now - attackAnimationEnd < 0L)) {
             return "attack";
         }
         attackAnimActive = false;
 
-        if (moving) {
+        if (moving || surging) {
             return "run";
         }
 

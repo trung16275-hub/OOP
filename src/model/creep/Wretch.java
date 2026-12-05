@@ -40,6 +40,11 @@ public class Wretch extends Creep {
         setHeight(60);
     }
 
+    @Override
+    protected LootTier getLootTier() {
+        return LootTier.HEAVY;
+    }
+
     public boolean isEnraged() {
         return enraged;
     }

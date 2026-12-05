@@ -50,6 +50,7 @@ public final class Floor1KeyPickup extends KeyPickup {
             Point center = room.getCenterSpawnPosition(0, 0);
             pillars = List.of(center);
         }
+        boolean spawnedAny = false;
         for (int i = 0; i < count; i++) {
             Point pillar = pillars.get(i % pillars.size());
             Howler howler = new Howler(true);
@@ -62,7 +63,11 @@ public final class Floor1KeyPickup extends KeyPickup {
                 howler.setY(spot.y);
                 room.addEnemy(howler);
                 room.setCleared(false);
+                spawnedAny = true;
             }
+        }
+        if (spawnedAny) {
+            room.closeDoors();
         }
     }
 }

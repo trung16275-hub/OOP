@@ -54,6 +54,11 @@ public class Duck extends Creep {
     }
 
     @Override
+    protected LootTier getLootTier() {
+        return LootTier.NONE;
+    }
+
+    @Override
     public void takeDamage(int amount) {
         if (state == State.DEATH) return;
         super.takeDamage(amount);
@@ -96,7 +101,7 @@ public class Duck extends Creep {
             return;
         }
 
-        if (isStaggered()) {
+        if (isStaggered() || isInRoomEntryGrace()) {
             return;
         }
 

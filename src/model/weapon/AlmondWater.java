@@ -13,6 +13,7 @@ import model.boss.Boss4;
 
 public class AlmondWater extends Weapon {
     public static final String SPRITE_PATH = "/pickups/weapon/item_almondwater.png";
+    public static final int MAX_USES = 5;
     private static final int THROW_DAMAGE = 10 ;
     private static final int BOTTLE_SIZE = 16;
     private static final double THROW_SPEED = 10.0;
@@ -22,7 +23,7 @@ public class AlmondWater extends Weapon {
 
     public AlmondWater(int initialUses) {
         super("Almond Water", THROW_DAMAGE);
-        this.usesLeft = initialUses;
+        this.usesLeft = Math.min(MAX_USES, Math.max(0, initialUses));
         this.repelRadius = 180.0;
         this.durationNanos = 4_000_000_000L;
     }
@@ -73,8 +74,8 @@ public class AlmondWater extends Weapon {
     }
 
     public void addUses(int amount) {
-        if (amount > 0) {
-            this.usesLeft += amount;
+        if (amount > 0 && usesLeft < MAX_USES) {
+            this.usesLeft = Math.min(MAX_USES, this.usesLeft + amount);
         }
     }
 
@@ -84,7 +85,9 @@ public class AlmondWater extends Weapon {
 
     @Override
     public boolean tryStack(Weapon incoming) {
-        if (incoming == this || !(incoming instanceof AlmondWater bottle)) return false;
+        if (incoming == this || !(incoming instanceof AlmondWater bottle) || usesLeft >= MAX_USES) {
+            return false;
+        }
         addUses(bottle.getUsesLeft());
         return true;
     }

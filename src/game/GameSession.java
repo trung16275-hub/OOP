@@ -238,7 +238,10 @@ public class GameSession {
     private void updateState() {
         room.resolveCombatantOverlaps();
 
-        if (input.consumeWeaponSwitchPress()) {
+        int requestedSlot = input.consumeWeaponSlotPress();
+        if (requestedSlot > 0) {
+            player.equipWeaponSlot(requestedSlot);
+        } else if (input.consumeWeaponSwitchPress()) {
             player.toggleWeapon();
         }
         if (player.getCurrentWeapon() != null) {
@@ -268,8 +271,10 @@ public class GameSession {
         }
 
         if (player.isDashing()) {
+            player.setAimDirection(player.getDashDirectionX(), player.getDashDirectionY());
             player.setFlashlightDirection(player.getDashDirectionX(), player.getDashDirectionY());
         } else if (moveX != 0 || moveY != 0) {
+            player.setAimDirection(moveX, moveY);
             player.setFlashlightDirection(moveX, moveY);
         }
 
@@ -330,9 +335,6 @@ public class GameSession {
             SoundService.playLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
         } else {
             SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
-        }
-        if (movedX != 0) {
-            player.setAimDirection(movedX, 0);
         }
 
         if (player.isDashing() || (player.isMovementLocked() && !canUseWhileGrabbed)) {
@@ -443,6 +445,8 @@ public class GameSession {
             room.setCleared(true);
             room.openDoors();
             if (!wasCleared) {
+                roomEffects.clear();
+                enemyProjectiles.clear();
                 SoundService.play(SoundId.WORLD_DOOR_UNLOCK);
             }
         }

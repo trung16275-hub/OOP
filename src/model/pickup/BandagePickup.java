@@ -9,8 +9,8 @@ import model.player.Player;
 import model.weapon.Weapon;
 
 public record BandagePickup(RoomProp prop, int amount) implements Pickup {
-    public static final int HEAL_AMOUNT = 20;
-    public static final String DISPLAY_NAME = "Bandage";
+    public static final int HEAL_AMOUNT = 25;
+    public static final String DISPLAY_NAME = "Băng gạc";
     public static final String SPRITE_PATH = "/pickups/pickup_bandage.png";
 
     public BandagePickup {

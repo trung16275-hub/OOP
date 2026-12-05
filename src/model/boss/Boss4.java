@@ -19,19 +19,22 @@ import java.util.List;
 public class Boss4 extends Boss {
 
     private static final String DEFAULT_NAME = "Duller";
-    private static final int DEFAULT_MAX_HP = 300;
+    private static final int DEFAULT_MAX_HP = 360;
     private static final int DEFAULT_SPEED = 3;
     private static final int DEFAULT_BASE_DAMAGE = 25;
     private static final double DEFAULT_DETECTION_RANGE = 900;
-    private static final double DEFAULT_HITBOX_RADIUS = 28.0;
+    private static final double DEFAULT_HITBOX_RADIUS = 30.0;
     private static final int DEFAULT_WIDTH = 60;
     private static final int DEFAULT_HEIGHT = 90;
 
     public enum State {
         SHADOW_AMBUSH,
+        SHADOW_SLASH,
         WALL_SNATCH,
         PANIC_SPRINT,
         IN_WALL,
+        PHANTOM_LUNGE,
+        EXPOSED,
         REPELLED,
         DEATH
     }
@@ -48,23 +51,69 @@ public class Boss4 extends Boss {
     private static final int DEATH_FRAME_DURATION_MS = 160;
     private static final long DEATH_FRAME_DURATION_NANOS = 160_000_000L;
     private static final long DEATH_CORPSE_HOLD_NANOS = 350_000_000L;
-    private static final long MIN_SPRINT_BEFORE_DIVE_NANOS = 550_000_000L;
-    private static final long MIN_WALL_HIDE_BEFORE_SNATCH_NANOS = 900_000_000L;
-    private static final long WALL_HIDE_DURATION_NANOS = 3_000_000_000L;
-    private static final int STRUGGLE_TO_ESCAPE = 6;
-    private static final int SNATCH_HEAVY_DAMAGE = 45;
-    private static final long SNATCH_TELEGRAPH_NANOS = 380_000_000L;
-    private static final long SNATCH_COOLDOWN_NANOS = 1_800_000_000L;
+    private static final double PHASE2_HP_THRESHOLD = 0.55;
+    private static final long MIN_SPRINT_BEFORE_DIVE_NANOS = 450_000_000L;
+    private static final long MIN_WALL_HIDE_BEFORE_SNATCH_NANOS = 320_000_000L;
+    private static final long WALL_HIDE_DURATION_NANOS = 950_000_000L;
+    private static final long WALL_DIVE_COOLDOWN_NANOS = 5_000_000_000L;
+    private static final long PANIC_COOLDOWN_NANOS = 4_800_000_000L;
+    private static final int STRUGGLE_TO_ESCAPE = 8;
+    private static final int GRAB_BLEED_DAMAGE = 3;
+    private static final long GRAB_BLEED_INTERVAL_NANOS = 450_000_000L;
+    private static final int SNATCH_HEAVY_DAMAGE = 34;
+    private static final double MAX_SNATCH_RANGE = 480.0;
+    private static final double SNATCH_EXTEND_STEP = 0.095;
+    private static final double MAX_SNATCH_LEAD_PIXELS = 75.0;
+    private static final long SNATCH_TELEGRAPH_NANOS = 340_000_000L;
+    private static final long SNATCH_COOLDOWN_NANOS = 1_450_000_000L;
+    private static final long ENRAGED_SNATCH_COOLDOWN_NANOS = 1_100_000_000L;
     private static final double SPRINT_MULTIPLIER = 2.4;
-    private static final long SPRINT_DURATION_NANOS = 3_000_000_000L;
-    private static final double AMBUSH_DETECT_RANGE = 240.0;
+    private static final long SPRINT_DURATION_NANOS = 1_100_000_000L;
+    private static final double WALL_SLIDE_SPEED_MULTIPLIER = 2.5;
     private static final double AMBUSH_LUNGE_RANGE = 95.0;
-    private static final long WALL_BAN_MIN_NANOS = 6_000_000_000L;
+    private static final double FLASHLIGHT_DETECT_RANGE = 230.0;
+    private static final double FLASHLIGHT_LOOK_DOT = 0.78;
+
+    // --- Chiêu Shadow Slash (cận chiến nhanh trên mặt sàn) ---
+    private static final double SLASH_TRIGGER_RANGE = 145.0;
+    private static final double SLASH_RADIUS = 125.0;
+    private static final long SLASH_WINDUP_NANOS = 280_000_000L;
+    private static final long SLASH_COOLDOWN_NANOS = 1_900_000_000L;
+    private static final int SLASH_DAMAGE = 18;
+
+    // --- Chiêu Phantom Lunge (Mọi pha, nhanh hơn ở Phase 2) ---
+    private static final long LUNGE_WINDUP_NANOS = 320_000_000L;
+    private static final long LUNGE_DURATION_NANOS = 340_000_000L;
+    private static final long LUNGE_COOLDOWN_PHASE1_NANOS = 2_800_000_000L;
+    private static final long LUNGE_COOLDOWN_PHASE2_NANOS = 2_100_000_000L;
+    private static final double LUNGE_SPEED_MULTIPLIER = 4.5;
+    private static final int LUNGE_DAMAGE = 20;
+    private static final long LUNGE_STUN_MS = 140L;
+    private static final double LUNGE_TELEGRAPH_LENGTH = 360.0;
+    private static final int LUNGE_HALF_WIDTH = 26;
+
+    // --- Cửa sổ EXPOSED (hở sườn nhận thêm sát thương sau mỗi đòn) ---
+    private static final long EXPOSED_DURATION_PHASE1_NANOS = 900_000_000L;
+    private static final long EXPOSED_DURATION_PHASE2_NANOS = 680_000_000L;
+    private static final double EXPOSED_DAMAGE_MULTIPLIER = 1.30;
+
+    // --- Almond Water Diminishing Returns ---
+    private static final double SAFE_ZONE_MAX_RADIUS = 155.0;
+    private static final long SAFE_ZONE_MAX_DURATION_NANOS = 3_500_000_000L;
+    private static final long WALL_BAN_MAX_NANOS = 4_500_000_000L;
+    private static final long STUN_FIRST_NANOS = 1_100_000_000L;
+    private static final long STUN_SECOND_NANOS = 500_000_000L;
+    private static final long STUN_DR_WINDOW_NANOS = 10_000_000_000L;
+    private static final long STUN_IMMUNE_NANOS = 6_000_000_000L;
 
     private boolean submergedInWall;
     private long sprintStartTime;
     private long wallEnterTime;
     private long wallHideEndTime;
+    private boolean hasDoveRecently;
+    private long nextWallDiveTime;
+    private boolean hasPanickedRecently;
+    private long nextPanicTime;
     private double wallPerimeterPos;
     private State state = State.SHADOW_AMBUSH;
     private SnatchPhase snatchPhase = SnatchPhase.EXTENDING;
@@ -80,6 +129,8 @@ public class Boss4 extends Boss {
     private boolean isArmActive = false;
     private boolean isGrabbingPlayer = false;
     private int struggleProgress = 0;
+    private long lastGrabBleedTime;
+    private boolean hasGrabBled;
     private long snatchTelegraphStartTime;
     private boolean hasSnatched;
     private long nextSnatchTime;
@@ -88,10 +139,28 @@ public class Boss4 extends Boss {
     private long sprintEndTime;
     private int turnSign = 1;
 
-    // --- Chiêu 3: Shadow Ambush ---
+    // --- Chiêu 3: Shadow Ambush & Slash ---
     private double ambushCharge = 0.0;
+    private boolean hasPrevPlayerPos;
+    private double prevPlayerX;
+    private double prevPlayerY;
+    private double estPlayerVelX;
+    private double estPlayerVelY;
+    private long slashStartTime;
+    private boolean hasSlashed;
+    private long nextSlashTime;
 
-    // --- Chiêu 4: Almond Water Repulsion ---
+    // --- Chiêu Phantom Lunge & Exposed ---
+    private boolean lungeWindup;
+    private long lungeStateStartTime;
+    private boolean hasLunged;
+    private long nextLungeTime;
+    private double lungeDirX = 1.0;
+    private double lungeDirY;
+    private boolean lungeHit;
+    private long exposedEndTime;
+
+    // --- Chiêu 4: Almond Water Repulsion & Stun DR ---
     private double safeZoneX;
     private double safeZoneY;
     private double safeZoneRadius;
@@ -101,6 +170,11 @@ public class Boss4 extends Boss {
     private long wallBanEndTime;
     private boolean repelActive;
     private long repelEndTime;
+    private int recentAlmondStunCount;
+    private boolean hasRecentAlmondStun;
+    private long lastAlmondStunTime;
+    private boolean stunImmuneActive;
+    private long stunImmuneEndTime;
 
     public Boss4() {
         this(DEFAULT_HITBOX_RADIUS);
@@ -129,9 +203,60 @@ public class Boss4 extends Boss {
 
     @Override
     public void stun(long durationNanos) {
-        if (!submergedInWall) {
-            super.stun(durationNanos);
+        if (submergedInWall || isDead() || durationNanos <= 0) {
+            return;
         }
+        long now = GameClock.nanos();
+        if (isBefore(now, stunImmuneEndTime, stunImmuneActive)) {
+            return;
+        }
+        stunImmuneActive = false;
+
+        if (!hasRecentAlmondStun || now - lastAlmondStunTime >= STUN_DR_WINDOW_NANOS) {
+            recentAlmondStunCount = 0;
+        }
+
+        long effectiveDuration;
+        if (recentAlmondStunCount == 0) {
+            effectiveDuration = Math.min(durationNanos, STUN_FIRST_NANOS);
+            recentAlmondStunCount = 1;
+        } else {
+            effectiveDuration = Math.min(durationNanos, STUN_SECOND_NANOS);
+            recentAlmondStunCount = 2;
+            stunImmuneEndTime = now + effectiveDuration + STUN_IMMUNE_NANOS;
+            stunImmuneActive = true;
+        }
+        hasRecentAlmondStun = true;
+        lastAlmondStunTime = now;
+        super.stun(effectiveDuration);
+    }
+
+    public boolean isEnraged() {
+        return !isDead() && getHp() <= getMaxHp() * PHASE2_HP_THRESHOLD;
+    }
+
+    public boolean isExposed() {
+        return !isDead() && state == State.EXPOSED;
+    }
+
+    public boolean isStunImmune() {
+        return isBefore(GameClock.nanos(), stunImmuneEndTime, stunImmuneActive);
+    }
+
+    @Override
+    public String getHealthBarTitle() {
+        if (isExposed() && isEnraged()) {
+            return getName() + "  [CUỒNG NỘ · HỞ SƯỜN]";
+        }
+        if (isExposed()) {
+            return getName() + "  [HỞ SƯỜN]";
+        }
+        return isEnraged() ? getName() + "  [CUỒNG NỘ]" : getName();
+    }
+
+    @Override
+    public boolean isHealthBarEnraged() {
+        return isEnraged();
     }
 
     @Override
@@ -151,20 +276,25 @@ public class Boss4 extends Boss {
             releasePlayer(player);
             return;
         }
+        if (isInRoomEntryGrace()) {
+            return;
+        }
+
+        updatePlayerVelocityEstimate(player);
 
         if (isBefore(now, safeZoneEndTime, safeZoneActive)) {
             if (submergedInWall || state == State.IN_WALL) {
                 releasePlayer(player);
                 ejectFromWall(room);
                 state = State.REPELLED;
-                repelEndTime = now + 2_000_000_000L;
+                repelEndTime = now + 1_600_000_000L;
                 repelActive = true;
-            } else if (isGrabbingPlayer || isInsideSafeZone(getCenterX(), getCenterY())) {
+            } else if (isGrabbingPlayer || (isInsideSafeZone(getCenterX(), getCenterY()) && state != State.PHANTOM_LUNGE)) {
                 releasePlayer(player);
                 isArmActive = false;
                 state = State.REPELLED;
                 if (isAtOrAfter(now, repelEndTime, repelActive)) {
-                    repelEndTime = now + 1_500_000_000L;
+                    repelEndTime = now + 1_300_000_000L;
                     repelActive = true;
                 }
             }
@@ -177,9 +307,24 @@ public class Boss4 extends Boss {
             case PANIC_SPRINT -> handlePanicSprint(player, room, now);
             case IN_WALL -> handleInWall(player, room, now);
             case WALL_SNATCH -> handleWallSnatch(player, room, now);
+            case PHANTOM_LUNGE -> handlePhantomLunge(player, room, now);
+            case SHADOW_SLASH -> handleShadowSlash(player, now);
+            case EXPOSED -> handleExposed(now);
             case SHADOW_AMBUSH -> handleShadowAmbush(player, room, now);
             case DEATH -> {}
         }
+    }
+
+    private void updatePlayerVelocityEstimate(Player player) {
+        double px = player.getCenterX();
+        double py = player.getCenterY();
+        if (hasPrevPlayerPos) {
+            estPlayerVelX = px - prevPlayerX;
+            estPlayerVelY = py - prevPlayerY;
+        }
+        prevPlayerX = px;
+        prevPlayerY = py;
+        hasPrevPlayerPos = true;
     }
 
     private void ejectFromWall(Room room) {
@@ -223,7 +368,7 @@ public class Boss4 extends Boss {
                 }
             }
             case EXTENDING -> {
-                armProgress = Math.min(1.0, armProgress + 0.06);
+                armProgress = Math.min(1.0, armProgress + SNATCH_EXTEND_STEP);
                 armEndX = armStartX + (targetX - armStartX) * armProgress;
                 armEndY = armStartY + (targetY - armStartY) * armProgress;
 
@@ -232,6 +377,8 @@ public class Boss4 extends Boss {
                         && isInsideSafeZone(playerCenterX, playerCenterY))) {
                     isGrabbingPlayer = true;
                     struggleProgress = 0;
+                    hasGrabBled = false;
+                    lastGrabBleedTime = now;
                     player.setGrabbed(true);
                     snatchPhase = SnatchPhase.GRABBED;
                     SoundService.play(SoundId.BOSS4_GRAB);
@@ -240,6 +387,11 @@ public class Boss4 extends Boss {
                 }
             }
             case GRABBED -> {
+                if (!hasGrabBled || now - lastGrabBleedTime >= GRAB_BLEED_INTERVAL_NANOS) {
+                    player.takeDamage(GRAB_BLEED_DAMAGE, this);
+                    lastGrabBleedTime = now;
+                    hasGrabBled = true;
+                }
                 double dx = armStartX - playerCenterX;
                 double dy = armStartY - playerCenterY;
                 double dist = Math.hypot(dx, dy);
@@ -265,11 +417,7 @@ public class Boss4 extends Boss {
                     submergedInWall = false;
                     armProgress = 0.0;
                     isArmActive = false;
-                    if (Math.hypot(playerCenterX - getCenterX(), playerCenterY - getCenterY()) < 130.0) {
-                        triggerPanicSprint(player, now);
-                    } else {
-                        state = State.SHADOW_AMBUSH;
-                    }
+                    enterExposed(now);
                 } else {
                     armEndX = armStartX + (armEndX - armStartX) * armProgress;
                     armEndY = armStartY + (armEndY - armStartY) * armProgress;
@@ -308,7 +456,7 @@ public class Boss4 extends Boss {
 
     private void handlePanicSprint(Player player, Room room, long now) {
         if (now - sprintEndTime >= 0L) {
-            if (isNearWall(room)) {
+            if (isNearWall(room) && !isBefore(now, wallBanEndTime, wallBanActive)) {
                 enterWall(room, now);
             } else {
                 ambushCharge = 0.0;
@@ -346,6 +494,14 @@ public class Boss4 extends Boss {
         }
     }
 
+    private boolean canWallDive(long now) {
+        return isAtOrAfter(now, nextWallDiveTime, hasDoveRecently);
+    }
+
+    private boolean canPanicSprint(long now) {
+        return isAtOrAfter(now, nextPanicTime, hasPanickedRecently);
+    }
+
     private void enterWall(Room room, long now) {
         if (isBefore(now, wallBanEndTime, wallBanActive)) {
             return;
@@ -353,6 +509,8 @@ public class Boss4 extends Boss {
         wallBanActive = false;
         submergedInWall = true;
         isArmActive = false;
+        hasDoveRecently = true;
+        nextWallDiveTime = now + WALL_DIVE_COOLDOWN_NANOS;
         state = State.IN_WALL;
         wallEnterTime = now;
         wallHideEndTime = now + WALL_HIDE_DURATION_NANOS;
@@ -378,7 +536,7 @@ public class Boss4 extends Boss {
 
         double targetP = WallPerimeterNavigator.positionToPerimeter(player.getX(), player.getY(), bounds);
         double diff = WallPerimeterNavigator.shortestWrappedDelta(wallPerimeterPos, targetP, perimeter);
-        double slideSpeed = Math.max(1.0, getSpeed()) * 1.8;
+        double slideSpeed = Math.max(1.0, getSpeed()) * WALL_SLIDE_SPEED_MULTIPLIER;
         wallPerimeterPos = WallPerimeterNavigator.advanceAlongPerimeter(
                 wallPerimeterPos, diff, slideSpeed, perimeter);
 
@@ -394,21 +552,129 @@ public class Boss4 extends Boss {
         boolean playerProtected = isBefore(now, safeZoneEndTime, safeZoneActive)
                 && isInsideSafeZone(playerCenterX, playerCenterY);
 
-        if (canStrike && isAtOrAfter(now, nextSnatchTime, hasSnatched)
-                && Math.abs(diff) <= 30.0 && distToPlayer <= 190.0 && !playerProtected) {
-            startWallSnatch(player, room);
-            return;
+        if (canStrike && !playerProtected && distToPlayer <= MAX_SNATCH_RANGE) {
+            if (isEnraged() && hasSnatched && canPhantomLunge(now)) {
+                startPhantomLunge(player, now);
+                return;
+            }
+            if (isAtOrAfter(now, nextSnatchTime, hasSnatched)
+                    && (Math.abs(diff) <= 180.0 || distToPlayer <= 400.0)) {
+                startWallSnatch(player, room, now);
+                return;
+            }
         }
 
         if (now - wallHideEndTime >= 0L) {
             submergedInWall = false;
             ambushCharge = 0.0;
+            if (canPhantomLunge(now) && !playerProtected) {
+                startPhantomLunge(player, now);
+            } else {
+                state = State.SHADOW_AMBUSH;
+            }
+        }
+    }
+
+    // =========================================================
+    // CHIÊU PHANTOM LUNGE, SHADOW SLASH & EXPOSED PUNISH
+    // =========================================================
+
+    private boolean canPhantomLunge(long now) {
+        return !hasLunged || now - nextLungeTime >= 0L;
+    }
+
+    private boolean canSlash(long now) {
+        return isAtOrAfter(now, nextSlashTime, hasSlashed);
+    }
+
+    private void startPhantomLunge(Player player, long now) {
+        submergedInWall = false;
+        isArmActive = false;
+        ambushCharge = 0.0;
+        double dx = player.getCenterX() - getCenterX();
+        double dy = player.getCenterY() - getCenterY();
+        double len = Math.hypot(dx, dy);
+        if (len > 1e-4) {
+            lungeDirX = dx / len;
+            lungeDirY = dy / len;
+        } else {
+            lungeDirX = getFacingX() >= 0 ? 1.0 : -1.0;
+            lungeDirY = 0.0;
+        }
+        faceToward(player);
+        state = State.PHANTOM_LUNGE;
+        lungeWindup = true;
+        lungeHit = false;
+        lungeStateStartTime = now;
+        hasLunged = true;
+        long cd = isEnraged() ? LUNGE_COOLDOWN_PHASE2_NANOS : LUNGE_COOLDOWN_PHASE1_NANOS;
+        nextLungeTime = now + cd;
+        SoundService.play(SoundId.BOSS4_ROAR);
+    }
+
+    private void handlePhantomLunge(Player player, Room room, long now) {
+        if (lungeWindup) {
+            if (now - lungeStateStartTime >= LUNGE_WINDUP_NANOS) {
+                lungeWindup = false;
+                lungeStateStartTime = now;
+                SoundService.play(SoundId.BOSS_SWISH);
+            }
+            return;
+        }
+
+        double step = Math.max(1.0, getSpeed()) * LUNGE_SPEED_MULTIPLIER;
+        boolean moved = tryMoveSliding(lungeDirX * step, lungeDirY * step, room);
+
+        if (!lungeHit && isWithinHitbox(player)) {
+            player.takeDamage(LUNGE_DAMAGE, this);
+            player.applyStun(LUNGE_STUN_MS);
+            lungeHit = true;
+        }
+
+        if (!moved || now - lungeStateStartTime >= LUNGE_DURATION_NANOS) {
+            enterExposed(now);
+        }
+    }
+
+    private void startShadowSlash(Player player, long now) {
+        submergedInWall = false;
+        isArmActive = false;
+        ambushCharge = 0.0;
+        faceToward(player);
+        state = State.SHADOW_SLASH;
+        slashStartTime = now;
+        hasSlashed = true;
+        nextSlashTime = now + SLASH_COOLDOWN_NANOS;
+        SoundService.play(SoundId.BOSS_SWISH);
+    }
+
+    private void handleShadowSlash(Player player, long now) {
+        if (now - slashStartTime < SLASH_WINDUP_NANOS) {
+            return;
+        }
+        if (distanceTo(player) <= SLASH_RADIUS) {
+            player.takeDamage(SLASH_DAMAGE, this);
+        }
+        SoundService.play(SoundId.BOSS4_GRAB);
+        enterExposed(now);
+    }
+
+    private void enterExposed(long now) {
+        submergedInWall = false;
+        isArmActive = false;
+        state = State.EXPOSED;
+        long duration = isEnraged() ? EXPOSED_DURATION_PHASE2_NANOS : EXPOSED_DURATION_PHASE1_NANOS;
+        exposedEndTime = now + duration;
+    }
+
+    private void handleExposed(long now) {
+        if (now - exposedEndTime >= 0L) {
             state = State.SHADOW_AMBUSH;
         }
     }
 
     // =========================================================
-    // CHIÊU 3: SHADOW AMBUSH (Rình sát tường, bị phát hiện thì chạy)
+    // CHIÊU 3: SHADOW AMBUSH (Chủ động áp sát & tung đòn nhanh trên sàn)
     // =========================================================
 
     private void handleShadowAmbush(Player player, Room room, long now) {
@@ -418,55 +684,45 @@ public class Boss4 extends Boss {
         double toPlayerY = playerCenterY - getCenterY();
         double dist = Math.hypot(toPlayerX, toPlayerY);
 
-        if (!isNearWall(room)) {
-            ambushCharge = 0.0;
-            isArmActive = false;
-            moveTowardNearestWall(room);
+        if (isNearWall(room) && dist <= AMBUSH_LUNGE_RANGE && isAtOrAfter(now, nextSnatchTime, hasSnatched)) {
+            startWallSnatch(player, room, now);
             return;
         }
 
-        if (dist > AMBUSH_DETECT_RANGE) {
-            ambushCharge = 0.0;
-            isArmActive = false;
+        boolean wallBlocked = WallPerimeterNavigator.hasWallBetween(
+                getCenterX(), getCenterY(), playerCenterX, playerCenterY, room);
+
+        if (!wallBlocked && dist <= SLASH_TRIGGER_RANGE && canSlash(now)) {
+            startShadowSlash(player, now);
             return;
         }
 
-        if (WallPerimeterNavigator.hasWallBetween(getCenterX(), getCenterY(), playerCenterX, playerCenterY, room)) {
-            if (dist <= 180.0 && isAtOrAfter(now, nextSnatchTime, hasSnatched)) {
-                startWallSnatch(player, room);
+        if (!wallBlocked && dist <= 390.0 && canPhantomLunge(now)) {
+            startPhantomLunge(player, now);
+            return;
+        }
+
+        if (canWallDive(now) && !isBefore(now, wallBanEndTime, wallBanActive)
+                && (wallBlocked || dist > 230.0) && isNearWall(room)) {
+            enterWall(room, now);
+            return;
+        }
+
+        if (!wallBlocked && dist > 1e-6 && dist < FLASHLIGHT_DETECT_RANGE) {
+            double toBossX = -toPlayerX / dist;
+            double toBossY = -toPlayerY / dist;
+            double lookX = Math.cos(player.getTargetFlashlightAngle());
+            double lookY = Math.sin(player.getTargetFlashlightAngle());
+            double lookDot = lookX * toBossX + lookY * toBossY;
+            if (lookDot > FLASHLIGHT_LOOK_DOT && canPanicSprint(now) && !isEnraged()) {
+                isArmActive = false;
+                ambushCharge = 0.0;
+                triggerPanicSprint(player, now);
+                return;
             }
-            return;
         }
 
-        if (dist <= 1e-6) {
-            return;
-        }
-
-        faceToward(player);
-        ambushCharge = Math.min(1.0, ambushCharge + 0.025);
-        isArmActive = true;
-        armStartX = getCenterX();
-        armStartY = getCenterY();
-        armEndX = armStartX + (toPlayerX / dist) * (65.0 * ambushCharge);
-        armEndY = armStartY + (toPlayerY / dist) * (65.0 * ambushCharge);
-
-        double toBossX = -toPlayerX / dist;
-        double toBossY = -toPlayerY / dist;
-        double lookX = Math.cos(player.getTargetFlashlightAngle());
-        double lookY = Math.sin(player.getTargetFlashlightAngle());
-        double lookDot = lookX * toBossX + lookY * toBossY;
-
-        if (lookDot > 0.75 && dist < 170.0) {
-            isArmActive = false;
-            ambushCharge = 0.0;
-            triggerPanicSprint(player, now);
-            return;
-        }
-
-        if ((dist <= AMBUSH_LUNGE_RANGE || ambushCharge >= 1.0)
-                && isAtOrAfter(now, nextSnatchTime, hasSnatched)) {
-            startWallSnatch(player, room);
-        }
+        chaseAndTrack(player, room);
     }
 
     // =========================================================
@@ -483,8 +739,10 @@ public class Boss4 extends Boss {
         }
 
         if (isAtOrAfter(now, repelEndTime, repelActive)
-                && (isAtOrAfter(now, safeZoneEndTime, safeZoneActive) || dist > safeZoneRadius + 45.0)) {
-            if (isBefore(now, wallBanEndTime, wallBanActive)) {
+                && (isAtOrAfter(now, safeZoneEndTime, safeZoneActive) || dist > safeZoneRadius + 25.0)) {
+            if (isEnraged() && canPhantomLunge(now)) {
+                startPhantomLunge(player, now);
+            } else if (isBefore(now, wallBanEndTime, wallBanActive)) {
                 triggerPanicSprint(player, now);
             } else {
                 state = State.SHADOW_AMBUSH;
@@ -493,7 +751,7 @@ public class Boss4 extends Boss {
         }
 
         if (dist <= safeZoneRadius + 20.0) {
-            double repelSpeed = Math.max(1.0, getSpeed()) * 1.2;
+            double repelSpeed = Math.max(1.0, getSpeed()) * 1.3;
             boolean moved = tryMove((awayX / dist) * repelSpeed, (awayY / dist) * repelSpeed, room);
             if (!moved && isAtOrAfter(now, wallBanEndTime, wallBanActive)) {
                 triggerPanicSprint(player, now);
@@ -511,17 +769,18 @@ public class Boss4 extends Boss {
             return;
         }
 
-        super.takeDamage(amount);
+        int effectiveDamage = state == State.EXPOSED
+                ? Math.max(amount, (int) Math.round(amount * EXPOSED_DAMAGE_MULTIPLIER))
+                : amount;
+        super.takeDamage(effectiveDamage);
         if (getHp() <= 0) {
             enterDeathState();
             return;
         }
 
-        if (state == State.SHADOW_AMBUSH) {
-            long now = GameClock.nanos();
-            state = State.PANIC_SPRINT;
-            sprintStartTime = now;
-            sprintEndTime = now + SPRINT_DURATION_NANOS;
+        long now = GameClock.nanos();
+        if (state == State.SHADOW_AMBUSH && !isEnraged() && canPanicSprint(now) && canWallDive(now)) {
+            triggerPanicSprint(null, now);
         }
     }
 
@@ -561,20 +820,21 @@ public class Boss4 extends Boss {
 
     public void onAlmondWaterUsed(double x, double y, double radius, long durationNanos) {
         long now = GameClock.nanos();
+        long clampedDuration = Math.min(SAFE_ZONE_MAX_DURATION_NANOS, Math.max(1_000_000_000L, durationNanos));
         this.safeZoneX = x;
         this.safeZoneY = y;
-        this.safeZoneRadius = radius;
-        this.safeZoneEndTime = now + durationNanos;
+        this.safeZoneRadius = Math.min(SAFE_ZONE_MAX_RADIUS, Math.max(80.0, radius));
+        this.safeZoneEndTime = now + clampedDuration;
         this.safeZoneActive = true;
-        this.wallBanEndTime = now + Math.max(durationNanos, WALL_BAN_MIN_NANOS);
+        this.wallBanEndTime = now + Math.min(WALL_BAN_MAX_NANOS, clampedDuration + 1_000_000_000L);
         this.wallBanActive = true;
 
-        if (isGrabbingPlayer || isInsideSafeZone(getCenterX(), getCenterY())) {
+        if (isGrabbingPlayer || (isInsideSafeZone(getCenterX(), getCenterY()) && state != State.PHANTOM_LUNGE)) {
             isGrabbingPlayer = false;
             submergedInWall = false;
             isArmActive = false;
             this.state = State.REPELLED;
-            this.repelEndTime = now + 2_000_000_000L;
+            this.repelEndTime = now + 1_500_000_000L;
             this.repelActive = true;
         }
     }
@@ -598,6 +858,8 @@ public class Boss4 extends Boss {
         releasePlayer(player);
         submergedInWall = false;
         isArmActive = false;
+        hasPanickedRecently = true;
+        nextPanicTime = now + PANIC_COOLDOWN_NANOS;
         state = State.PANIC_SPRINT;
         sprintStartTime = now;
         sprintEndTime = now + SPRINT_DURATION_NANOS;
@@ -649,6 +911,17 @@ public class Boss4 extends Boss {
                 || !canMoveTo(getX(), getY() + margin, room);
     }
 
+    private boolean tryMoveSliding(double dx, double dy, Room room) {
+        boolean moved = false;
+        if (Math.abs(dx) > 1e-6 && tryMove(dx, 0, room)) {
+            moved = true;
+        }
+        if (Math.abs(dy) > 1e-6 && tryMove(0, dy, room)) {
+            moved = true;
+        }
+        return moved;
+    }
+
     private void moveTowardNearestWall(Room room) {
         double speed = Math.max(1.0, getSpeed());
         WallPerimeterNavigator.CardinalDir dir = WallPerimeterNavigator.findNearestWallDirection(
@@ -658,20 +931,30 @@ public class Boss4 extends Boss {
         }
     }
 
-    private void startWallSnatch(Player player, Room room) {
-        long now = GameClock.nanos();
+    private void startWallSnatch(Player player, Room room, long now) {
         state = State.WALL_SNATCH;
         snatchPhase = SnatchPhase.TELEGRAPH;
         snatchTelegraphStartTime = now;
-        nextSnatchTime = now + SNATCH_COOLDOWN_NANOS;
+        long snatchCd = isEnraged() ? ENRAGED_SNATCH_COOLDOWN_NANOS : SNATCH_COOLDOWN_NANOS;
+        nextSnatchTime = now + snatchCd;
         hasSnatched = true;
         isArmActive = true;
         armProgress = 0.0;
 
         double startX = getCenterX();
         double startY = getCenterY();
-        targetX = player.getCenterX();
-        targetY = player.getCenterY();
+        double leadX = Math.max(-MAX_SNATCH_LEAD_PIXELS, Math.min(MAX_SNATCH_LEAD_PIXELS, estPlayerVelX * 5.0));
+        double leadY = Math.max(-MAX_SNATCH_LEAD_PIXELS, Math.min(MAX_SNATCH_LEAD_PIXELS, estPlayerVelY * 5.0));
+        targetX = player.getCenterX() + leadX;
+        targetY = player.getCenterY() + leadY;
+        if (room != null) {
+            double minX = (room.getPadX() + 1) * Room.TILE_SIZE;
+            double maxX = (room.getWidth() - room.getPadX() - 1) * Room.TILE_SIZE;
+            double minY = (room.getPadY() + 1) * Room.TILE_SIZE;
+            double maxY = (room.getHeight() - room.getPadY() - 1) * Room.TILE_SIZE;
+            targetX = Math.max(minX, Math.min(maxX, targetX));
+            targetY = Math.max(minY, Math.min(maxY, targetY));
+        }
 
         if (!submergedInWall && room != null) {
             double[] emerged = WallPerimeterNavigator.findWallEmergencePoint(
@@ -702,10 +985,23 @@ public class Boss4 extends Boss {
 
     @Override
     public List<CombatTelegraph> getTelegraphs() {
-        List<CombatTelegraph> telegraphs = new ArrayList<>(2);
+        List<CombatTelegraph> telegraphs = new ArrayList<>(3);
         if (isSnatchTelegraphing()) {
             telegraphs.add(new CombatTelegraph.Tether(
                     armStartX, armStartY, targetX, targetY, getSnatchTelegraphProgress()));
+        }
+        if (state == State.PHANTOM_LUNGE && lungeWindup) {
+            double progress = Math.min(1.0, Math.max(0.0,
+                    (GameClock.nanos() - lungeStateStartTime) / (double) LUNGE_WINDUP_NANOS));
+            telegraphs.add(new CombatTelegraph.Line(
+                    getCenterX(), getCenterY(), lungeDirX, lungeDirY,
+                    LUNGE_TELEGRAPH_LENGTH, LUNGE_HALF_WIDTH, progress));
+        }
+        if (state == State.SHADOW_SLASH) {
+            double progress = Math.min(1.0, Math.max(0.0,
+                    (GameClock.nanos() - slashStartTime) / (double) SLASH_WINDUP_NANOS));
+            telegraphs.add(new CombatTelegraph.Circle(
+                    getCenterX(), getCenterY(), SLASH_RADIUS, progress, false));
         }
         if (isGrabbingPlayer) {
             telegraphs.add(new CombatTelegraph.GrabStruggle(struggleProgress, STRUGGLE_TO_ESCAPE));
@@ -727,6 +1023,7 @@ public class Boss4 extends Boss {
 
     @Override
     public void onRoomEntered() {
+        super.onRoomEntered();
         if (!isDead()) {
             SoundService.play(SoundId.BOSS4_ROAR);
         }
@@ -741,8 +1038,9 @@ public class Boss4 extends Boss {
     public String getAnimState() {
         return switch (state) {
             case PANIC_SPRINT -> "walk";
-            case WALL_SNATCH -> "attack";
-            case REPELLED -> "hurt";
+            case PHANTOM_LUNGE -> lungeWindup ? "attack" : "walk";
+            case SHADOW_SLASH, WALL_SNATCH -> "attack";
+            case EXPOSED, REPELLED -> "hurt";
             case DEATH -> "death";
             case SHADOW_AMBUSH, IN_WALL -> "idle";
         };

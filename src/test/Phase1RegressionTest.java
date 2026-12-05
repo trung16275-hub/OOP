@@ -151,6 +151,11 @@ public final class Phase1RegressionTest {
         wretch.takeDamage(10_000);
 
         WorldMap map = new MapGenerator(77L).generateFloor(1, 8);
+        Room normalRoom = map.getRooms().stream()
+                .filter(r -> r.getRoomType() == Room.RoomType.NORMAL)
+                .findFirst()
+                .orElseThrow();
+        map.setCurrentRoom(normalRoom);
         DarknessController darkness = new DarknessController(new Random(77L));
         PipeDreamMechanic pipeDream = new PipeDreamMechanic();
 

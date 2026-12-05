@@ -12,6 +12,8 @@ import model.weapon.AmmoKind;
 import model.weapon.Weapon;
 
 public abstract class Firearm extends Weapon {
+    private static final long DRY_FIRE_COOLDOWN_NANOS = 350_000_000L;
+
     private final AmmoKind ammoKind;
     private final long shotIntervalNanos;
     private final double bulletSpeed;
@@ -20,6 +22,8 @@ public abstract class Firearm extends Weapon {
     private int ammo;
     private int reserveAmmo;
     private long reloadEndNanos;
+    private boolean hasDryFired;
+    private long lastDryFireNanos;
 
     protected Firearm(String name, int damage, AmmoKind ammoKind, long shotIntervalMs, double bulletSpeed,
                       int magazineSize, long reloadDurationMs, boolean loaded) {
@@ -126,22 +130,18 @@ public abstract class Firearm extends Weapon {
         return true;
     }
 
+    public AmmoKind getAmmoKind() {
+        return ammoKind;
+    }
+
     public int addAmmo(int rounds) {
         if (rounds <= 0) {
             return 0;
         }
         updateReload();
-        int totalAdded = 0;
-        if (ammo == 0 && reloadEndNanos == 0L) {
-            int toMag = Math.min(rounds, magazineSize);
-            ammo += toMag;
-            totalAdded += toMag;
-            rounds -= toMag;
-        }
         int toReserve = Math.min(rounds, Integer.MAX_VALUE - reserveAmmo);
         reserveAmmo += toReserve;
-        totalAdded += toReserve;
-        return totalAdded;
+        return toReserve;
     }
 
     @Override
@@ -173,7 +173,12 @@ public abstract class Firearm extends Weapon {
             if (reserveAmmo > 0) {
                 startReload();
             } else {
-                SoundService.play(SoundId.WEAPON_DRY_FIRE);
+                long now = GameClock.nanos();
+                if (!hasDryFired || now - lastDryFireNanos >= DRY_FIRE_COOLDOWN_NANOS) {
+                    SoundService.play(SoundId.WEAPON_DRY_FIRE);
+                    hasDryFired = true;
+                    lastDryFireNanos = now;
+                }
             }
             return false;
         }

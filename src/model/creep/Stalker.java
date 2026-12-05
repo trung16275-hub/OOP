@@ -5,9 +5,11 @@ import audio.SoundId;
 import audio.SoundService;
 import game.GameClock;
 import map.Room;
+import model.CombatTelegraph;
 import model.Combatant;
 import model.player.Player;
-import model.weapon.firearm.Ak47;
+
+import java.util.List;
 
 public class Stalker extends Creep {
 
@@ -17,6 +19,7 @@ public class Stalker extends Creep {
 
     private static final double DETECTION_RANGE = 280.0;
 
+    private static final long ATTACK_WINDUP_NANOS = 250_000_000L;
     private static final long ATTACK_COOLDOWN_NANOS = 1_500_000_000L;
     private static final long STUN_DURATION_MS = 300L;
 
@@ -24,6 +27,8 @@ public class Stalker extends Creep {
 
     private boolean hasAttacked;
     private long lastAttackTime;
+    private boolean windupActive;
+    private long windupStartNanos;
     private boolean attackAnimActive;
     private long attackAnimationEndTime;
 
@@ -43,8 +48,7 @@ public class Stalker extends Creep {
     }
 
     /**
-     * Khi nhận sát thương, Stalker chuyển sang trạng thái hung hãn.
-     * Áp dụng cả khi bị AK47 bắn trúng bằng projectile.
+     * Khi nhận sát thương, Stalker lập tức chuyển sang trạng thái hung hãn.
      */
     @Override
     public void takeDamage(int damage) {
@@ -58,69 +62,73 @@ public class Stalker extends Creep {
             aggressive = true;
             SoundService.play(SoundId.ENEMY_CREEP_AGGRO);
         } else if (isDead()) {
+            windupActive = false;
             SoundService.play(SoundId.ENEMY_DEATH);
         }
     }
 
     @Override
     public void updateBehavior(Player player, Room room) {
-        if (player == null || player.isDead() || isDead() || isStaggered()) {
+        if (player == null || player.isDead() || isDead() || isStaggered() || isInRoomEntryGrace()) {
             moving = false;
+            windupActive = false;
             return;
         }
 
         moving = false;
+        long now = GameClock.nanos();
 
-        double dx = (player.getX() + player.getWidth() / 2.0)
-                - (getX() + getWidth() / 2.0);
-
-        double dy = (player.getY() + player.getHeight() / 2.0)
-                - (getY() + getHeight() / 2.0);
-
-        double distance = Math.hypot(dx, dy);
-
-        // Chưa bị kích động: chỉ phát hiện Player khi Player cầm AK47.
-        boolean playerHoldingAk47 =
-                player.getCurrentWeapon() instanceof Ak47;
-
-        if (!aggressive && !playerHoldingAk47) {
+        if (windupActive) {
+            if (now - windupStartNanos >= ATTACK_WINDUP_NANOS) {
+                windupActive = false;
+                hasAttacked = true;
+                lastAttackTime = now;
+                if (isWithinHitbox(player)) {
+                    attack(player);
+                    attackAnimActive = true;
+                    attackAnimationEndTime = now + ATTACK_ANIMATION_NANOS;
+                }
+            }
             return;
         }
 
-        if (distance > getDetectionRange()) {
+        if (!canDetect(player)) {
             return;
+        }
+
+        if (!aggressive) {
+            aggressive = true;
+            SoundService.play(SoundId.ENEMY_CREEP_AGGRO);
         }
 
         faceToward(player);
 
-        // Đến đủ gần thì tấn công, không tiếp tục lao vào Player.
+        // Đến đủ gần thì vào thế vồ ngắn có cảnh báo trước khi gây stun.
         if (isWithinHitbox(player)) {
-            tryStalkerAttack(player);
+            if (!hasAttacked || now - lastAttackTime >= ATTACK_COOLDOWN_NANOS) {
+                windupActive = true;
+                windupStartNanos = now;
+            }
             return;
         }
 
-        // Đuổi theo Player.
-        if (distance == 0) {
-            return;
-        }
-        double dirX = dx / distance;
-        double dirY = dy / distance;
-        moving = moveAndTrack(dirX, dirY, room);
+        moving = chaseAndTrack(player, room);
     }
 
-    private void tryStalkerAttack(Player player) {
-        long now = GameClock.nanos();
-
-        if (hasAttacked && now - lastAttackTime < ATTACK_COOLDOWN_NANOS) {
-            return;
+    @Override
+    public List<CombatTelegraph> getTelegraphs() {
+        if (isDead() || !windupActive) {
+            return List.of();
         }
-
-        attack(player);
-
-        hasAttacked = true;
-        lastAttackTime = now;
-        attackAnimActive = true;
-        attackAnimationEndTime = now + ATTACK_ANIMATION_NANOS;
+        double progress = Math.min(1.0, Math.max(0.0,
+                (GameClock.nanos() - windupStartNanos) / (double) ATTACK_WINDUP_NANOS));
+        return List.of(new CombatTelegraph.Circle(
+                getCenterX(),
+                getCenterY(),
+                getHitboxRadius(),
+                progress,
+                false
+        ));
     }
 
     @Override

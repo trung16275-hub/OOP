@@ -102,6 +102,7 @@ public final class SteamHazard {
 
     private boolean applyExposureDamage(double stepSeconds, Player player) {
         if (player == null || player.isDead() || !isActiveAt(player.getMovementBounds())) {
+            pendingDamage = 0;
             return false;
         }
         pendingDamage += stepSeconds * DAMAGE_PER_SECOND;
@@ -115,6 +116,7 @@ public final class SteamHazard {
 
     private void advanceState() {
         elapsed = 0;
+        pendingDamage = 0;
         switch (state) {
             case NORMAL -> {
                 state = SteamState.WARNING;

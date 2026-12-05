@@ -5,6 +5,7 @@ import audio.SoundService;
 import model.player.Player;
 import model.prop.RoomProp;
 import model.weapon.Weapon;
+import model.weapon.firearm.Firearm;
 
 import java.util.List;
 
@@ -42,6 +43,12 @@ public record WeaponPickup(RoomProp prop, Weapon weapon) implements Pickup {
         }
         if (collected == incoming) {
             weapons.add(incoming);
+        }
+        if (collected instanceof Firearm firearm && player != null) {
+            int stashed = player.consumeStashedAmmo(firearm.getAmmoKind());
+            if (stashed > 0) {
+                firearm.addAmmo(stashed);
+            }
         }
         if (alwaysEquip || player.getCurrentWeapon() == null) {
             player.equip(collected);

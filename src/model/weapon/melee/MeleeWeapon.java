@@ -3,6 +3,7 @@ package model.weapon.melee;
 import audio.SoundId;
 import audio.SoundService;
 import map.Room;
+import map.RoomPhysics;
 import model.Enemy;
 import model.Projectile;
 import model.player.Player;
@@ -13,8 +14,8 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
- * Parameterized base class for close-range melee weapons with an asymmetric
- * swing hitbox, attack cooldown, and swing/hit sound cues.
+ * Parameterized base class for close-range melee weapons with 8-direction
+ * reach hitboxes, wall line-of-sight gating, attack cooldowns, and audio cues.
  */
 public abstract class MeleeWeapon extends Weapon {
     private final int hitboxWidth;
@@ -60,7 +61,11 @@ public abstract class MeleeWeapon extends Weapon {
         SoundService.play(swingSound);
         boolean hitAny = false;
         for (Enemy enemy : room.getEnemies()) {
-            if (enemy != null && !enemy.isDead() && intersectsEnemy(hitbox, enemy)) {
+            if (enemy != null && !enemy.isDead() && !enemy.isConcealed()
+                    && intersectsEnemy(hitbox, enemy)
+                    && RoomPhysics.hasLineOfSight(room,
+                    attacker.getCenterX(), attacker.getCenterY(),
+                    enemy.getCenterX(), enemy.getCenterY())) {
                 enemy.takeDamage(getDamage(), attacker);
                 hitAny = true;
             }
@@ -71,14 +76,35 @@ public abstract class MeleeWeapon extends Weapon {
         return true;
     }
 
-    /** The strike area in world coordinates, mirrored with the attack sprite. */
+    /** The strike area in world coordinates, oriented toward the player's 8-direction aim. */
     public Rectangle getHitbox(Player attacker) {
         Rectangle body = attacker.getHurtBounds();
-        int x = attacker.isFacingLeft()
-                ? body.x - hitboxWidth + hitboxOverlap
-                : body.x + body.width - hitboxOverlap;
-        int y = body.y + (body.height - hitboxHeight) / 2;
-        return new Rectangle(x, y, hitboxWidth, hitboxHeight);
+        double ax = attacker.getAimX();
+        double ay = attacker.getAimY();
+        if (ax == 0.0 && ay == 0.0) {
+            ax = attacker.isFacingLeft() ? -1.0 : 1.0;
+        }
+        double len = Math.hypot(ax, ay);
+        double dirX = ax / len;
+        double dirY = ay / len;
+
+        boolean verticalDominant = Math.abs(dirY) > Math.abs(dirX) + 0.25;
+        boolean diagonal = Math.abs(dirX) > 0.25 && Math.abs(dirY) > 0.25;
+        int w = diagonal ? Math.max(hitboxWidth, hitboxHeight)
+                : (verticalDominant ? hitboxHeight : hitboxWidth);
+        int h = diagonal ? Math.max(hitboxWidth, hitboxHeight)
+                : (verticalDominant ? hitboxWidth : hitboxHeight);
+
+        double horizontalReach = (body.width + w) / 2.0 - hitboxOverlap;
+        double verticalReach = (body.height + h) / 2.0 - hitboxOverlap;
+        double centerX = body.getCenterX() + dirX * horizontalReach;
+        double centerY = body.getCenterY() + dirY * verticalReach;
+        return new Rectangle(
+                (int) Math.round(centerX - w / 2.0),
+                (int) Math.round(centerY - h / 2.0),
+                w,
+                h
+        );
     }
 
     private boolean intersectsEnemy(Rectangle hitbox, Enemy enemy) {

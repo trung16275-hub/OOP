@@ -58,11 +58,16 @@ public abstract class Enemy extends Combatant {
     private double detectionRange ;
     private double hitboxRadius = -1;
     private static final long CONTACT_COOLDOWN_NANOS = 1_000_000_000L; /// Thời gian 2 skill liên tiếp là 1s
+    private static final long ROOM_ENTRY_GRACE_NANOS = 600_000_000L;
+    private static final double[] STEER_ANGLES_RAD = {
+            Math.PI / 4.0, -Math.PI / 4.0, Math.PI / 2.0, -Math.PI / 2.0
+    };
     private long lastContactAttackTime;
     private boolean hasContactAttacked = false;
+    private long roomEntryGraceEndNanos;
 
     public void tryContactAttack(Player player) {
-        if (player == null || player.isDead() || isDead() || isStunned()) {
+        if (player == null || player.isDead() || isDead() || isStunned() || isInRoomEntryGrace()) {
             return;
         }
 
@@ -161,40 +166,55 @@ public abstract class Enemy extends Combatant {
         return detectionRange ;
     }
     public boolean canDetect(Player player) {
-        if (player == null || player.isDead() || this.isDead()) {
+        if (player == null || player.isDead() || this.isDead() || isInRoomEntryGrace()) {
             return false;
         }
         return distanceTo(player) <= detectionRange;
     }
+
+    protected final boolean isInRoomEntryGrace() {
+        return roomEntryGraceEndNanos > 0L && GameClock.nanos() < roomEntryGraceEndNanos;
+    }
+
+    @Override
+    protected void onDamaged() {
+        roomEntryGraceEndNanos = 0L;
+    }
+
     public void chase(Player player, Room room) {
-    if (!canDetect(player)) {
-        return;
+        if (!canDetect(player)) {
+            return;
+        }
+
+        faceToward(player);
+
+        double dx = player.getCenterX() - getCenterX();
+        double dy = player.getCenterY() - getCenterY();
+        double distance = Math.hypot(dx, dy);
+        if (distance <= 1) {
+            return;
+        }
+
+        double dirX = dx / distance;
+        double dirY = dy / distance;
+        int enemySpeed = getSpeed();
+        double scale = distance < enemySpeed && enemySpeed > 0 ? (distance / enemySpeed) : 1.0;
+
+        if (!moveAndTrack(dirX * scale, dirY * scale, room)) {
+            steerAroundObstacle(dirX, dirY, scale, room);
+        }
     }
 
-    faceToward(player);
-
-    // Khoảng cách giữa hai tâm nhân vật
-    double dx = player.getCenterX() - getCenterX();
-    double dy = player.getCenterY() - getCenterY();
-    double distance = Math.hypot(dx, dy);
-
-    // Tránh chia cho 0 và dừng khi đến gần Player
-    if (distance <= 1) {
-        return;
-    }
-
-    // Chuẩn hóa vector hướng và di chuyển
-
-    double dirX = dx / distance;
-    double dirY = dy / distance;
-
-    int enemySpeed = getSpeed();
-    if (distance < enemySpeed) {
-        dirX *= (distance / enemySpeed);
-        dirY *= (distance / enemySpeed);
-    }
-
-    move(dirX, dirY, room);
+    private void steerAroundObstacle(double dirX, double dirY, double scale, Room room) {
+        for (double angle : STEER_ANGLES_RAD) {
+            double cos = Math.cos(angle);
+            double sin = Math.sin(angle);
+            double candX = (dirX * cos - dirY * sin) * scale;
+            double candY = (dirX * sin + dirY * cos) * scale;
+            if (moveAndTrack(candX, candY, room)) {
+                return;
+            }
+        }
     }
 
     /**
@@ -295,6 +315,7 @@ public abstract class Enemy extends Combatant {
     }
 
     public void onRoomEntered() {
+        this.roomEntryGraceEndNanos = GameClock.nanos() + ROOM_ENTRY_GRACE_NANOS;
     }
 
     public void updateRoomEffects(Consumer<RoomEffect> spawnEffect) {

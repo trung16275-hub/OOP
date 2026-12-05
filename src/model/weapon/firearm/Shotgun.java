@@ -7,15 +7,15 @@ import model.weapon.AmmoKind;
 
 /** Close-to-mid-range pump shotgun firing a multi-pellet spread per shell. */
 public class Shotgun extends Firearm {
-    private static final int PELLET_DAMAGE = 8;
-    private static final int PELLET_COUNT = 5;
-    private static final double SPREAD_ANGLE_RAD = Math.toRadians(24.0);
+    private static final int PELLET_DAMAGE = 9;
+    private static final int PELLET_COUNT = 6;
+    private static final double SPREAD_ANGLE_RAD = Math.toRadians(16.0);
     private static final int MAGAZINE_SIZE = 8;
-    private static final long SHOT_INTERVAL_MS = 650;
-    private static final long RELOAD_DURATION_MS = 1100;
-    private static final double PELLET_SPEED_PIXELS_PER_TICK = 13.0;
+    private static final long SHOT_INTERVAL_MS = 620;
+    private static final long RELOAD_DURATION_MS = 1050;
+    private static final double PELLET_SPEED_PIXELS_PER_TICK = 13.5;
     private static final int PELLET_SIZE = 6;
-    private static final double PELLET_MAX_DISTANCE = 340.0;
+    private static final double PELLET_MAX_DISTANCE = 380.0;
 
     public Shotgun() {
         this(true);
