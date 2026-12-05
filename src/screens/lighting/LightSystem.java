@@ -324,114 +324,108 @@ public class LightSystem {
 
     private void drawColorTints(Graphics2D screenG2, Room room, int camX, int camY, float power) {
         Composite oldComp = screenG2.getComposite();
+        if (room == null) {
+            return;
+        }
 
-        if (room != null && power > 0f) {
-            for (LightSource light : room.getLights()) {
-                if (light.getType() == LightSource.Type.FLUORESCENT_TUBE) {
-                    int sx = (int) (light.getWorldX() - camX);
-                    int sy = (int) (light.getWorldY() - camY);
-                    float intensity = light.getCurrentIntensity() * power;
-                    BufferedImage tubeMask = getTubeMaskForCurrentTheme();
-
-                    // 1. Subtle floor-themed tint across the flared cone
-                    int maskX = Math.round(sx - tubeMask.getWidth() / 2.0f);
-                    int maskY = Math.round(sy - 10);
-                    if (!isVisible(maskX, maskY - 10, tubeMask.getWidth(), tubeMask.getHeight() + 10)) {
-                        continue;
-                    }
+        for (LightSource light : room.getLights()) {
+            float intensity = Math.max(0f, Math.min(1f, light.getCurrentIntensity() * power));
+            if (light.getType() == LightSource.Type.FLUORESCENT_TUBE) {
+                int sx = (int) (light.getWorldX() - camX);
+                int sy = (int) (light.getWorldY() - camY);
+                BufferedImage tubeMask = getTubeMaskForCurrentTheme();
+                int maskX = Math.round(sx - tubeMask.getWidth() / 2.0f);
+                int maskY = Math.round(sy - 10);
+                if (!isVisible(maskX, maskY - 12, tubeMask.getWidth(), tubeMask.getHeight() + 12)) {
+                    continue;
+                }
+                if (intensity > 0f) {
                     screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.14f * intensity));
                     screenG2.drawImage(tubeMask, maskX, maskY, null);
-
-                    // 2. Draw the fixture sprite at full opacity, then dim it if flickering
-                    screenG2.setComposite(oldComp);
-                    if (lampFixtureImage != null) {
-                        int fx = sx - 36;
-                        int fy = sy - 20;
-                        screenG2.drawImage(lampFixtureImage, fx, fy, 72, 12, null);
-
-                        if (intensity < 0.99f) {
-                            int dimAlpha = Math.min(200, Math.round((1f - intensity) * 200));
-                            screenG2.setColor(new Color(5, 5, 10, dimAlpha));
-                            screenG2.fillRect(fx, fy, 72, 12);
-                        }
-                    }
-                } else if (light.getType() == LightSource.Type.BULKHEAD_AMBER
-                        || light.getType() == LightSource.Type.BULKHEAD_RED) {
-                    int sx = (int) (light.getWorldX() - camX);
-                    int sy = (int) (light.getWorldY() - camY);
-                    float intensity = light.getCurrentIntensity() * power;
-                    boolean red = light.getType() == LightSource.Type.BULKHEAD_RED;
-                    BufferedImage mask = red ? tubeLightMaskRed : tubeLightMaskAmber;
-                    BufferedImage fixture = red ? bulkheadRedImage : bulkheadAmberImage;
-
-                    int maskX = Math.round(sx - mask.getWidth() / 2.0f);
-                    int maskY = Math.round(sy - 6);
-                    if (!isVisible(maskX, maskY - 16, mask.getWidth(), mask.getHeight() + 16)) {
-                        continue;
-                    }
+                }
+                drawFixtureSprite(screenG2, oldComp, lampFixtureImage, sx - 36, sy - 20, 72, 12, intensity);
+            } else if (light.getType() == LightSource.Type.BULKHEAD_AMBER
+                    || light.getType() == LightSource.Type.BULKHEAD_RED) {
+                int sx = (int) (light.getWorldX() - camX);
+                int sy = (int) (light.getWorldY() - camY);
+                boolean red = light.getType() == LightSource.Type.BULKHEAD_RED;
+                BufferedImage mask = red ? tubeLightMaskRed : tubeLightMaskAmber;
+                BufferedImage fixture = red ? bulkheadRedImage : bulkheadAmberImage;
+                int maskX = Math.round(sx - mask.getWidth() / 2.0f);
+                int maskY = Math.round(sy - 6);
+                if (!isVisible(maskX, maskY - 16, mask.getWidth(), mask.getHeight() + 16)) {
+                    continue;
+                }
+                if (intensity > 0f) {
                     float tintAlpha = (red ? 0.24f : 0.18f) * intensity;
                     screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,
                             Math.min(1f, tintAlpha)));
                     screenG2.drawImage(mask, maskX, maskY, null);
-
-                    screenG2.setComposite(oldComp);
-                    if (fixture != null) {
-                        screenG2.drawImage(fixture, sx - 10, sy - 22, 20, 32, null);
-                    }
-                } else if (light.getType() == LightSource.Type.OVERHEAD_PANEL) {
-                    int sx = (int) (light.getWorldX() - camX);
-                    int sy = (int) (light.getWorldY() - camY);
-                    float intensity = light.getCurrentIntensity() * power;
-                    BufferedImage rawOverhead = getOverheadMaskForCurrentTheme();
-
-                    int drawW = Math.round(light.getRadius() * 2.0f);
-                    int drawH = Math.round(light.getRadius() * 1.32f);
-                    int drawX = Math.round(sx - drawW / 2.0f);
-                    int drawY = Math.round(sy - drawH / 2.0f);
-                    if (!isVisible(drawX, drawY, drawW, drawH)) {
-                        continue;
-                    }
-                    BufferedImage overheadMask = getScaledMask(rawOverhead, drawW, drawH);
-
-                    // Floor-themed fluorescent/industrial cast on the floor below ceiling lights
-                    screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.12f * intensity));
-                    screenG2.drawImage(overheadMask, drawX, drawY, null);
-
-                    // Subtle brighter hotspot at the center of the light pool
-                    int coreW = Math.round(drawW * 0.55f);
-                    int coreH = Math.round(drawH * 0.55f);
-                    BufferedImage coreMask = getScaledMask(rawOverhead, coreW, coreH);
-                    screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.06f * intensity));
-                    screenG2.drawImage(coreMask, sx - coreW / 2, sy - coreH / 2, null);
-                } else if (light.getType() == LightSource.Type.POINT) {
-                    float sx = (float) (light.getWorldX() - camX);
-                    float sy = (float) (light.getWorldY() - camY);
-                    float radius = light.getRadius();
-                    float intensity = light.getCurrentIntensity() * power;
-                    Color c = light.getTint() != null ? light.getTint() : new Color(255, 235, 190);
-                    if (radius > 0 && intensity > 0) {
-                        int alpha = Math.min(85, Math.round(62 * intensity));
-                        RadialGradientPaint paint = new RadialGradientPaint(
-                                sx, sy, radius,
-                                new float[]{0f, 0.5f, 1f},
-                                new Color[]{
-                                        new Color(c.getRed(), c.getGreen(), c.getBlue(), alpha),
-                                        new Color(c.getRed(), c.getGreen(), c.getBlue(), alpha / 3),
-                                        new Color(c.getRed(), c.getGreen(), c.getBlue(), 0)
-                                }
-                        );
-                        screenG2.setComposite(oldComp);
-                        screenG2.setPaint(paint);
-                        screenG2.fillOval(Math.round(sx - radius), Math.round(sy - radius),
-                                Math.round(radius * 2), Math.round(radius * 2));
-                    }
-                } else if (light.getType() == LightSource.Type.FLASHLIGHT) {
-                    drawFlashlightTint(screenG2, light, camX, camY);
                 }
+                drawFixtureSprite(screenG2, oldComp, fixture, sx - 10, sy - 22, 20, 32, intensity);
+            } else if (light.getType() == LightSource.Type.OVERHEAD_PANEL && intensity > 0f) {
+                int sx = (int) (light.getWorldX() - camX);
+                int sy = (int) (light.getWorldY() - camY);
+                BufferedImage rawOverhead = getOverheadMaskForCurrentTheme();
+
+                int drawW = Math.round(light.getRadius() * 2.0f);
+                int drawH = Math.round(light.getRadius() * 1.32f);
+                int drawX = Math.round(sx - drawW / 2.0f);
+                int drawY = Math.round(sy - drawH / 2.0f);
+                if (!isVisible(drawX, drawY, drawW, drawH)) {
+                    continue;
+                }
+                BufferedImage overheadMask = getScaledMask(rawOverhead, drawW, drawH);
+
+                screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.12f * intensity));
+                screenG2.drawImage(overheadMask, drawX, drawY, null);
+
+                int coreW = Math.round(drawW * 0.55f);
+                int coreH = Math.round(drawH * 0.55f);
+                BufferedImage coreMask = getScaledMask(rawOverhead, coreW, coreH);
+                screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.06f * intensity));
+                screenG2.drawImage(coreMask, sx - coreW / 2, sy - coreH / 2, null);
+            } else if (light.getType() == LightSource.Type.POINT && intensity > 0f) {
+                float sx = (float) (light.getWorldX() - camX);
+                float sy = (float) (light.getWorldY() - camY);
+                float radius = light.getRadius();
+                Color c = light.getTint() != null ? light.getTint() : new Color(255, 235, 190);
+                if (radius > 0) {
+                    int alpha = Math.min(85, Math.round(62 * intensity));
+                    RadialGradientPaint paint = new RadialGradientPaint(
+                            sx, sy, radius,
+                            new float[]{0f, 0.5f, 1f},
+                            new Color[]{
+                                    new Color(c.getRed(), c.getGreen(), c.getBlue(), alpha),
+                                    new Color(c.getRed(), c.getGreen(), c.getBlue(), alpha / 3),
+                                    new Color(c.getRed(), c.getGreen(), c.getBlue(), 0)
+                            }
+                    );
+                    screenG2.setComposite(oldComp);
+                    screenG2.setPaint(paint);
+                    screenG2.fillOval(Math.round(sx - radius), Math.round(sy - radius),
+                            Math.round(radius * 2), Math.round(radius * 2));
+                }
+            } else if (light.getType() == LightSource.Type.FLASHLIGHT) {
+                drawFlashlightTint(screenG2, light, camX, camY);
             }
         }
 
         screenG2.setComposite(oldComp);
+    }
+
+    private static void drawFixtureSprite(Graphics2D screenG2, Composite defaultComp,
+                                          BufferedImage fixture, int x, int y, int w, int h, float intensity) {
+        if (fixture == null) {
+            return;
+        }
+        float alpha = intensity >= 0.99f ? 1f : (0.32f + 0.68f * intensity);
+        if (alpha >= 0.99f) {
+            screenG2.setComposite(defaultComp);
+        } else {
+            screenG2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0.25f, Math.min(1f, alpha))));
+        }
+        screenG2.drawImage(fixture, x, y, w, h, null);
     }
 
     /** Pre-bakes a dual-cone tactical flashlight beam (bright focused hotspot + soft wide spill). */

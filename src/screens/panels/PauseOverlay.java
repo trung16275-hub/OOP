@@ -3,6 +3,7 @@ package screens.panels;
 import audio.SoundEngine;
 import audio.SoundId;
 import audio.SoundService;
+import game.GamePreferences;
 import game.GameSession;
 import game.MainGame;
 import map.WorldMap;
@@ -158,6 +159,7 @@ public final class PauseOverlay {
         if (draggingSliderIndex != -1) {
             int releasedSlider = draggingSliderIndex;
             draggingSliderIndex = -1;
+            GamePreferences.saveAudioSettings();
             if (releasedSlider != 1) {
                 SoundService.play(SoundId.UI_CLICK);
             }
@@ -215,6 +217,7 @@ public final class PauseOverlay {
         int sliderIdx = focusedIndex - ACT_MASTER_VOL;
         if (sliderIdx >= 0 && sliderIdx < 3) {
             UiMenuWidgets.nudgeVolume(sliderIdx, dir * VOLUME_STEP, true);
+            GamePreferences.saveAudioSettings();
             return;
         }
         if (focusedIndex == ACT_RESTART || focusedIndex == ACT_MAIN_MENU) {
@@ -237,7 +240,9 @@ public final class PauseOverlay {
                 }
             }
             case ACT_MUTE -> {
-                if (!SoundService.get().toggleMute()) {
+                boolean muted = SoundService.get().toggleMute();
+                GamePreferences.saveAudioSettings();
+                if (!muted) {
                     SoundService.play(SoundId.UI_CLICK);
                 }
             }

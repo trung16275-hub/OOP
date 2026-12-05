@@ -217,20 +217,24 @@ public class WorldMap {
         }
     }
 
-    public boolean hasVisitedNeighbor (int gx, int gy) {
+    public boolean hasVisitedNeighbor(int gx, int gy) {
+        Room room = getRoom(gx, gy);
+        if (room == null) {
+            return false;
+        }
         for (Direction dir : Direction.values()) {
+            if (!room.hasDoor(dir)) {
+                continue;
+            }
             int nx = gx + dir.getDx();
             int ny = gy + dir.getDy();
-
             if (nx >= 0 && nx < WorldMap.GRID_SIZE && ny >= 0 && ny < WorldMap.GRID_SIZE) {
                 Room neighbor = getRoom(nx, ny);
-                if (neighbor != null && neighbor.isVisited()) {
+                if (neighbor != null && neighbor.isVisited() && neighbor.hasDoor(dir.opposite())) {
                     return true;
                 }
             }
-
         }
-
         return false;
     }
 }

@@ -35,8 +35,8 @@ public final class Faceling extends Creep {
 
     public Faceling() {
         super("Faceling", MAX_HP, SPEED, DAMAGE, DETECTION_RANGE, HITBOX_RADIUS);
-        setWidth(48);
-        setHeight(48);
+        setWidth(64);
+        setHeight(64);
     }
 
     @Override

@@ -1,5 +1,7 @@
 package model.pickup.key;
 
+import audio.SoundId;
+import audio.SoundService;
 import model.pickup.Pickup;
 
 import java.util.List;
@@ -38,6 +40,7 @@ public abstract class KeyPickup implements Pickup {
             if (!canCollect()) return this;
             collected = true;
             world.collectKey();
+            SoundService.play(SoundId.INTERACT_PICKUP);
             onCollected(player);
         }
         return null;

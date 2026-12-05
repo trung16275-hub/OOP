@@ -1,9 +1,8 @@
 package model.pickup.key;
 
-import audio.SoundId;
-import audio.SoundService;
-import model.floor.experiment.ExperimentController;
+import java.util.List;
 import map.WorldMap;
+import model.floor.experiment.ExperimentController;
 import model.player.Player;
 import model.prop.RoomProp;
 
@@ -15,12 +14,5 @@ public final class Floor3KeyPickup extends KeyPickup {
     @Override
     protected boolean canCollect() {
         return !(world.getMechanic() instanceof ExperimentController experiment) || experiment.tryCarryKey();
-    }
-
-    @Override
-    protected void onCollected(Player player) {
-        if (world.getMechanic() instanceof ExperimentController) {
-            SoundService.play(SoundId.INTERACT_PICKUP);
-        }
     }
 }

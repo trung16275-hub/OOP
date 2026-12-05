@@ -1,5 +1,7 @@
 package model.floor.darkness;
 
+import audio.SoundId;
+import audio.SoundService;
 import game.GameClock;
 import map.Direction;
 import map.FloorTheme;
@@ -122,6 +124,7 @@ public final class DarknessController implements FloorMechanic {
         darknessDamageCooldown = DARKNESS_DAMAGE_INTERVAL;
         if (player.getHp() <= DARKNESS_DAMAGE) {
             jumpscareElapsed = 0;
+            SoundService.play(SoundId.BOSS4_ROAR);
             player.dieSilently();
             return true;
         }
@@ -193,6 +196,7 @@ public final class DarknessController implements FloorMechanic {
                 double walkBudget = WARNING_SECONDS - REACTION_MARGIN_SECONDS;
                 if (inNormalRoom && prepareZone(room, player.getMovementBounds(), player.getSpeed(), walkBudget)) {
                     enter(DarknessState.WARNING, WARNING_SECONDS);
+                    SoundService.play(SoundId.WORLD_VHS_TRANSITION);
                 } else {
                     startNormal(NORMAL_MIN_SECONDS, NORMAL_MAX_SECONDS);
                 }
@@ -202,6 +206,7 @@ public final class DarknessController implements FloorMechanic {
                     // Place apparitions only once the normal room lights shut off.
                     smilers.put(room, SmilerPlacement.choosePositions(room, zones.get(room), random));
                     keyRelocator.relocateIfPresent(world, room, player);
+                    SoundService.play(SoundId.BOSS_SWISH);
                 }
                 darknessDamageCooldown = 0;
                 enter(DarknessState.DARKNESS, DARKNESS_SECONDS);

@@ -3,14 +3,31 @@ package screens.panels;
 import audio.SoundId;
 import audio.SoundService;
 import game.MainGame;
+import game.RunSummary;
 
-import java.awt.*;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Cursor;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
-import javax.swing.*;
+import javax.swing.ActionMap;
+import javax.swing.InputMap;
+import javax.swing.JComponent;
+import javax.swing.SwingUtilities;
 
+/**
+ * Shared artwork-backed end screen displaying a Vietnamese run summary card,
+ * a quick "CHƠI LẠI" action, and the primary "MÀN HÌNH CHÍNH" action.
+ */
 abstract class EndScreenPanel extends ArtworkMenuPanel {
     private static final double REF_IMAGE_WIDTH = 2752.0;
     private static final double REF_IMAGE_HEIGHT = 1536.0;
@@ -21,18 +38,27 @@ abstract class EndScreenPanel extends ArtworkMenuPanel {
     private static final double MAIN_MENU_NORM_W = 730.0 / REF_IMAGE_WIDTH;
     private static final double MAIN_MENU_NORM_H = 196.0 / REF_IMAGE_HEIGHT;
 
+    private static final int BTN_PLAY_AGAIN = 0;
+    private static final int BTN_MAIN_MENU = 1;
+
     private final String fallbackTitle;
     private final Color fallbackTitleColor;
+    private final RunSummary runSummary;
 
-    private boolean buttonHovered;
-    private boolean buttonPressed;
+    private int hoveredIndex = -1;
+    private int pressedIndex = -1;
+    private int selectedIndex = BTN_PLAY_AGAIN;
 
+    private final Rectangle playAgainButtonBounds = new Rectangle();
     private final Rectangle mainMenuButtonBounds = new Rectangle();
+    private final Rectangle summaryCardBounds = new Rectangle();
 
-    protected EndScreenPanel(MainGame mainFrame, String imagePath, String fallbackTitle, Color fallbackTitleColor) {
+    protected EndScreenPanel(MainGame mainFrame, String imagePath, String fallbackTitle,
+                             Color fallbackTitleColor, RunSummary runSummary) {
         super(mainFrame, imagePath, REF_IMAGE_WIDTH, REF_IMAGE_HEIGHT);
         this.fallbackTitle = fallbackTitle;
         this.fallbackTitleColor = fallbackTitleColor;
+        this.runSummary = runSummary;
 
         installMouseListeners();
         installKeyBindings();
@@ -52,8 +78,8 @@ abstract class EndScreenPanel extends ArtworkMenuPanel {
 
             @Override
             public void mouseExited(MouseEvent e) {
-                if (buttonHovered) {
-                    buttonHovered = false;
+                if (hoveredIndex != -1) {
+                    hoveredIndex = -1;
                     setCursor(Cursor.getDefaultCursor());
                     repaint();
                 }
@@ -65,8 +91,10 @@ abstract class EndScreenPanel extends ArtworkMenuPanel {
                     return;
                 }
                 updateLayoutBounds(getWidth(), getHeight());
-                if (mainMenuButtonBounds.contains(e.getPoint())) {
-                    buttonPressed = true;
+                int hit = findButtonAt(e.getPoint());
+                if (hit != -1) {
+                    pressedIndex = hit;
+                    selectedIndex = hit;
                     repaint();
                 }
             }
@@ -77,13 +105,13 @@ abstract class EndScreenPanel extends ArtworkMenuPanel {
                     return;
                 }
                 updateLayoutBounds(getWidth(), getHeight());
-                boolean wasPressed = buttonPressed;
-                buttonPressed = false;
-                boolean inside = mainMenuButtonBounds.contains(e.getPoint());
+                int pressed = pressedIndex;
+                pressedIndex = -1;
+                int released = findButtonAt(e.getPoint());
                 updateHover(e.getPoint());
                 repaint();
-                if (wasPressed && inside) {
-                    returnToMainMenu();
+                if (pressed != -1 && pressed == released) {
+                    activateButton(pressed);
                 }
             }
         };
@@ -96,41 +124,82 @@ abstract class EndScreenPanel extends ArtworkMenuPanel {
         InputMap inputMap = getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
         ActionMap actionMap = getActionMap();
 
-        bindKey(inputMap, actionMap, KeyEvent.VK_ENTER, "returnMenuEnter", this::returnToMainMenu);
-        bindKey(inputMap, actionMap, KeyEvent.VK_SPACE, "returnMenuSpace", this::returnToMainMenu);
-        bindKey(inputMap, actionMap, KeyEvent.VK_ESCAPE, "returnMenuEscape", this::returnToMainMenu);
+        bindKey(inputMap, actionMap, KeyEvent.VK_UP, "endMovePrevUp", () -> moveSelection(-1));
+        bindKey(inputMap, actionMap, KeyEvent.VK_W, "endMovePrevW", () -> moveSelection(-1));
+        bindKey(inputMap, actionMap, KeyEvent.VK_LEFT, "endMovePrevLeft", () -> moveSelection(-1));
+        bindKey(inputMap, actionMap, KeyEvent.VK_DOWN, "endMoveNextDown", () -> moveSelection(1));
+        bindKey(inputMap, actionMap, KeyEvent.VK_S, "endMoveNextS", () -> moveSelection(1));
+        bindKey(inputMap, actionMap, KeyEvent.VK_RIGHT, "endMoveNextRight", () -> moveSelection(1));
+        bindKey(inputMap, actionMap, KeyEvent.VK_ENTER, "endConfirmEnter", () -> activateButton(selectedIndex));
+        bindKey(inputMap, actionMap, KeyEvent.VK_SPACE, "endConfirmSpace", () -> activateButton(selectedIndex));
+        bindKey(inputMap, actionMap, KeyEvent.VK_ESCAPE, "endReturnEsc", () -> activateButton(BTN_MAIN_MENU));
     }
 
-    private void returnToMainMenu() {
+    private void moveSelection(int delta) {
+        selectedIndex = (selectedIndex + delta + 2) % 2;
+        hoveredIndex = selectedIndex;
+        SoundService.play(SoundId.UI_HOVER);
+        repaint();
+    }
+
+    private void activateButton(int index) {
         SoundService.play(SoundId.UI_CLICK);
-        if (mainFrame != null) {
+        if (mainFrame == null) {
+            return;
+        }
+        if (index == BTN_PLAY_AGAIN) {
+            mainFrame.startGame();
+        } else {
             mainFrame.showIntro();
         }
     }
 
     private void updateHover(Point p) {
         updateLayoutBounds(getWidth(), getHeight());
-        boolean nextHover = mainMenuButtonBounds.contains(p);
-        if (nextHover != buttonHovered) {
-            buttonHovered = nextHover;
-            if (nextHover) {
+        int nextHover = findButtonAt(p);
+        if (nextHover != hoveredIndex) {
+            hoveredIndex = nextHover;
+            if (nextHover != -1) {
+                selectedIndex = nextHover;
                 SoundService.play(SoundId.UI_HOVER);
             }
-            setCursor(nextHover ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
+            setCursor(nextHover != -1 ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
             repaint();
         }
+    }
+
+    private int findButtonAt(Point p) {
+        if (playAgainButtonBounds.contains(p)) {
+            return BTN_PLAY_AGAIN;
+        }
+        if (mainMenuButtonBounds.contains(p)) {
+            return BTN_MAIN_MENU;
+        }
+        return -1;
     }
 
     private void updateLayoutBounds(int panelW, int panelH) {
         if (panelW <= 0 || panelH <= 0) {
             return;
         }
-        updateArtworkBounds(panelW, panelH);
+        double uiScale = updateArtworkBounds(panelW, panelH);
         int bx = imageBounds.x + (int) Math.round(MAIN_MENU_NORM_X * imageBounds.width);
         int by = imageBounds.y + (int) Math.round(MAIN_MENU_NORM_Y * imageBounds.height);
         int bw = (int) Math.round(MAIN_MENU_NORM_W * imageBounds.width);
         int bh = (int) Math.round(MAIN_MENU_NORM_H * imageBounds.height);
         mainMenuButtonBounds.setBounds(bx, by, bw, bh);
+
+        int retryW = Math.max(180, (int) Math.round(bw * 0.86));
+        int retryH = Math.max(32, (int) Math.round(36 * uiScale));
+        int retryX = bx + (bw - retryW) / 2;
+        int retryY = by - retryH - Math.max(10, (int) Math.round(14 * uiScale));
+        playAgainButtonBounds.setBounds(retryX, retryY, retryW, retryH);
+
+        int cardW = Math.max(280, (int) Math.round(410 * uiScale));
+        int cardH = Math.max(46, (int) Math.round(52 * uiScale));
+        int cardX = (panelW - cardW) / 2;
+        int cardY = retryY - cardH - Math.max(10, (int) Math.round(12 * uiScale));
+        summaryCardBounds.setBounds(cardX, cardY, cardW, cardH);
     }
 
     @Override
@@ -143,6 +212,7 @@ abstract class EndScreenPanel extends ArtworkMenuPanel {
         }
 
         updateLayoutBounds(panelW, panelH);
+        double uiScale = Math.min(panelW / (double) MainGame.WINDOW_WIDTH, panelH / (double) MainGame.WINDOW_HEIGHT);
 
         Graphics2D g2 = (Graphics2D) g.create();
         try {
@@ -155,38 +225,79 @@ abstract class EndScreenPanel extends ArtworkMenuPanel {
             BufferedImage bg = getScaledBackground(imageBounds.width, imageBounds.height);
             if (bg != null) {
                 g2.drawImage(bg, imageBounds.x, imageBounds.y, null);
-                drawArtworkButtonHighlight(g2);
+                drawRunSummaryCard(g2, uiScale);
+                drawPlayAgainButton(g2, uiScale);
+                drawMainMenuArtworkHighlight(g2);
             } else {
-                drawFallbackScreen(g2, panelW, panelH);
+                drawFallbackScreen(g2, panelW, panelH, uiScale);
             }
         } finally {
             g2.dispose();
         }
     }
 
-    private void drawArtworkButtonHighlight(Graphics2D g2) {
-        if (!buttonHovered && !buttonPressed) {
+    private void drawRunSummaryCard(Graphics2D g2, double uiScale) {
+        if (runSummary == null) {
             return;
         }
-        drawArtworkButtonHighlight(g2, mainMenuButtonBounds, buttonPressed && buttonHovered, 0.18);
+        Rectangle c = summaryCardBounds;
+        int arc = Math.max(6, (int) Math.round(8 * uiScale));
+        g2.setColor(new Color(18, 15, 11, 212));
+        g2.fillRoundRect(c.x, c.y, c.width, c.height, arc, arc);
+        g2.setColor(BUTTON_BORDER_LIGHT);
+        g2.setStroke(new BasicStroke(Math.max(1.2f, (float) (1.6 * uiScale))));
+        g2.drawRoundRect(c.x, c.y, c.width, c.height, arc, arc);
+
+        Font headerFont = new Font(Font.SANS_SERIF, Font.BOLD, Math.max(11, (int) Math.round(12 * uiScale)));
+        Font statFont = new Font(Font.SANS_SERIF, Font.BOLD, Math.max(12, (int) Math.round(14 * uiScale)));
+
+        g2.setFont(headerFont);
+        String header = runSummary.won() ? "TỔNG KẾT CHUYẾN THÁM HIỂM" : "KẾT QUẢ LƯỢT CHƠI";
+        FontMetrics hFm = g2.getFontMetrics();
+        g2.setColor(HOVER_FRAME);
+        g2.drawString(header, c.x + (c.width - hFm.stringWidth(header)) / 2,
+                c.y + Math.max(14, (int) Math.round(18 * uiScale)));
+
+        g2.setFont(statFont);
+        String stats = "Tầng: " + runSummary.floorReached() + "/3   ·   Tiêu diệt: "
+                + runSummary.kills() + "   ·   Thời gian: " + runSummary.formattedDuration();
+        FontMetrics sFm = g2.getFontMetrics();
+        g2.setColor(new Color(236, 228, 206));
+        g2.drawString(stats, c.x + (c.width - sFm.stringWidth(stats)) / 2,
+                c.y + c.height - Math.max(10, (int) Math.round(12 * uiScale)));
     }
 
-    private void drawFallbackScreen(Graphics2D g2, int panelW, int panelH) {
+    private void drawPlayAgainButton(Graphics2D g2, double uiScale) {
+        boolean hovered = hoveredIndex == BTN_PLAY_AGAIN || selectedIndex == BTN_PLAY_AGAIN;
+        boolean pressed = pressedIndex == BTN_PLAY_AGAIN && hoveredIndex == BTN_PLAY_AGAIN;
+        drawStyledButton(g2, playAgainButtonBounds, "CHƠI LẠI", hovered, pressed, uiScale, 16);
+    }
+
+    private void drawMainMenuArtworkHighlight(Graphics2D g2) {
+        if (hoveredIndex != BTN_MAIN_MENU && selectedIndex != BTN_MAIN_MENU && pressedIndex != BTN_MAIN_MENU) {
+            return;
+        }
+        drawArtworkButtonHighlight(g2, mainMenuButtonBounds, pressedIndex == BTN_MAIN_MENU, 0.18);
+    }
+
+    private void drawFallbackScreen(Graphics2D g2, int panelW, int panelH, double uiScale) {
         g2.setColor(new Color(22, 20, 14));
         g2.fillRect(0, 0, panelW, panelH);
 
-        double uiScale = Math.min(panelW / (double) MainGame.WINDOW_WIDTH, panelH / (double) MainGame.WINDOW_HEIGHT);
         Font titleFont = new Font(Font.SANS_SERIF, Font.BOLD, Math.max(28, (int) Math.round(52 * uiScale)));
         g2.setFont(titleFont);
         FontMetrics fm = g2.getFontMetrics();
         int tx = (panelW - fm.stringWidth(fallbackTitle)) / 2;
-        int ty = (int) Math.round(210 * uiScale);
+        int ty = (int) Math.round(200 * uiScale);
         g2.setColor(Color.BLACK);
         g2.drawString(fallbackTitle, tx + 3, ty + 3);
         g2.setColor(fallbackTitleColor);
         g2.drawString(fallbackTitle, tx, ty);
 
-        boolean pressed = buttonPressed && buttonHovered;
-        drawStyledButton(g2, mainMenuButtonBounds, "MÀN HÌNH CHÍNH", buttonHovered, pressed, uiScale, 20);
+        drawRunSummaryCard(g2, uiScale);
+        drawPlayAgainButton(g2, uiScale);
+        boolean menuHovered = hoveredIndex == BTN_MAIN_MENU || selectedIndex == BTN_MAIN_MENU;
+        boolean menuPressed = pressedIndex == BTN_MAIN_MENU && hoveredIndex == BTN_MAIN_MENU;
+        drawStyledButton(g2, mainMenuButtonBounds, "MÀN HÌNH CHÍNH", menuHovered, menuPressed, uiScale, 20);
     }
 }

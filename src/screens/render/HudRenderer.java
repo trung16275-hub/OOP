@@ -2,6 +2,7 @@ package screens.render;
 
 import game.GameClock;
 import game.MainGame;
+import map.Direction;
 import map.FloorTheme;
 import map.Room;
 import map.WorldMap;
@@ -165,7 +166,14 @@ public final class HudRenderer {
 
             BufferedImage portrait = sprites.getImage(note.imagePath());
             int width = portrait == null ? 700 : 900;
-            int height = 270;
+            Font bodyFont = new Font(Font.SANS_SERIF, Font.PLAIN, 18);
+            overlay.setFont(bodyFont);
+            FontMetrics bodyFm = overlay.getFontMetrics();
+            int maxBodyWidth = portrait == null ? (width - 56) : (width - 56 - 124 - 24);
+            java.util.List<String> wrappedLines = wrapNoteLines(note.body(), bodyFm, maxBodyWidth);
+            int lineHeight = 26;
+            int contentHeight = Math.max(portrait != null ? 132 : 84, wrappedLines.size() * lineHeight + 12);
+            int height = Math.max(270, 110 + contentHeight + 58);
             int x = (MainGame.WINDOW_WIDTH - width) / 2;
             int y = (MainGame.WINDOW_HEIGHT - height) / 2;
             Color accent = new Color(46, 211, 111);
@@ -181,7 +189,7 @@ public final class HudRenderer {
             overlay.fillRect(x + 1, y + 1, 71, 9);
             overlay.setColor(accent);
             overlay.fillRect(x, y, 72, 3);
-            overlay.setFont(new Font(Font.MONOSPACED, Font.BOLD, 27));
+            overlay.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 26));
             overlay.drawString(note.title(), x + 28, y + 49);
 
             if (portrait != null) {
@@ -206,11 +214,11 @@ public final class HudRenderer {
             }
 
             overlay.setColor(new Color(209, 228, 216));
-            overlay.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 19));
-            int lineY = y + 110;
-            for (String line : note.body().split("\\R")) {
+            overlay.setFont(bodyFont);
+            int lineY = y + 106;
+            for (String line : wrappedLines) {
                 overlay.drawString(line, x + 28, lineY);
-                lineY += 28;
+                lineY += lineHeight;
             }
 
             overlay.setColor(accent);
@@ -221,41 +229,73 @@ public final class HudRenderer {
         }
     }
 
+    private static java.util.List<String> wrapNoteLines(String body, FontMetrics fm, int maxWidth) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (body == null || body.isEmpty()) {
+            return out;
+        }
+        for (String paragraph : body.split("\\R")) {
+            if (paragraph.isBlank()) {
+                out.add("");
+                continue;
+            }
+            String[] words = paragraph.split("\\s+");
+            StringBuilder current = new StringBuilder();
+            for (String word : words) {
+                String candidate = current.isEmpty() ? word : current + " " + word;
+                if (!current.isEmpty() && fm.stringWidth(candidate) > maxWidth) {
+                    out.add(current.toString());
+                    current.setLength(0);
+                    current.append(word);
+                } else {
+                    current.setLength(0);
+                    current.append(candidate);
+                }
+            }
+            if (!current.isEmpty()) {
+                out.add(current.toString());
+            }
+        }
+        return out;
+    }
+
     private static void renderInteractionPrompt(Graphics2D g2, Player player, Room room,
                                                 WorldMap worldMap, FloorMechanic mechanic) {
+        boolean avoidBossBar = room != null && room.getRoomType() == Room.RoomType.BOSS;
         Rectangle playerBounds = player.getMovementBounds();
         String noteId = room.findNearbyEnemyNote(playerBounds);
         boolean nearBossDoor = worldMap != null && worldMap.isNearLockedBossDoor(playerBounds);
         String mechanicPrompt = mechanic.getInteractionPrompt(worldMap, room, playerBounds);
         if (mechanicPrompt != null) {
-            renderPickupPrompt(g2, mechanicPrompt);
+            renderPickupPrompt(g2, mechanicPrompt, avoidBossBar);
         } else if (nearBossDoor && !mechanic.handlesKeyProgression()
                 && worldMap.getKeysCollected() >= worldMap.getKeysRequired()) {
-            renderPickupPrompt(g2, "Mở cửa phòng boss");
+            renderPickupPrompt(g2, "Mở cửa phòng boss", avoidBossBar);
         } else if (EnemyNote.exists(noteId)) {
-            renderPickupPrompt(g2, "Đọc hồ sơ");
+            renderPickupPrompt(g2, "Đọc hồ sơ", avoidBossBar);
         } else {
             Pickup pickup = room.findNearestPickup(playerBounds);
             String pickupPrompt = mechanic.getPickupPrompt(pickup);
             if (pickupPrompt != null) {
-                renderPickupPrompt(g2, pickupPrompt);
+                renderPickupPrompt(g2, pickupPrompt, avoidBossBar);
             } else if (nearBossDoor && !mechanic.handlesKeyProgression()) {
-                renderPickupPrompt(g2, "Cần đủ " + worldMap.getKeysRequired() + " chìa khóa");
+                renderPickupPrompt(g2, "Cần đủ " + worldMap.getKeysRequired() + " chìa khóa", avoidBossBar);
             }
         }
     }
 
-    private static void renderPickupPrompt(Graphics2D g2, String text) {
+    private static void renderPickupPrompt(Graphics2D g2, String text, boolean avoidBossBar) {
         Graphics2D prompt = (Graphics2D) g2.create();
         try {
-            prompt.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 14));
+            prompt.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            prompt.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
             String key = "[E]";
             FontMetrics metrics = prompt.getFontMetrics();
-            int infoOffset = 16 + metrics.stringWidth(key) + 14;
+            int infoOffset = 16 + metrics.stringWidth(key) + 12;
             int width = infoOffset + metrics.stringWidth(text) + 16;
             int height = metrics.getHeight() + 12;
             int x = (MainGame.WINDOW_WIDTH - width) / 2;
-            int y = MainGame.WINDOW_HEIGHT - height - 24;
+            int y = MainGame.WINDOW_HEIGHT - height - (avoidBossBar ? 78 : 24);
             int baseline = y + 6 + metrics.getAscent();
 
             prompt.setColor(new Color(0, 0, 0, 185));
@@ -514,8 +554,34 @@ public final class HudRenderer {
 
         Graphics2D mini = (Graphics2D) g2.create();
         try {
-            mini.setColor(new Color(20, 20, 25, 90));
+            mini.setColor(new Color(20, 20, 25, 105));
             mini.fillRoundRect(startX - 5, startY - 5, mapWidth + 10, mapHeight + 10, 8, 8);
+
+            // Draw door corridors first between revealed rooms
+            mini.setColor(new Color(145, 145, 155, 160));
+            for (int gx = 0; gx < gridSize; gx++) {
+                for (int gy = 0; gy < gridSize; gy++) {
+                    Room room = worldMap.getRoom(gx, gy);
+                    if (room == null) continue;
+                    boolean visible = room.isVisited() || worldMap.hasVisitedNeighbor(gx, gy);
+                    if (!visible) continue;
+                    int x = startX + gx * (cellSize + gap);
+                    int y = startY + gy * (cellSize + gap);
+
+                    if (room.hasDoor(Direction.EAST) && gx + 1 < gridSize) {
+                        Room east = worldMap.getRoom(gx + 1, gy);
+                        if (east != null && (east.isVisited() || room.isVisited())) {
+                            mini.fillRect(x + cellSize, y + cellSize / 2 - 1, gap, 3);
+                        }
+                    }
+                    if (room.hasDoor(Direction.SOUTH) && gy + 1 < gridSize) {
+                        Room south = worldMap.getRoom(gx, gy + 1);
+                        if (south != null && (south.isVisited() || room.isVisited())) {
+                            mini.fillRect(x + cellSize / 2 - 1, y + cellSize, 3, gap);
+                        }
+                    }
+                }
+            }
 
             for (int gx = 0; gx < gridSize; gx++) {
                 for (int gy = 0; gy < gridSize; gy++) {
@@ -527,20 +593,22 @@ public final class HudRenderer {
                     int y = startY + gy * (cellSize + gap);
 
                     if (room == worldMap.getCurrentRoom()) {
-                        mini.setColor(new Color(78, 180, 220, 210));
+                        mini.setColor(new Color(78, 180, 220, 220));
                     } else if (room.isVisited()) {
-                        mini.setColor(new Color(145, 145, 145, 125));
+                        mini.setColor(new Color(145, 145, 145, 135));
                     } else {
-                        mini.setColor(new Color(45, 45, 55, 125));
+                        mini.setColor(new Color(52, 52, 64, 145));
                     }
                     mini.fillRoundRect(x, y, cellSize, cellSize, 2, 2);
 
                     if (room.getRoomType() == Room.RoomType.BOSS) {
                         mini.setColor(Color.RED);
                         mini.fillOval(x + 3, y + 3, cellSize - 6, cellSize - 6);
-                    }
-                    if (room.getRoomType() == Room.RoomType.SPAWN) {
+                    } else if (room.getRoomType() == Room.RoomType.SPAWN) {
                         mini.setColor(Color.YELLOW);
+                        mini.fillOval(x + 3, y + 3, cellSize - 6, cellSize - 6);
+                    } else if (room.getRoomType() == Room.RoomType.EXIT) {
+                        mini.setColor(new Color(85, 230, 145));
                         mini.fillOval(x + 3, y + 3, cellSize - 6, cellSize - 6);
                     }
                 }

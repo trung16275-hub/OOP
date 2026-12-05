@@ -3,6 +3,7 @@ package screens.panels;
 import audio.SoundEngine;
 import audio.SoundId;
 import audio.SoundService;
+import game.GamePreferences;
 import game.MainGame;
 
 import java.awt.*;
@@ -126,6 +127,7 @@ public class IntroPanel extends ArtworkMenuPanel {
                     if (draggingSliderIndex != -1) {
                         int releasedSlider = draggingSliderIndex;
                         draggingSliderIndex = -1;
+                        GamePreferences.saveAudioSettings();
                         if (releasedSlider != 1) {
                             SoundService.play(SoundId.UI_CLICK);
                         }
@@ -221,11 +223,13 @@ public class IntroPanel extends ArtworkMenuPanel {
             return;
         }
         UiMenuWidgets.nudgeVolume(sliderIdx, delta, true);
+        GamePreferences.saveAudioSettings();
         repaint();
     }
 
     private void toggleAudioMute() {
         boolean nowMuted = SoundService.get().toggleMute();
+        GamePreferences.saveAudioSettings();
         if (!nowMuted) {
             SoundService.play(SoundId.UI_CLICK);
         }
@@ -287,6 +291,7 @@ public class IntroPanel extends ArtworkMenuPanel {
 
     private void closeOptions() {
         optionsOpen = false;
+        GamePreferences.saveAudioSettings();
         hoveredOptionIndex = -1;
         pressedOptionIndex = -1;
         draggingSliderIndex = -1;

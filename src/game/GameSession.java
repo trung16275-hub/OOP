@@ -60,7 +60,15 @@ public class GameSession {
 
         default void onGameOver() {}
 
+        default void onGameOver(RunSummary summary) {
+            onGameOver();
+        }
+
         default void onGameWin() {}
+
+        default void onGameWin(RunSummary summary) {
+            onGameWin();
+        }
     }
 
     private final GameClock clock = new GameClock();
@@ -81,6 +89,9 @@ public class GameSession {
     private EnemyNote openNote;
     private boolean paused;
     private boolean ended;
+    private int enemiesDefeated;
+    private double runElapsedSeconds;
+    private long portalArmedAtNanos;
 
     /**
      * Creates a new gameplay session with a fresh random {@link MapGenerator}.
@@ -120,6 +131,9 @@ public class GameSession {
         this.openNote = null;
         this.paused = false;
         this.ended = false;
+        this.enemiesDefeated = 0;
+        this.runElapsedSeconds = 0.0;
+        this.portalArmedAtNanos = 0L;
 
         this.player = new Player();
         this.playerDeathStartNanos = 0L;
@@ -181,6 +195,7 @@ public class GameSession {
         }
 
         if (!player.isDead()) {
+            runElapsedSeconds += dt;
             mechanic.update(worldMap, player, dt);
             if (player.isDead()) {
                 closeOpenNoteSilently();
@@ -448,6 +463,7 @@ public class GameSession {
             if (enemy.isRemovable()) {
                 room.getPickups().addAll(enemy.createDeathDrops(room));
                 enemyIterator.remove();
+                enemiesDefeated++;
             }
         }
 
@@ -494,6 +510,7 @@ public class GameSession {
                 && room.getEnemies().isEmpty() && !worldMap.isFloorCleared()) {
             room.spawnPortal();
             worldMap.setFloorCleared(true);
+            portalArmedAtNanos = GameClock.nanos() + TimeUnit.MILLISECONDS.toNanos(1300);
             SoundService.setOverlayAmbient(null);
             SoundService.play(SoundId.WORLD_PORTAL_SPAWN);
         }
@@ -503,11 +520,15 @@ public class GameSession {
         if (!worldMap.isFloorCleared()) {
             return;
         }
+        if (portalArmedAtNanos != 0L && GameClock.nanos() < portalArmedAtNanos) {
+            return;
+        }
         int tileX = (int) player.getCenterX() / Room.TILE_SIZE;
         int tileY = (int) player.getCenterY() / Room.TILE_SIZE;
         if (room.getTile(tileX, tileY) != TileType.PORTAL) {
             return;
         }
+        portalArmedAtNanos = 0L;
         SoundService.play(SoundId.WORLD_PORTAL_WARP);
         if (currentFloor < FloorTheme.LEVEL_3_OFFICE.getFloorLevel()) {
             currentFloor++;
@@ -524,6 +545,7 @@ public class GameSession {
             worldMap.getMechanic().onFloorExit(player);
         }
         clearRoomProjectilesAndEffects();
+        portalArmedAtNanos = 0L;
         worldMap = mapGenerator.generateFloor(currentFloor, 8);
         room = worldMap.getSpawnRoom();
         if (room != null) {
@@ -621,13 +643,17 @@ public class GameSession {
         }
     }
 
+    public RunSummary createRunSummary(boolean won) {
+        return new RunSummary(currentFloor, enemiesDefeated, runElapsedSeconds, won);
+    }
+
     private void endGame() {
         if (ended) {
             return;
         }
         ended = true;
         SoundService.stopAllSfxLoops();
-        callbacks.onGameOver();
+        callbacks.onGameOver(createRunSummary(false));
     }
 
     private void winGame() {
@@ -636,7 +662,7 @@ public class GameSession {
         }
         ended = true;
         SoundService.stopAllSfxLoops();
-        callbacks.onGameWin();
+        callbacks.onGameWin(createRunSummary(true));
     }
 
     /** Stops audio loops and restores the default fallback clock when disposing this session. */

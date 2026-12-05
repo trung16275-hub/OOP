@@ -7,7 +7,7 @@ import audio.SoundId;
  */
 public enum AmmoKind {
     PISTOL("Pistol", "/pickups/ammor.png", 15, 32, 30, SoundId.WEAPON_PISTOL_SHOT),
-    SHOTGUN("Shotgun", "/pickups/pickup_ammo_shells.png", 8, 26, 32, SoundId.WEAPON_AK47_SHOT),
+    SHOTGUN("Shotgun", "/pickups/pickup_ammo_shells.png", 8, 26, 32, SoundId.WEAPON_SHOTGUN_SHOT),
     AK47("AK47", "/pickups/pickup_ammo_rifle.png", 30, 32, 30, SoundId.WEAPON_AK47_SHOT);
 
     private final String weaponName;

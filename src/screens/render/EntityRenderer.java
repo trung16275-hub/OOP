@@ -26,7 +26,9 @@ import java.awt.Stroke;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Renders world-space pickups, Y-sorted room props, player and enemy sprites,
@@ -49,6 +51,7 @@ public final class EntityRenderer {
 
     private final EnvironmentSpriteCache sprites;
     private final AnimationCatalog animations;
+    private final Map<String, Integer> referenceFrameHeights = new HashMap<>();
 
     public EntityRenderer(EnvironmentSpriteCache sprites, AnimationCatalog animations) {
         this.sprites = sprites;
@@ -183,7 +186,9 @@ public final class EntityRenderer {
                     continue;
                 }
             }
-            g2.setColor(new Color(255, 220, 90));
+            g2.setColor(new Color(255, 200, 70, 95));
+            g2.fillOval(b.x - 3, b.y - 3, b.width + 6, b.height + 6);
+            g2.setColor(new Color(255, 240, 150));
             g2.fillOval(b.x, b.y, b.width, b.height);
         }
     }
@@ -194,8 +199,12 @@ public final class EntityRenderer {
             if (projectile == null || !projectile.isActive()) continue;
             Rectangle b = projectile.getBounds();
             if (projectile.getKind() == Projectile.Kind.BULLET) {
-                g2.setColor(new Color(255, 220, 90));
+                g2.setColor(new Color(255, 65, 40, 110));
+                g2.fillOval(b.x - 4, b.y - 4, b.width + 8, b.height + 8);
+                g2.setColor(new Color(255, 115, 50));
                 g2.fillOval(b.x, b.y, b.width, b.height);
+                g2.setColor(new Color(255, 220, 150));
+                g2.fillOval(b.x + 2, b.y + 2, Math.max(2, b.width - 4), Math.max(2, b.height - 4));
                 continue;
             }
             Graphics2D ag = (Graphics2D) g2.create();
@@ -328,11 +337,11 @@ public final class EntityRenderer {
             if (frames != null && frames.length > 0) {
                 int frameIndex = enemy.resolveAnimFrameIndex(state, frames.length);
                 BufferedImage frame = frames[frameIndex];
-                float scale = (float) h / Math.max(1, frame.getHeight());
-                int drawHeight = Math.max(1, Math.round(frame.getHeight() * scale));
-                int drawWidth = Math.max(1, Math.round(frame.getWidth() * scale));
-                int drawX = x + (w - drawWidth) / 2;
-                int drawY = y + h - drawHeight;
+                Rectangle drawBounds = computeEnemySpriteBounds(enemy, frame);
+                int drawX = drawBounds.x;
+                int drawY = drawBounds.y;
+                int drawWidth = drawBounds.width;
+                int drawHeight = drawBounds.height;
 
                 int shadowDrawW = Math.round(Math.max(w, drawWidth) * 0.65f);
                 int shadowDrawH = Math.max(8, Math.round(shadowDrawW * 0.35f));
@@ -357,6 +366,47 @@ public final class EntityRenderer {
         g2.setColor(new Color(231, 76, 60));
         g2.fillOval(x, y, w, h);
         renderFacingMarker(g2, enemy);
+    }
+
+    /**
+     * Computes consistent world-space draw bounds scaled against the enemy's {@code .idle}
+     * reference height so tight-cropped death/fallen frames never enlarge abnormally.
+     */
+    public Rectangle computeEnemySpriteBounds(Enemy enemy, BufferedImage frame) {
+        int x = (int) enemy.getX();
+        int y = (int) enemy.getY();
+        int w = enemy.getWidth();
+        int h = enemy.getHeight();
+        int refHeight = resolveReferenceFrameHeight(enemy.getSpriteKey(), frame);
+        float scale = (float) h / Math.max(1, refHeight);
+        int drawHeight = Math.max(1, Math.round(frame.getHeight() * scale));
+        int drawWidth = Math.max(1, Math.round(frame.getWidth() * scale));
+        int drawX = x + (w - drawWidth) / 2;
+        int drawY = y + h - drawHeight;
+        return new Rectangle(drawX, drawY, drawWidth, drawHeight);
+    }
+
+    private int resolveReferenceFrameHeight(String spriteKey, BufferedImage fallbackFrame) {
+        if (spriteKey != null) {
+            Integer cached = referenceFrameHeights.get(spriteKey);
+            if (cached != null) {
+                return cached;
+            }
+            BufferedImage[] idleFrames = animations.getFrames(spriteKey + ".idle");
+            if (idleFrames != null && idleFrames.length > 0) {
+                int maxIdleHeight = 0;
+                for (BufferedImage idle : idleFrames) {
+                    if (idle != null && idle.getHeight() > maxIdleHeight) {
+                        maxIdleHeight = idle.getHeight();
+                    }
+                }
+                if (maxIdleHeight > 0) {
+                    referenceFrameHeights.put(spriteKey, maxIdleHeight);
+                    return maxIdleHeight;
+                }
+            }
+        }
+        return fallbackFrame != null ? Math.max(1, fallbackFrame.getHeight()) : 1;
     }
 
     private static void renderFacingMarker(Graphics2D g2, Combatant combatant) {

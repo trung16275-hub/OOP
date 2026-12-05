@@ -36,13 +36,22 @@ public class MainGame extends JFrame {
         setLocationRelativeTo(null); // Căn giữa màn hình
         setResizable(false);
         registerFullscreenShortcuts();
+        GamePreferences.loadAudioSettings(SoundService.get());
         SoundService.get().preloadAsync();
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
+                GamePreferences.saveAudioSettings();
                 SoundService.get().close();
             }
         });
+
+        if (GamePreferences.loadFullscreen(false)) {
+            this.fullscreen = true;
+            setUndecorated(true);
+            Rectangle screenBounds = getGraphicsConfiguration().getBounds();
+            setBounds(screenBounds);
+        }
 
         // Mặc định khi bật game lên sẽ nạp màn hình Intro
         showIntro();
@@ -81,6 +90,7 @@ public class MainGame extends JFrame {
         } finally {
             togglingFullscreen = false;
         }
+        GamePreferences.saveFullscreen(fullscreen);
 
         if (getContentPane() instanceof IntroPanel intro) {
             intro.updateFullscreenButtonText();
@@ -144,19 +154,27 @@ public class MainGame extends JFrame {
     }
 
     public void showGameOver() {
+        showGameOver(null);
+    }
+
+    public void showGameOver(RunSummary summary) {
         SoundService.stopAllSfxLoops();
         SoundService.setOverlayAmbient(null);
         SoundService.setAmbient(null);
         SoundService.play(SoundId.STINGER_GAME_OVER);
-        setScreen(new GameOverPanel(this), false);
+        setScreen(new GameOverPanel(this, summary), true);
     }
 
     public void showGameWin() {
+        showGameWin(null);
+    }
+
+    public void showGameWin(RunSummary summary) {
         SoundService.stopAllSfxLoops();
         SoundService.setOverlayAmbient(null);
         SoundService.setAmbient(null);
         SoundService.play(SoundId.STINGER_GAME_WIN);
-        setScreen(new GameWinPanel(this), false);
+        setScreen(new GameWinPanel(this, summary), true);
     }
 
     public static void main(String[] args) {

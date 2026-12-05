@@ -109,7 +109,7 @@ public abstract class Firearm extends Weapon {
         } else {
             reloadEndNanos = GameClock.nanos() + reloadDurationNanos;
         }
-        SoundService.play(SoundId.WEAPON_SWAP);
+        SoundService.play(SoundId.WEAPON_RELOAD);
         return true;
     }
 

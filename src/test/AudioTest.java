@@ -30,6 +30,7 @@ import model.weapon.AlmondWater;
 import model.weapon.Weapon;
 import model.weapon.firearm.Ak47;
 import model.weapon.firearm.Pistol;
+import model.weapon.firearm.Shotgun;
 import model.weapon.melee.Bat;
 
 /**
@@ -171,6 +172,15 @@ public final class AudioTest {
             Pistol loadedPistol = new Pistol(true);
             assert loadedPistol.tryAttack(player, room, spawned::add);
             assert spy.played.contains(SoundId.WEAPON_PISTOL_SHOT) : "Expected WEAPON_PISTOL_SHOT";
+            loadedPistol.addAmmo(5);
+            spy.clear();
+            assert loadedPistol.startReload();
+            assert spy.played.contains(SoundId.WEAPON_RELOAD) : "Expected WEAPON_RELOAD";
+
+            spy.clear();
+            Shotgun shotgun = new Shotgun(true);
+            assert shotgun.tryAttack(player, room, spawned::add);
+            assert spy.played.contains(SoundId.WEAPON_SHOTGUN_SHOT) : "Expected WEAPON_SHOTGUN_SHOT";
 
             spy.clear();
             AttackCreep creep = new AttackCreep();

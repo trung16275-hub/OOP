@@ -1,8 +1,10 @@
 package screens;
 
 import audio.SoundService;
+import game.GamePreferences;
 import game.GameSession;
 import game.MainGame;
+import game.RunSummary;
 import map.FloorTheme;
 import map.Room;
 import model.floor.FloorMechanic;
@@ -83,13 +85,13 @@ public class GamePanel extends JPanel implements Runnable {
             }
 
             @Override
-            public void onGameOver() {
-                endGame();
+            public void onGameOver(RunSummary summary) {
+                endGame(summary);
             }
 
             @Override
-            public void onGameWin() {
-                winGame();
+            public void onGameWin(RunSummary summary) {
+                winGame(summary);
             }
         });
         this.pauseOverlay = new PauseOverlay(mainFrame, session, this::restartRun, this::returnToMainMenu);
@@ -288,22 +290,22 @@ public class GamePanel extends JPanel implements Runnable {
         }
     }
 
-    private void endGame() {
+    private void endGame(RunSummary summary) {
         isRunning = false;
         SoundService.stopAllSfxLoops();
         SwingUtilities.invokeLater(() -> {
             if (mainFrame.getContentPane() == this) {
-                mainFrame.showGameOver();
+                mainFrame.showGameOver(summary);
             }
         });
     }
 
-    private void winGame() {
+    private void winGame(RunSummary summary) {
         isRunning = false;
         SoundService.stopAllSfxLoops();
         SwingUtilities.invokeLater(() -> {
             if (mainFrame.getContentPane() == this) {
-                mainFrame.showGameWin();
+                mainFrame.showGameWin(summary);
             }
         });
     }
