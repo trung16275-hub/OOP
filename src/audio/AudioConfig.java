@@ -1,9 +1,7 @@
 package audio;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.IOException;
-import java.io.InputStream;
+import util.ResourceUtil;
+
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.Map;
@@ -59,36 +57,7 @@ public final class AudioConfig {
 
     /** Loads audio configuration from the given classpath resource or {@code assets/} fallback. */
     public static AudioConfig load(String resourcePath) {
-        Properties props = new Properties();
-        String cleanPath = resourcePath.startsWith("/") ? resourcePath : "/" + resourcePath;
-        boolean loaded = false;
-
-        try (InputStream is = AudioConfig.class.getResourceAsStream(cleanPath)) {
-            if (is != null) {
-                props.load(is);
-                loaded = true;
-            }
-        } catch (IOException e) {
-            System.err.println("Error reading classpath audio config: " + cleanPath);
-        }
-
-        if (!loaded) {
-            File fallback = new File("assets", cleanPath.substring(1));
-            if (fallback.exists()) {
-                try (InputStream is = new FileInputStream(fallback)) {
-                    props.load(is);
-                    loaded = true;
-                } catch (IOException e) {
-                    System.err.println("Error reading file audio config: " + fallback.getPath());
-                }
-            }
-        }
-
-        if (!loaded) {
-            System.err.println("Audio config not found: " + resourcePath);
-        }
-
-        return parse(props);
+        return parse(ResourceUtil.loadProperties(resourcePath));
     }
 
     /** Parses loaded properties into a validated {@link AudioConfig}. */

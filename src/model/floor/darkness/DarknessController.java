@@ -1,12 +1,13 @@
 package model.floor.darkness;
 
+import game.GameClock;
 import map.Direction;
 import map.FloorTheme;
 import map.Room;
 import map.WorldMap;
 import model.floor.FloorMechanic;
 import model.player.Player;
-import screens.lighting.LightSource;
+import model.lighting.LightSource;
 
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -82,6 +83,9 @@ public final class DarknessController implements FloorMechanic {
 
     @Override
     public void update(WorldMap world, Player player, double seconds) {
+        if (GameClock.isClockPaused()) {
+            return;
+        }
         warningJustStarted = false;
         Room room = world.getCurrentRoom();
         if (world.getFloorLevel() != APPLICABLE_FLOOR || room == null || player.isDead()) {
@@ -108,22 +112,68 @@ public final class DarknessController implements FloorMechanic {
 
     @Override
     public boolean checkImmediateDanger(WorldMap world, Room room, Player player) {
-        return checkDarknessDeath(world.getFloorLevel(), room, player);
+        int floor = world.getFloorLevel();
+        if (!isBlackout(floor, room) || player.isDead() || isPlayerSafe(room, player)) {
+            return false;
+        }
+        if (darknessDamageCooldown > 0) {
+            return false;
+        }
+        darknessDamageCooldown = DARKNESS_DAMAGE_INTERVAL;
+        if (player.getHp() <= DARKNESS_DAMAGE) {
+            jumpscareElapsed = 0;
+            player.dieSilently();
+            return true;
+        }
+        player.takeDirectDamage(DARKNESS_DAMAGE);
+        return false;
     }
 
     @Override
-    public boolean canEnterRoom(Room destination, Direction dir, Player player) {
-        return canEnter(destination, dir, player);
+    public boolean canEnterRoom(Room destination, Direction direction, Player player) {
+        if (state == DarknessState.DARKNESS) {
+            return blockDoor();
+        }
+        if (state != DarknessState.WARNING || !applies(APPLICABLE_FLOOR, destination)) {
+            return true;
+        }
+
+        Rectangle feet = RoomWalkability.getDoorMovementBounds(destination, direction, player);
+        double budget = duration - elapsed - REACTION_MARGIN_SECONDS;
+        SafeZone zone = zones.get(destination);
+        if (zone != null && zone.contains(feet.getCenterX(), feet.getCenterY())) {
+            return true;
+        }
+        if (budget <= 0) {
+            return blockDoor();
+        }
+        if (zone == null) {
+            if (prepareZone(destination, feet, player.getSpeed(), budget)) {
+                return true;
+            }
+        } else {
+            int maxWalk = walkingDistance(player.getSpeed(), budget);
+            for (Point point : RoomWalkability.findWalkablePoints(destination, feet, maxWalk).keySet()) {
+                if (zone.contains(point.x, point.y)) {
+                    return true;
+                }
+            }
+        }
+        return blockDoor();
     }
 
     @Override
     public boolean isHandlingDeath() {
-        return isJumpscare();
+        return jumpscareElapsed >= 0;
     }
 
     @Override
     public boolean advanceDeathHandling(double seconds) {
-        return updateJumpscare(seconds);
+        if (!isHandlingDeath()) {
+            return false;
+        }
+        jumpscareElapsed += seconds;
+        return jumpscareElapsed >= JUMPSCARE_SECONDS;
     }
 
     @Override
@@ -165,57 +215,8 @@ public final class DarknessController implements FloorMechanic {
         }
     }
 
-    public boolean canEnter(Room destination, Direction direction, Player player) {
-        if (state == DarknessState.DARKNESS) {
-            return blockDoor();
-        }
-        if (state != DarknessState.WARNING || !applies(APPLICABLE_FLOOR, destination)) {
-            return true;
-        }
-
-        Rectangle feet = RoomWalkability.getDoorMovementBounds(destination, direction, player);
-        double budget = duration - elapsed - REACTION_MARGIN_SECONDS;
-        SafeZone zone = zones.get(destination);
-        if (zone != null && zone.contains(feet.getCenterX(), feet.getCenterY())) {
-            return true;
-        }
-        if (budget <= 0) {
-            return blockDoor();
-        }
-        if (zone == null) {
-            if (prepareZone(destination, feet, player.getSpeed(), budget)) {
-                return true;
-            }
-        } else {
-            int maxWalk = walkingDistance(player.getSpeed(), budget);
-            for (Point point : RoomWalkability.findWalkablePoints(destination, feet, maxWalk).keySet()) {
-                if (zone.contains(point.x, point.y)) {
-                    return true;
-                }
-            }
-        }
-        return blockDoor();
-    }
-
     private boolean blockDoor() {
         doorWarning = DOOR_WARNING_SECONDS;
-        return false;
-    }
-
-    public boolean checkDarknessDeath(int floor, Room room, Player player) {
-        if (!isBlackout(floor, room) || player.isDead() || isPlayerSafe(room, player)) {
-            return false;
-        }
-        if (darknessDamageCooldown > 0) {
-            return false;
-        }
-        darknessDamageCooldown = DARKNESS_DAMAGE_INTERVAL;
-        if (player.getHp() <= DARKNESS_DAMAGE) {
-            jumpscareElapsed = 0;
-            player.dieSilently();
-            return true;
-        }
-        player.takeDirectDamage(DARKNESS_DAMAGE);
         return false;
     }
 
@@ -302,20 +303,28 @@ public final class DarknessController implements FloorMechanic {
         return pulse > 0.66 && pulse < 0.89 ? 0f : 1f;
     }
 
-    public boolean isJumpscare() {
-        return jumpscareElapsed >= 0;
-    }
-
-    public boolean updateJumpscare(double seconds) {
-        if (!isJumpscare()) {
-            return false;
-        }
-        jumpscareElapsed += seconds;
-        return jumpscareElapsed >= JUMPSCARE_SECONDS;
-    }
-
     public float getJumpscareProgress() {
         return (float) Math.min(1.0, jumpscareElapsed / JUMPSCARE_SECONDS);
+    }
+
+    @Override
+    public float getDeathOverlayProgress() {
+        return isHandlingDeath() ? getJumpscareProgress() : -1f;
+    }
+
+    @Override
+    public LightingView getLightingView(int floorLevel, Room room) {
+        if (!isActive() || !applies(floorLevel, room)) {
+            return LightingView.DEFAULT;
+        }
+        boolean blackout = state == DarknessState.DARKNESS;
+        return new LightingView(
+                blackout,
+                getRoomPower(),
+                zones.get(room),
+                blackout ? getSmilers(room) : List.of(),
+                doorWarning > 0
+        );
     }
 
     public DarknessState getState() {

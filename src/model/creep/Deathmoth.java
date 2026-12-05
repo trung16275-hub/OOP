@@ -2,6 +2,7 @@ package model.creep;
 
 import audio.SoundId;
 import audio.SoundService;
+import game.GameClock;
 import map.Room;
 import model.Projectile;
 import model.player.Player;
@@ -24,73 +25,47 @@ public class Deathmoth extends Creep {
     private static final double PROJECTILE_SPEED = 6.0;
     private static final int PROJECTILE_SIZE = 16;
 
-    private long attackAnimationEndTime;
-
-    private boolean moving;
-
     private static final int DEATH_FRAME_COUNT = 4;
     private static final int DEATH_FRAME_DURATION_MS = 120;
+    private static final long DEATH_ANIMATION_NANOS = (long) DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_MS * 1_000_000L;
 
-    private long deathAnimationStartTime = 0;
+    private long attackAnimationEndTime;
+    private boolean moving;
+
     public Deathmoth() {
-        super("Deathmoth", MAX_HP, BASE_SPEED, DAMAGE,
-                DETECTION_RANGE, HITBOX_RADIUS);
-
+        super("Deathmoth", MAX_HP, BASE_SPEED, DAMAGE, DETECTION_RANGE, HITBOX_RADIUS);
         setWidth(60);
         setHeight(60);
     }
 
     @Override
     public void updateBehavior(Player player, Room room) {
-        if (player == null || player.isDead()
-                || isDead() || isStaggered()) {
+        if (player == null || player.isDead() || isDead() || isStaggered()) {
             moving = false;
             return;
         }
 
         moving = false;
-
         if (!canDetect(player)) {
             return;
         }
 
         faceToward(player);
 
-        double dx = player.getX() + player.getWidth() / 2.0
-                - (getX() + getWidth() / 2.0);
-
-        double dy = player.getY() + player.getHeight() / 2.0
-                - (getY() + getHeight() / 2.0);
-
+        double dx = player.getCenterX() - getCenterX();
+        double dy = player.getCenterY() - getCenterY();
         double distance = Math.hypot(dx, dy);
 
-        // Player quá xa: bay đến gần.
         if (distance > ATTACK_RANGE) {
-            double oldX = getX();
-            double oldY = getY();
-
-            chase(player, room);
-
-            moving = Math.abs(getX() - oldX) > 0.01
-                    || Math.abs(getY() - oldY) > 0.01;
-
+            moving = chaseAndTrack(player, room);
             return;
         }
 
-        // Player quá gần: bay lùi lại.
         if (distance < MIN_DISTANCE && distance > 0.001) {
-            double oldX = getX();
-            double oldY = getY();
-
-            move(-dx / distance, -dy / distance, room);
-
-            moving = Math.abs(getX() - oldX) > 0.01
-                    || Math.abs(getY() - oldY) > 0.01;
-
+            moving = moveAndTrack(-dx / distance, -dy / distance, room);
             return;
         }
 
-        // Đủ khoảng cách: đứng lại và phun bụi độc.
         tryPoisonAttack(player);
     }
 
@@ -99,12 +74,10 @@ public class Deathmoth extends Creep {
             if (spawnProjectile == null || player == null || player.isDead()) {
                 return false;
             }
-            double startX = getX() + getWidth() / 2.0;
-            double startY = getY() + getHeight() / 2.0;
-            double targetX = player.getX() + player.getWidth() / 2.0;
-            double targetY = player.getY() + player.getHeight() / 2.0;
-            double dx = targetX - startX;
-            double dy = targetY - startY;
+            double startX = getCenterX();
+            double startY = getCenterY();
+            double dx = player.getCenterX() - startX;
+            double dy = player.getCenterY() - startY;
             if (Math.hypot(dx, dy) < 0.001) {
                 return false;
             }
@@ -120,7 +93,7 @@ public class Deathmoth extends Creep {
                     Projectile.Kind.POISON
             ));
             SoundService.play(SoundId.ENEMY_ACID_SPIT);
-            attackAnimationEndTime = System.currentTimeMillis() + ATTACK_ANIMATION_DURATION;
+            attackAnimationEndTime = GameClock.millis() + ATTACK_ANIMATION_DURATION;
             return true;
         });
     }
@@ -132,6 +105,7 @@ public class Deathmoth extends Creep {
         }
         super.takeDamage(damage);
         if (isDead()) {
+            startDeathAnimation();
             SoundService.play(SoundId.ENEMY_DEATH);
         }
     }
@@ -141,80 +115,42 @@ public class Deathmoth extends Creep {
         return "deathmoth";
     }
 
-  @Override
-public String getAnimState() {
-    long now = System.currentTimeMillis();
-
-    if (isDead()) {
-        if (deathAnimationStartTime == 0) {
-            deathAnimationStartTime = now;
+    @Override
+    public String getAnimState() {
+        if (isDead()) {
+            startDeathAnimation();
+            return "death";
         }
-        return "death";
-    }
-
-    if (isStaggered()) {
-        return "hurt";
-    }
-
-    if (now < attackAnimationEndTime) {
-        return "attack";
-    }
-
-    if (moving) {
-        return "walk";
-    }
-
-    return "idle";
-}
-@Override
-public int resolveAnimFrameIndex(String state, int frameCount) {
-    if ("death".equals(state)) {
-        if (deathAnimationStartTime == 0) {
-            deathAnimationStartTime = System.currentTimeMillis();
+        if (isStaggered()) {
+            return "hurt";
         }
-
-        int duration = DEATH_FRAME_DURATION_MS;
-
-        int frame = (int) (
-                (System.currentTimeMillis() - deathAnimationStartTime)
-                        / duration
-        );
-
-        return Math.min(frame, frameCount - 1);
+        if (attackAnimationEndTime > 0 && GameClock.millis() < attackAnimationEndTime) {
+            return "attack";
+        }
+        return moving ? "walk" : "idle";
     }
 
-    return super.resolveAnimFrameIndex(state, frameCount);
-}
-
-@Override
-public boolean isRemovable() {
-    if (!isDead()) {
-        return false;
+    @Override
+    public int resolveAnimFrameIndex(String state, int frameCount) {
+        if ("death".equals(state)) {
+            return resolveDeathFrameIndex(frameCount, DEATH_FRAME_DURATION_MS);
+        }
+        return super.resolveAnimFrameIndex(state, frameCount);
     }
 
-    if (deathAnimationStartTime == 0) {
-        deathAnimationStartTime = System.currentTimeMillis();
+    @Override
+    public boolean isRemovable() {
+        return isDeathAnimationFinished(DEATH_ANIMATION_NANOS, true);
     }
 
-    long elapsed = System.currentTimeMillis() - deathAnimationStartTime;
-
-    return elapsed >= (long) DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_MS;
-}
-  @Override
-public int getAnimFrameDurationMs(String state) {
-    switch (state) {
-        case "idle":
-            return 180;
-        case "walk":
-            return 100;
-        case "attack":
-            return 90;
-        case "hurt":
-            return 100;
-        case "death":
-            return DEATH_FRAME_DURATION_MS;
-        default:
-            return 100;
+    @Override
+    public int getAnimFrameDurationMs(String state) {
+        return switch (state) {
+            case "idle" -> 180;
+            case "walk", "hurt" -> 100;
+            case "attack" -> 90;
+            case "death" -> DEATH_FRAME_DURATION_MS;
+            default -> 100;
+        };
     }
-}
 }

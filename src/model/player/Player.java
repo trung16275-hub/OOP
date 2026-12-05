@@ -2,31 +2,40 @@ package model.player;
 
 import audio.SoundId;
 import audio.SoundService;
+import game.GameClock;
 import map.Room;
-
 import model.Combatant;
 import model.Enemy;
-import model.weapon.AlmondWater;
+import model.lighting.LightSource;
 import model.weapon.Weapon;
-import screens.lighting.LightSource;
 
 import java.awt.Color;
 import java.awt.Rectangle;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 public class Player extends Combatant {
     public static final int HURT_ANIMATION_DURATION_MS = 320;
+    public static final int DEFAULT_WIDTH = 60;
+    public static final int DEFAULT_HEIGHT = 60;
+    public static final int MOVEMENT_BOX_X = 15;
+    public static final int MOVEMENT_BOX_Y = 20;
+    public static final int MOVEMENT_BOX_WIDTH = 30;
+    public static final int MOVEMENT_BOX_HEIGHT = 40;
+
     private static final String DEFAULT_NAME = "Hero";
     private static final int DEFAULT_MAX_HP = 100;
     private static final int DEFAULT_SPEED = 3;
     private static final int DEFAULT_ARMOR = 30;
-    private static final int DEFAULT_WIDTH = 60;
-    private static final int DEFAULT_HEIGHT = 60;
     public static final double DASH_SPEED_MULTIPLIER = 1.7;
     public static final long DASH_DURATION_MS = 600;
     private static final long DASH_COOLDOWN_MS = 800;
 
-    private final HurtBox hurtBox = new HurtBox(0, 0, 35, 60);
-    private final MovementHitbox movementHitbox = new MovementHitbox(15, 20, 30, 40);
+    private final RelativeBox hurtBox = new RelativeBox(0, 0, 35, 60);
+    private final RelativeBox movementHitbox = new RelativeBox(
+            MOVEMENT_BOX_X, MOVEMENT_BOX_Y, MOVEMENT_BOX_WIDTH, MOVEMENT_BOX_HEIGHT);
+    private final List<Weapon> weapons = new ArrayList<>();
     private int armor = DEFAULT_ARMOR;
     private int infection;
     private Weapon currentWeapon;
@@ -83,6 +92,26 @@ public class Player extends Combatant {
         return hurtBox.getBounds(getX(), getY(), getWidth(), facingLeft);
     }
 
+    public static Rectangle createMovementBoundsAtOrigin(double spriteX, double spriteY) {
+        return new Rectangle(
+                (int) Math.round(spriteX + MOVEMENT_BOX_X),
+                (int) Math.round(spriteY + MOVEMENT_BOX_Y),
+                MOVEMENT_BOX_WIDTH,
+                MOVEMENT_BOX_HEIGHT
+        );
+    }
+
+    public static Rectangle createMovementBoundsAtCenter(int centerX, int centerY) {
+        int spriteLeft = centerX - DEFAULT_WIDTH / 2;
+        int spriteTop = centerY - DEFAULT_HEIGHT / 2;
+        return new Rectangle(
+                spriteLeft + MOVEMENT_BOX_X,
+                spriteTop + MOVEMENT_BOX_Y,
+                MOVEMENT_BOX_WIDTH,
+                MOVEMENT_BOX_HEIGHT
+        );
+    }
+
     public Rectangle getMovementBounds() {
         return getMovementBounds(getX(), getY());
     }
@@ -107,12 +136,42 @@ public class Player extends Combatant {
     }
 
     @Override
-    protected Rectangle getMovementBounds(double candidateX, double candidateY) {
+    public Rectangle getMovementBounds(double candidateX, double candidateY) {
         return movementHitbox.getBounds(candidateX, candidateY, getWidth(), facingLeft);
+    }
+
+    public List<Weapon> getWeapons() {
+        return Collections.unmodifiableList(weapons);
+    }
+
+    public List<Weapon> getMutableWeapons() {
+        return weapons;
     }
 
     public Weapon getCurrentWeapon() {
         return currentWeapon;
+    }
+
+    public void toggleWeapon() {
+        if (weapons.size() < 2) {
+            return;
+        }
+        if (currentWeapon != null) {
+            currentWeapon.cancelReload();
+        }
+        int currentIndex = weapons.indexOf(currentWeapon);
+        equip(weapons.get((currentIndex + 1) % weapons.size()));
+        stopAttackAnimation();
+        SoundService.play(SoundId.WEAPON_SWAP);
+    }
+
+    public void resetTransientStates() {
+        if (currentWeapon != null) {
+            currentWeapon.cancelReload();
+        }
+        stopAttackAnimation();
+        dashEndTime = 0;
+        moving = false;
     }
 
     public boolean isMoving() {
@@ -172,8 +231,8 @@ public class Player extends Combatant {
     }
 
     public boolean startDash(double directionX, double directionY) {
-        long now = System.currentTimeMillis();
-        if (isDead() || isMovementLocked() || now < nextDashAvailableTime) {
+        long now = GameClock.millis();
+        if (isDead() || isMovementLocked() || (nextDashAvailableTime > 0 && now < nextDashAvailableTime)) {
             return false;
         }
 
@@ -200,11 +259,14 @@ public class Player extends Combatant {
     }
 
     public boolean isDashing() {
-        return !isMovementLocked() && System.currentTimeMillis() < dashEndTime;
+        return !isMovementLocked() && dashEndTime > 0 && GameClock.millis() < dashEndTime;
     }
 
     public double getDashCooldownProgress() {
-        long remainingMs = Math.max(0, nextDashAvailableTime - System.currentTimeMillis());
+        if (nextDashAvailableTime <= 0) {
+            return 1.0;
+        }
+        long remainingMs = Math.max(0, nextDashAvailableTime - GameClock.millis());
         return Math.max(0.0, Math.min(1.0, 1.0 - remainingMs / (double) DASH_COOLDOWN_MS));
     }
 
@@ -221,7 +283,7 @@ public class Player extends Combatant {
     }
 
     public void playAttackAnimation(int durationMs) {
-        attackAnimationStartTime = System.currentTimeMillis();
+        attackAnimationStartTime = GameClock.millis();
         attackAnimationEndTime = attackAnimationStartTime + durationMs;
     }
 
@@ -234,7 +296,7 @@ public class Player extends Combatant {
     }
 
     public boolean isAttacking() {
-        return System.currentTimeMillis() < attackAnimationEndTime;
+        return attackAnimationEndTime > 0 && GameClock.millis() < attackAnimationEndTime;
     }
 
     public void stopAttackAnimation() {
@@ -244,7 +306,7 @@ public class Player extends Combatant {
 
     public void applyStun(long durationMs) {
         if (durationMs > 0 && !isDead()) {
-            long targetEnd = System.nanoTime() + durationMs * 1_000_000L;
+            long targetEnd = GameClock.nanos() + durationMs * 1_000_000L;
             if (!stunned || targetEnd - stunEndTimeNanos > 0) {
                 stunEndTimeNanos = targetEnd;
                 stunned = true;
@@ -268,7 +330,7 @@ public class Player extends Combatant {
     }
 
     public boolean isMovementLocked() {
-        if (stunned && System.nanoTime() - stunEndTimeNanos >= 0) {
+        if (stunned && GameClock.nanos() - stunEndTimeNanos >= 0) {
             stunned = false;
         }
         return grabbed || stunned;
@@ -297,7 +359,7 @@ public class Player extends Combatant {
     }
 
     public void startPickupAnimation() {
-        pickupAnimationStartTime = System.currentTimeMillis();
+        pickupAnimationStartTime = GameClock.millis();
     }
 
     public long getPickupAnimationStartTime() {
@@ -305,7 +367,7 @@ public class Player extends Combatant {
     }
 
     public void startInteractAnimation() {
-        interactAnimationStartTime = System.currentTimeMillis();
+        interactAnimationStartTime = GameClock.millis();
     }
 
     public long getInteractAnimationStartTime() {
@@ -313,12 +375,13 @@ public class Player extends Combatant {
     }
 
     public boolean isHurt() {
-        return System.currentTimeMillis() - hurtAnimationStartTime < HURT_ANIMATION_DURATION_MS;
+        return hurtAnimationStartTime > 0
+                && GameClock.millis() - hurtAnimationStartTime < HURT_ANIMATION_DURATION_MS;
     }
 
     public void takeDirectDamage(int damage) {
         if (damage > 0 && !isDead()) {
-            hurtAnimationStartTime = System.currentTimeMillis();
+            hurtAnimationStartTime = GameClock.millis();
             super.takeDamage(damage);
             SoundService.play(isDead() ? SoundId.PLAYER_DEATH : SoundId.PLAYER_HURT);
         }
@@ -330,9 +393,6 @@ public class Player extends Combatant {
 
     public void equip(Weapon weapon) {
         this.currentWeapon = weapon;
-        if (weapon != null) {
-            System.out.println("Đã trang bị: " + weapon.getName());
-        }
     }
 
     public MovementEffects getMovementEffects() {
@@ -344,11 +404,11 @@ public class Player extends Combatant {
         if (weapon != null) {
             requestAction(weapon.getAttackCooldownNanos(), (room, spawnProjectile) -> {
                 boolean attacked = weapon.tryAttack(this, room, spawnProjectile);
-                if (attacked && weapon instanceof AlmondWater) {
+                if (attacked && weapon.usesInteractAnimationOnAttack()) {
                     stopAttackAnimation();
                     startInteractAnimation();
                 } else if (attacked) {
-                    playAttackAnimation(320);
+                    playAttackAnimation(weapon.getAttackAnimationDurationMs());
                 } else {
                     stopAttackAnimation();
                 }
@@ -358,18 +418,11 @@ public class Player extends Combatant {
     }
 
     @Override
-    public void attack(Combatant target) {
-        if (currentWeapon != null && target != null && currentWeapon.consumeAmmo()) {
-        target.takeDamage(currentWeapon.getDamage(), this);
-        }
-    }
-
-    @Override
     public void takeDamage(int damage) {
         if (damage <= 0 || isDead()) {
             return;
         }
-        hurtAnimationStartTime = System.currentTimeMillis();
+        hurtAnimationStartTime = GameClock.millis();
         int absorbed = Math.min(armor, damage);
         armor -= absorbed;
         int hpDamage = damage - absorbed;

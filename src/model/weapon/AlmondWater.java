@@ -89,8 +89,14 @@ public class AlmondWater extends Weapon {
         return true;
     }
 
-    public double getRepelRadius() {
-        return repelRadius;
+    @Override
+    public boolean usesInteractAnimationOnAttack() {
+        return true;
+    }
+
+    @Override
+    public boolean canUseWhileGrabbed() {
+        return usesLeft > 0;
     }
 
     @Override

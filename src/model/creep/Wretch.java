@@ -1,14 +1,17 @@
-
 package model.creep;
 
 import audio.SoundId;
 import audio.SoundService;
+import game.GameClock;
 import map.Room;
 import model.Combatant;
-import model.Enemy;
 import model.player.Player;
 
-public class Wretch extends Enemy {
+/**
+ * Heavy armor-plated stalker creep that mitigates incoming damage based on
+ * remaining HP percentage and enrages at half health.
+ */
+public class Wretch extends Creep {
 
     private static final int MAX_HP = 120;
     private static final int BASE_SPEED = 2;
@@ -21,24 +24,18 @@ public class Wretch extends Enemy {
     private static final long ENRAGED_ATTACK_COOLDOWN = 1_200_000_000L;
 
     private static final long ATTACK_ANIMATION_DURATION = 350L;
-    private static final long HURT_ANIMATION_DURATION = 250L;
     private static final int DEATH_FRAME_COUNT = 4;
     private static final int DEATH_FRAME_DURATION_MS = 120;
+    private static final long DEATH_ANIMATION_NANOS = (long) DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_MS * 1_000_000L;
 
     private boolean enraged;
     private boolean moving;
     private boolean hasAttacked;
-    private boolean deathStarted;
-
     private long lastAttackTime;
     private long attackAnimationEndTime;
-    private long hurtAnimationEndTime;
-    private long deathAnimationStartMs;
 
     public Wretch() {
-        super("Wretch", MAX_HP, BASE_SPEED, DAMAGE,
-                DETECTION_RANGE, HITBOX_RADIUS);
-
+        super("Wretch", MAX_HP, BASE_SPEED, DAMAGE, DETECTION_RANGE, HITBOX_RADIUS);
         setWidth(60);
         setHeight(60);
     }
@@ -62,9 +59,7 @@ public class Wretch extends Enemy {
         }
 
         double hpPercent = getHp() * 100.0 / getMaxHp();
-
         int reductionPercent;
-
         if (hpPercent > 75) {
             reductionPercent = 0;
         } else if (hpPercent > 50) {
@@ -75,24 +70,13 @@ public class Wretch extends Enemy {
             reductionPercent = 30;
         }
 
-        int reducedDamage =
-                damage * (100 - reductionPercent) / 100;
-
-        // Đảm bảo sát thương dương không bị triệt tiêu hoàn toàn.
-        reducedDamage = Math.max(1, reducedDamage);
-
+        int reducedDamage = Math.max(1, damage * (100 - reductionPercent) / 100);
         super.takeDamage(reducedDamage);
-
         updateEnrageState();
 
-        if (!isDead()) {
-            hurtAnimationEndTime =
-                    System.currentTimeMillis()
-                            + HURT_ANIMATION_DURATION;
-        } else {
+        if (isDead()) {
             moving = false;
-            deathStarted = true;
-            deathAnimationStartMs = System.currentTimeMillis();
+            startDeathAnimation();
             SoundService.play(SoundId.ENEMY_DEATH);
         }
     }
@@ -109,7 +93,7 @@ public class Wretch extends Enemy {
 
     @Override
     public void updateBehavior(Player player, Room room) {
-        if (player == null || player.isDead() || isDead()) {
+        if (player == null || player.isDead() || isDead() || isStaggered()) {
             moving = false;
             return;
         }
@@ -123,28 +107,17 @@ public class Wretch extends Enemy {
 
         faceToward(player);
 
-        // Player nằm trong vùng tấn công.
         if (player.intersectsHurtBox(this)) {
             tryWretchAttack(player);
             return;
         }
 
-        // Đuổi theo Player.
-        double oldX = getX();
-        double oldY = getY();
-
-        chase(player, room);
-
-        moving = Math.abs(getX() - oldX) > 0.01
-                || Math.abs(getY() - oldY) > 0.01;
+        moving = chaseAndTrack(player, room);
     }
 
     private void tryWretchAttack(Player player) {
-        long now = System.nanoTime();
-
-        long cooldown = enraged
-                ? ENRAGED_ATTACK_COOLDOWN
-                : BASE_ATTACK_COOLDOWN;
+        long now = GameClock.nanos();
+        long cooldown = enraged ? ENRAGED_ATTACK_COOLDOWN : BASE_ATTACK_COOLDOWN;
         if (hasAttacked && now - lastAttackTime < cooldown) {
             return;
         }
@@ -154,10 +127,7 @@ public class Wretch extends Enemy {
 
         hasAttacked = true;
         lastAttackTime = now;
-
-        attackAnimationEndTime =
-                System.currentTimeMillis()
-                        + ATTACK_ANIMATION_DURATION;
+        attackAnimationEndTime = GameClock.millis() + ATTACK_ANIMATION_DURATION;
     }
 
     @Override
@@ -165,11 +135,9 @@ public class Wretch extends Enemy {
         if (target == null || target.isDead()) {
             return;
         }
-
         target.takeDamage(getBaseDamage());
     }
 
-    // Animation
     @Override
     public String getSpriteKey() {
         return "wretch";
@@ -180,60 +148,36 @@ public class Wretch extends Enemy {
         if (isDead()) {
             return "death";
         }
-
-        long now = System.currentTimeMillis();
-
-        if (now < hurtAnimationEndTime) {
+        if (isStaggered()) {
             return "hurt";
         }
-
-        if (now < attackAnimationEndTime) {
+        if (attackAnimationEndTime > 0 && GameClock.millis() < attackAnimationEndTime) {
             return "attack";
         }
-
-        if (moving) {
-            return "walk";
-        }
-
-        return "idle";
+        return moving ? "walk" : "idle";
     }
 
     @Override
     public int getAnimFrameDurationMs(String state) {
-        switch (state) {
-            case "idle":
-                return 180;
-            case "walk":
-                return 100;
-            case "attack":
-                return 90;
-            case "hurt":
-                return 100;
-            case "death":
-                return DEATH_FRAME_DURATION_MS;
-            default:
-                return 100;
-        }
+        return switch (state) {
+            case "idle" -> 180;
+            case "walk", "hurt" -> 100;
+            case "attack" -> 90;
+            case "death" -> DEATH_FRAME_DURATION_MS;
+            default -> 100;
+        };
     }
 
     @Override
     public int resolveAnimFrameIndex(String state, int frameCount) {
-        if ("death".equals(state) && frameCount > 1 && deathStarted) {
-            int frame = (int) ((System.currentTimeMillis() - deathAnimationStartMs) / DEATH_FRAME_DURATION_MS);
-            return Math.min(Math.max(0, frame), frameCount - 1);
+        if ("death".equals(state) && frameCount > 1 && isDeathStarted()) {
+            return resolveDeathFrameIndex(frameCount, DEATH_FRAME_DURATION_MS);
         }
         return super.resolveAnimFrameIndex(state, frameCount);
     }
 
     @Override
     public boolean isRemovable() {
-        if (!isDead()) {
-            return false;
-        }
-        if (!deathStarted) {
-            return true;
-        }
-        return System.currentTimeMillis() - deathAnimationStartMs >= (long) DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_MS;
+        return isDeathAnimationFinished(DEATH_ANIMATION_NANOS, false);
     }
 }
-

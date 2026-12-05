@@ -87,6 +87,27 @@ public final class ExperimentController implements FloorMechanic {
     }
 
     @Override
+    public ProgressHudView getProgressHudView(Room room) {
+        String progress = "Đã cắm " + getKeysInserted() + "/" + getKeysRequired();
+        String carry = "Đang mang " + (carryingKey ? "1 chìa khóa" : "0 chìa khóa");
+        String banner = null;
+        if (room == specimenRoom) {
+            banner = "Specimen Room · Phòng vật mẫu";
+        } else if (room == exitRoom) {
+            banner = terminal.isUnlocked() ? "ACCESS GRANTED" : "Phòng thoát hiểm";
+        }
+        return new ProgressHudView(progress, carry, banner);
+    }
+
+    @Override
+    public ExitTerminalOverlay getExitTerminalOverlay(Room room) {
+        if (room != exitRoom) {
+            return null;
+        }
+        return new ExitTerminalOverlay(terminal.getProp(), getKeysInserted(), getKeysRequired(), terminal.isUnlocked());
+    }
+
+    @Override
     public boolean tryInteract(WorldMap world, Player player) {
         if (!tryInsertKey(player.getMovementBounds())) {
             return false;

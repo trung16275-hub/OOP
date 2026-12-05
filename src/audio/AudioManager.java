@@ -1,16 +1,19 @@
 package audio;
 
+import util.ResourceUtil;
+
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
@@ -48,9 +51,11 @@ public final class AudioManager implements SoundEngine {
     }
 
     private final AudioConfig config;
-    private final Map<String, DecodedAudio> audioCache = new ConcurrentHashMap<>();
+    private final Map<String, Optional<DecodedAudio>> audioCache = new ConcurrentHashMap<>();
     private final Map<SoundId, VoicePool> sfxPools = new EnumMap<>(SoundId.class);
     private final Map<SoundId, Clip> activeSfxLoops = new EnumMap<>(SoundId.class);
+    private final Map<Clip, Float> clipGainScales = new IdentityHashMap<>();
+    private final AtomicBoolean preloadStarted = new AtomicBoolean();
 
     private SoundId currentAmbientId;
     private Clip currentAmbientClip;
@@ -103,7 +108,7 @@ public final class AudioManager implements SoundEngine {
     }
 
     @Override
-    public synchronized void play(SoundId id, float gainScale) {
+    public void play(SoundId id, float gainScale) {
         if (closed || !audioAvailable || id == null) {
             return;
         }
@@ -111,54 +116,73 @@ public final class AudioManager implements SoundEngine {
         if (entry == null) {
             return;
         }
-
-        VoicePool pool = sfxPools.computeIfAbsent(id, k -> new VoicePool());
-        long now = System.nanoTime();
-        if (entry.cooldownMs() > 0 && pool.hasPlayed
-                && (now - pool.lastPlayNanos) < entry.cooldownMs() * 1_000_000L) {
+        // Decode WAV outside the playback lock so UI/game threads are never blocked on I/O.
+        DecodedAudio decoded = loadDecodedAudio(entry.resourcePath());
+        if (decoded == null || decoded.pcmData().length == 0) {
             return;
         }
 
-        Clip clip = acquireClip(entry, pool);
-        if (clip == null) {
-            return;
-        }
+        synchronized (this) {
+            if (closed || !audioAvailable) {
+                return;
+            }
+            VoicePool pool = sfxPools.computeIfAbsent(id, k -> new VoicePool());
+            long now = System.nanoTime();
+            if (entry.cooldownMs() > 0 && pool.hasPlayed
+                    && (now - pool.lastPlayNanos) < entry.cooldownMs() * 1_000_000L) {
+                return;
+            }
 
-        pool.hasPlayed = true;
-        pool.lastPlayNanos = now;
-        applyGain(clip, computeEffectiveGain(entry, gainScale));
-        clip.stop();
-        clip.setFramePosition(0);
-        clip.start();
+            Clip clip = acquireClip(entry, pool, decoded);
+            if (clip == null) {
+                return;
+            }
+
+            pool.hasPlayed = true;
+            pool.lastPlayNanos = now;
+            float safeScale = Float.isFinite(gainScale) ? Math.max(0f, gainScale) : 1f;
+            clipGainScales.put(clip, safeScale);
+            applyGain(clip, computeEffectiveGain(entry, safeScale));
+            clip.stop();
+            clip.setFramePosition(0);
+            clip.start();
+        }
     }
 
     @Override
-    public synchronized void playLoop(SoundId id) {
+    public void playLoop(SoundId id) {
         if (closed || !audioAvailable || id == null) {
             return;
         }
-        Clip existing = activeSfxLoops.get(id);
-        if (existing != null) {
-            if (!existing.isRunning()) {
-                AudioConfig.SoundEntry entry = config.getEntry(id);
-                applyGain(existing, computeEffectiveGain(entry, 1.0f));
-                existing.loop(Clip.LOOP_CONTINUOUSLY);
-            }
-            return;
-        }
-
         AudioConfig.SoundEntry entry = config.getEntry(id);
         if (entry == null) {
             return;
         }
-        Clip clip = openClip(entry.resourcePath());
-        if (clip == null) {
-            return;
+        DecodedAudio decoded = loadDecodedAudio(entry.resourcePath());
+        synchronized (this) {
+            if (closed || !audioAvailable) {
+                return;
+            }
+            Clip existing = activeSfxLoops.get(id);
+            if (existing != null) {
+                if (!existing.isRunning()) {
+                    applyGain(existing, computeEffectiveGain(entry, 1.0f));
+                    existing.loop(Clip.LOOP_CONTINUOUSLY);
+                }
+                return;
+            }
+            if (decoded == null || decoded.pcmData().length == 0) {
+                return;
+            }
+            Clip clip = openClip(decoded);
+            if (clip == null) {
+                return;
+            }
+            applyGain(clip, computeEffectiveGain(entry, 1.0f));
+            clip.setFramePosition(0);
+            clip.loop(Clip.LOOP_CONTINUOUSLY);
+            activeSfxLoops.put(id, clip);
         }
-        applyGain(clip, computeEffectiveGain(entry, 1.0f));
-        clip.setFramePosition(0);
-        clip.loop(Clip.LOOP_CONTINUOUSLY);
-        activeSfxLoops.put(id, clip);
     }
 
     @Override
@@ -184,61 +208,69 @@ public final class AudioManager implements SoundEngine {
     }
 
     @Override
-    public synchronized void setAmbient(SoundId id) {
+    public void setAmbient(SoundId id) {
         if (closed) {
             return;
         }
-        if (id == currentAmbientId && currentAmbientClip != null && currentAmbientClip.isRunning()) {
-            return;
-        }
-        stopAndCloseClip(currentAmbientClip);
-        currentAmbientClip = null;
-        currentAmbientId = id;
+        AudioConfig.SoundEntry entry = (audioAvailable && id != null) ? config.getEntry(id) : null;
+        DecodedAudio decoded = entry != null ? loadDecodedAudio(entry.resourcePath()) : null;
 
-        if (!audioAvailable || id == null) {
-            return;
+        synchronized (this) {
+            if (closed) {
+                return;
+            }
+            if (id == currentAmbientId && currentAmbientClip != null && currentAmbientClip.isRunning()) {
+                return;
+            }
+            stopAndCloseClip(currentAmbientClip);
+            currentAmbientClip = null;
+            currentAmbientId = id;
+
+            if (!audioAvailable || entry == null || decoded == null || decoded.pcmData().length == 0) {
+                return;
+            }
+            Clip clip = openClip(decoded);
+            if (clip == null) {
+                return;
+            }
+            applyGain(clip, computeEffectiveGain(entry, 1.0f));
+            clip.setFramePosition(0);
+            clip.loop(Clip.LOOP_CONTINUOUSLY);
+            currentAmbientClip = clip;
         }
-        AudioConfig.SoundEntry entry = config.getEntry(id);
-        if (entry == null) {
-            return;
-        }
-        Clip clip = openClip(entry.resourcePath());
-        if (clip == null) {
-            return;
-        }
-        applyGain(clip, computeEffectiveGain(entry, 1.0f));
-        clip.setFramePosition(0);
-        clip.loop(Clip.LOOP_CONTINUOUSLY);
-        currentAmbientClip = clip;
     }
 
     @Override
-    public synchronized void setOverlayAmbient(SoundId id) {
+    public void setOverlayAmbient(SoundId id) {
         if (closed) {
             return;
         }
-        if (id == currentOverlayId && currentOverlayClip != null && currentOverlayClip.isRunning()) {
-            return;
-        }
-        stopAndCloseClip(currentOverlayClip);
-        currentOverlayClip = null;
-        currentOverlayId = id;
+        AudioConfig.SoundEntry entry = (audioAvailable && id != null) ? config.getEntry(id) : null;
+        DecodedAudio decoded = entry != null ? loadDecodedAudio(entry.resourcePath()) : null;
 
-        if (!audioAvailable || id == null) {
-            return;
+        synchronized (this) {
+            if (closed) {
+                return;
+            }
+            if (id == currentOverlayId && currentOverlayClip != null && currentOverlayClip.isRunning()) {
+                return;
+            }
+            stopAndCloseClip(currentOverlayClip);
+            currentOverlayClip = null;
+            currentOverlayId = id;
+
+            if (!audioAvailable || entry == null || decoded == null || decoded.pcmData().length == 0) {
+                return;
+            }
+            Clip clip = openClip(decoded);
+            if (clip == null) {
+                return;
+            }
+            applyGain(clip, computeEffectiveGain(entry, 1.0f));
+            clip.setFramePosition(0);
+            clip.loop(Clip.LOOP_CONTINUOUSLY);
+            currentOverlayClip = clip;
         }
-        AudioConfig.SoundEntry entry = config.getEntry(id);
-        if (entry == null) {
-            return;
-        }
-        Clip clip = openClip(entry.resourcePath());
-        if (clip == null) {
-            return;
-        }
-        applyGain(clip, computeEffectiveGain(entry, 1.0f));
-        clip.setFramePosition(0);
-        clip.loop(Clip.LOOP_CONTINUOUSLY);
-        currentOverlayClip = clip;
     }
 
     @Override
@@ -294,6 +326,9 @@ public final class AudioManager implements SoundEngine {
 
     @Override
     public void preloadAsync() {
+        if (!preloadStarted.compareAndSet(false, true)) {
+            return;
+        }
         Thread loader = new Thread(() -> {
             for (AudioConfig.SoundEntry entry : config.getEntries().values()) {
                 if (closed) {
@@ -329,31 +364,20 @@ public final class AudioManager implements SoundEngine {
             pool.clips.clear();
         }
         sfxPools.clear();
+        clipGainScales.clear();
     }
 
-    /** Decodes a WAV resource into standard 16-bit signed little-endian PCM (cached). */
+    /** Decodes a WAV resource into standard 16-bit signed little-endian PCM (cached, including misses). */
     public DecodedAudio loadDecodedAudio(String resourcePath) {
         if (resourcePath == null || resourcePath.isBlank()) {
             return null;
         }
-        return audioCache.computeIfAbsent(resourcePath, AudioManager::decodeWavResource);
+        return audioCache.computeIfAbsent(resourcePath, p -> Optional.ofNullable(decodeWavResource(p))).orElse(null);
     }
 
     /** Static helper for tests and loader to decode a WAV from classpath or {@code assets/}. */
     public static DecodedAudio decodeWavResource(String resourcePath) {
-        String cleanPath = resourcePath.startsWith("/") ? resourcePath : "/" + resourcePath;
-        InputStream raw = AudioManager.class.getResourceAsStream(cleanPath);
-        if (raw == null) {
-            File file = new File("assets", cleanPath.substring(1));
-            if (file.exists()) {
-                try {
-                    raw = new FileInputStream(file);
-                } catch (IOException e) {
-                    System.err.println("Error opening audio file: " + file.getPath());
-                    return null;
-                }
-            }
-        }
+        InputStream raw = ResourceUtil.openStream(resourcePath);
         if (raw == null) {
             System.err.println("Audio asset not found: " + resourcePath);
             return null;
@@ -418,7 +442,7 @@ public final class AudioManager implements SoundEngine {
         return baos.toByteArray();
     }
 
-    private Clip acquireClip(AudioConfig.SoundEntry entry, VoicePool pool) {
+    private Clip acquireClip(AudioConfig.SoundEntry entry, VoicePool pool, DecodedAudio decoded) {
         for (Clip clip : pool.clips) {
             if (!clip.isRunning()) {
                 return clip;
@@ -428,9 +452,9 @@ public final class AudioManager implements SoundEngine {
             if (countOpenPooledClips() >= MAX_OPEN_SFX_CLIPS) {
                 evictIdlePoolClip(pool);
             }
-            Clip created = openClip(entry.resourcePath());
+            Clip created = openClip(decoded);
             if (created == null && evictIdlePoolClip(pool)) {
-                created = openClip(entry.resourcePath());
+                created = openClip(decoded);
             }
             if (created != null) {
                 pool.clips.add(created);
@@ -476,14 +500,14 @@ public final class AudioManager implements SoundEngine {
         }
         if (oldestPool != null && oldestClip != null) {
             oldestPool.clips.remove(oldestClip);
+            clipGainScales.remove(oldestClip);
             stopAndCloseClip(oldestClip);
             return true;
         }
         return false;
     }
 
-    private Clip openClip(String resourcePath) {
-        DecodedAudio decoded = loadDecodedAudio(resourcePath);
+    private Clip openClip(DecodedAudio decoded) {
         if (decoded == null || decoded.pcmData().length == 0) {
             return null;
         }
@@ -517,10 +541,10 @@ public final class AudioManager implements SoundEngine {
         }
         for (Map.Entry<SoundId, VoicePool> e : sfxPools.entrySet()) {
             AudioConfig.SoundEntry entry = config.getEntry(e.getKey());
-            float gain = computeEffectiveGain(entry, 1.0f);
             for (Clip clip : e.getValue().clips) {
                 if (clip != null && clip.isRunning()) {
-                    applyGain(clip, gain);
+                    float scale = clipGainScales.getOrDefault(clip, 1.0f);
+                    applyGain(clip, computeEffectiveGain(entry, scale));
                 }
             }
         }

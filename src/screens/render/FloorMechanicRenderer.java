@@ -5,11 +5,6 @@ import map.Direction;
 import map.Room;
 import map.WorldMap;
 import model.floor.FloorMechanic;
-import model.floor.darkness.DarknessController;
-import model.floor.darkness.DarknessState;
-import model.floor.darkness.SafeZone;
-import model.floor.experiment.ExperimentController;
-import model.floor.pipedream.PipeDreamMechanic;
 import model.floor.pipedream.SteamHazard;
 import model.floor.pipedream.SteamState;
 import model.player.Player;
@@ -44,9 +39,12 @@ public final class FloorMechanicRenderer {
     }
 
     public boolean renderJumpscareIfActive(Graphics2D g2, FloorMechanic mechanic) {
-        if (mechanic instanceof DarknessController darkness && darkness.isJumpscare()) {
-            renderDarknessJumpscare(g2, darkness.getJumpscareProgress());
-            return true;
+        if (mechanic != null && mechanic.isHandlingDeath()) {
+            float progress = mechanic.getDeathOverlayProgress();
+            if (progress >= 0f) {
+                renderDarknessJumpscare(g2, progress);
+                return true;
+            }
         }
         return false;
     }
@@ -56,9 +54,7 @@ public final class FloorMechanicRenderer {
     }
 
     public void renderWithScreenEffects(Graphics2D g2, FloorMechanic mechanic, Consumer<Graphics2D> worldPass) {
-        float steamBlurStrength = mechanic instanceof PipeDreamMechanic pipeDream
-                ? pipeDream.getSteamBlurStrength()
-                : 0f;
+        float steamBlurStrength = mechanic != null ? mechanic.getScreenBlurStrength() : 0f;
         if (steamBlurStrength > 0f) {
             if (steamScreenEffect == null) {
                 steamScreenEffect = new SteamScreenEffect();
@@ -112,44 +108,42 @@ public final class FloorMechanicRenderer {
 
     /** Renders the screen-space lightmap and returns whether a Floor 1 blackout is active in this room. */
     public boolean renderLighting(Graphics2D g2, WorldMap worldMap, Room room, Player player, int camX, int camY) {
-        DarknessController darkness = getActiveDarkness(worldMap, room);
-        boolean blackout = darkness != null && darkness.getState() == DarknessState.DARKNESS;
-        float power = darkness != null ? darkness.getRoomPower() : 1f;
-        SafeZone zone = darkness != null ? darkness.getSafeZone(room) : null;
-        lightSystem.render(g2, player, room, camX, camY, power, zone, blackout);
-        return blackout;
+        FloorMechanic.LightingView view = getLightingView(worldMap, room);
+        lightSystem.render(g2, player, room, camX, camY, view.roomPower(), view.safeZone(), view.blackout());
+        return view.blackout();
     }
 
     /** Renders world-space Floor 1 Smiler apparitions and blocked-door warnings above lighting. */
     public void renderDarknessOverlays(Graphics2D g2, WorldMap worldMap, Room room, Player player,
                                        int camX, int camY, boolean blackout) {
-        DarknessController darkness = getActiveDarkness(worldMap, room);
-        if (darkness == null) return;
+        FloorMechanic.LightingView view = getLightingView(worldMap, room);
         if (blackout) {
-            for (Point point : darkness.getSmilers(room)) {
+            for (Point point : view.apparitions()) {
                 renderApparition(g2, room, player, point, 0.88f);
             }
         }
-        if (darkness.showDoorWarning() && player != null) {
+        if (view.showDoorWarning() && player != null) {
             renderDoorWarning(g2, player, camX, camY);
         }
     }
 
     /** Renders world-space Floor 3 exit terminal screen readout and glowing EXIT sign. */
     public void renderExperimentOverlays(Graphics2D g2, WorldMap worldMap, Room room) {
-        if (worldMap != null && worldMap.getMechanic() instanceof ExperimentController experiment
-                && room == experiment.getExitRoom()) {
-            renderExitTerminal(g2, experiment);
+        if (worldMap == null) {
+            return;
+        }
+        FloorMechanic.ExitTerminalOverlay overlay = worldMap.getMechanic().getExitTerminalOverlay(room);
+        if (overlay != null) {
+            renderExitTerminal(g2, overlay);
             renderExitSign(g2, worldMap, room);
         }
     }
 
-    private static DarknessController getActiveDarkness(WorldMap worldMap, Room room) {
-        if (worldMap != null && worldMap.getMechanic() instanceof DarknessController darkness
-                && darkness.isActive() && darkness.applies(worldMap.getFloorLevel(), room)) {
-            return darkness;
+    private static FloorMechanic.LightingView getLightingView(WorldMap worldMap, Room room) {
+        if (worldMap == null || worldMap.getMechanic() == null) {
+            return FloorMechanic.LightingView.DEFAULT;
         }
-        return null;
+        return worldMap.getMechanic().getLightingView(worldMap.getFloorLevel(), room);
     }
 
     private static void renderSteamVent(Graphics2D g2, BufferedImage sprite, SteamHazard hazard, double angle) {
@@ -191,14 +185,13 @@ public final class FloorMechanicRenderer {
         smilerRenderer.render(g, point.x, point.y, 0.63, opacity);
     }
 
-    private static void renderExitTerminal(Graphics2D g2, ExperimentController experiment) {
+    private static void renderExitTerminal(Graphics2D g2, FloorMechanic.ExitTerminalOverlay overlay) {
         Graphics2D display = (Graphics2D) g2.create();
         try {
-            boolean granted = experiment.getTerminal().isUnlocked();
-            Color signal = granted ? new Color(130, 242, 186) : new Color(218, 191, 117);
-            RoomProp terminal = experiment.getTerminal().getProp();
+            Color signal = overlay.unlocked() ? new Color(130, 242, 186) : new Color(218, 191, 117);
+            RoomProp terminal = overlay.terminalProp();
             int centerX = terminal.x() + terminal.width() / 2;
-            String progress = experiment.getKeysInserted() + "/" + experiment.getKeysRequired();
+            String progress = overlay.keysInserted() + "/" + overlay.keysRequired();
             display.setFont(new Font(Font.MONOSPACED, Font.BOLD, 13));
             display.setColor(new Color(12, 24, 28));
             display.fillRoundRect(centerX - 18, terminal.y() + 18, 36, 19, 4, 4);

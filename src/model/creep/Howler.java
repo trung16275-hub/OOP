@@ -2,6 +2,7 @@ package model.creep;
 
 import audio.SoundId;
 import audio.SoundService;
+import game.GameClock;
 import map.Room;
 import model.Combatant;
 import model.pickup.AmmoPickup;
@@ -37,6 +38,7 @@ public class Howler extends Creep {
 
     private static final int DEATH_FRAME_COUNT = 4;
     private static final int DEATH_FRAME_DURATION_MS = 110;
+    private static final long DEATH_ANIMATION_NANOS = (long) DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_MS * 1_000_000L;
     private static final double AMMO_DROP_CHANCE = 0.40;
     private static final double BANDAGE_DROP_CHANCE = 0.25;
     private static final double ALMOND_WATER_DROP_CHANCE = 0.15;
@@ -51,7 +53,6 @@ public class Howler extends Creep {
     private long sprintStartTimeNanos;
     private long lastAttackTimeNanos;
     private long attackAnimationEndMs;
-    private long deathAnimationStartMs;
     private boolean moving;
 
     public Howler() {
@@ -91,7 +92,7 @@ public class Howler extends Creep {
             return;
         }
 
-        long now = System.nanoTime();
+        long now = GameClock.nanos();
         faceToward(player);
 
         if (!alerted) {
@@ -111,7 +112,7 @@ public class Howler extends Creep {
                 attack(player);
                 hasAttacked = true;
                 lastAttackTimeNanos = now;
-                attackAnimationEndMs = System.currentTimeMillis() + ATTACK_ANIMATION_MS;
+                attackAnimationEndMs = GameClock.millis() + ATTACK_ANIMATION_MS;
             }
             return;
         }
@@ -154,11 +155,11 @@ public class Howler extends Creep {
         super.takeDamage(damage);
         if (!isDead() && !alerted) {
             alerted = true;
-            screechEndTimeNanos = System.nanoTime() + SCREECH_WINDUP_NANOS;
+            screechEndTimeNanos = GameClock.nanos() + SCREECH_WINDUP_NANOS;
             sprintStartTimeNanos = screechEndTimeNanos;
             SoundService.play(SoundId.ENEMY_CREEP_AGGRO);
         } else if (isDead()) {
-            deathAnimationStartMs = System.currentTimeMillis();
+            startDeathAnimation();
             SoundService.play(SoundId.ENEMY_DEATH);
         }
     }
@@ -171,15 +172,13 @@ public class Howler extends Creep {
     @Override
     public String getAnimState() {
         if (isDead()) {
-            if (deathAnimationStartMs == 0) {
-                deathAnimationStartMs = System.currentTimeMillis();
-            }
+            startDeathAnimation();
             return "death";
         }
         if (isStaggered() || darknessStunned) {
             return "hurt";
         }
-        if (System.currentTimeMillis() < attackAnimationEndMs) {
+        if (attackAnimationEndMs > 0 && GameClock.millis() < attackAnimationEndMs) {
             return "attack";
         }
         if (moving) {
@@ -202,24 +201,14 @@ public class Howler extends Creep {
     @Override
     public int resolveAnimFrameIndex(String state, int frameCount) {
         if ("death".equals(state) && frameCount > 1) {
-            if (deathAnimationStartMs == 0) {
-                deathAnimationStartMs = System.currentTimeMillis();
-            }
-            int frame = (int) ((System.currentTimeMillis() - deathAnimationStartMs) / DEATH_FRAME_DURATION_MS);
-            return Math.min(frame, frameCount - 1);
+            return resolveDeathFrameIndex(frameCount, DEATH_FRAME_DURATION_MS);
         }
         return super.resolveAnimFrameIndex(state, frameCount);
     }
 
     @Override
     public boolean isRemovable() {
-        if (!isDead()) {
-            return false;
-        }
-        if (deathAnimationStartMs == 0) {
-            deathAnimationStartMs = System.currentTimeMillis();
-        }
-        return System.currentTimeMillis() - deathAnimationStartMs >= (long) DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_MS;
+        return isDeathAnimationFinished(DEATH_ANIMATION_NANOS, true);
     }
 
     @Override

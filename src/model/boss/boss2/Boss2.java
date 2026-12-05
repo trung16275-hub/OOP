@@ -3,6 +3,8 @@ package model.boss.boss2;
 
 import audio.SoundId;
 import audio.SoundService;
+import game.GameClock;
+import model.CombatTelegraph;
 import model.Enemy;
 import model.boss.Boss;
 import model.Projectile;
@@ -76,14 +78,11 @@ public class Boss2 extends Boss {
     private static final long DEATH_ANIMATION_DURATION = (long) DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_MS * 1_000_000L;
 
     private boolean splitTriggered;
-    private boolean splitRequested;
     private long splitAnimationStart;
     private long splitAnimationEnd;
     private int strafeSign = 1;
     private boolean hasStrafeFlipped;
     private long nextStrafeFlipTime;
-    private boolean deathStarted;
-    private long deathStartTime;
 
     // =========================
     // TRẠNG THÁI ANIMATION
@@ -121,7 +120,7 @@ public class Boss2 extends Boss {
     @Override
     public void updateBehavior(Player player, Room room) {
 
-        long now = System.nanoTime();
+        long now = GameClock.nanos();
 
         if (exploding && now - explosionStart >= EXPLOSION_DURATION) {
             exploding = false;
@@ -192,10 +191,7 @@ public class Boss2 extends Boss {
         // =========================
 
         if (distance > 190) {
-            double oldX = getX();
-            double oldY = getY();
-            chase(player, room);
-            moving = getX() != oldX || getY() != oldY;
+            moving = chaseAndTrack(player, room);
         } else if (distance >= 95) {
             if (!hasStrafeFlipped || now - nextStrafeFlipTime >= 0L) {
                 strafeSign = -strafeSign;
@@ -208,13 +204,10 @@ public class Boss2 extends Boss {
             if (len > 0.001) {
                 double sx = (-dy / len) * strafeSign * 0.85;
                 double sy = (dx / len) * strafeSign * 0.85;
-                double oldX = getX();
-                double oldY = getY();
-                move(sx, sy, room);
-                if (Math.hypot(getX() - oldX, getY() - oldY) < 0.2) {
+                moving = moveAndTrack(sx, sy, room);
+                if (!moving) {
                     strafeSign = -strafeSign;
                 }
-                moving = Math.hypot(getX() - oldX, getY() - oldY) > 0.05;
             } else {
                 moving = false;
             }
@@ -223,10 +216,7 @@ public class Boss2 extends Boss {
             double dy = getCenterY() - player.getCenterY();
             double len = Math.hypot(dx, dy);
             if (len > 0.001) {
-                double oldX = getX();
-                double oldY = getY();
-                move((dx / len) * 0.75, (dy / len) * 0.75, room);
-                moving = Math.hypot(getX() - oldX, getY() - oldY) > 0.05;
+                moving = moveAndTrack((dx / len) * 0.75, (dy / len) * 0.75, room);
             } else {
                 moving = false;
             }
@@ -285,25 +275,20 @@ public class Boss2 extends Boss {
             moving = false;
             explosionCharging = false;
             exploding = false;
-            deathStarted = true;
-            deathStartTime = System.nanoTime();
+            startDeathAnimation();
             SoundService.play(SoundId.BOSS_DEATH_ROAR);
             return;
         }
 
         // Kích hoạt tách đôi khi HP còn 30%
         if (getHp() <= DEFAULT_MAX_HP * SPLIT_HP_THRESHOLD) {
-
             splitTriggered = true;
-            splitRequested = true;
-
             moving = false;
             SoundService.play(SoundId.ENEMY_SPLIT);
             SoundService.play(SoundId.BOSS2_ROAR);
 
-            splitAnimationStart = System.nanoTime();
-            splitAnimationEnd =
-                    splitAnimationStart + SPLIT_ANIMATION_DURATION;
+            splitAnimationStart = GameClock.nanos();
+            splitAnimationEnd = splitAnimationStart + SPLIT_ANIMATION_DURATION;
         }
     }
 
@@ -332,7 +317,21 @@ public class Boss2 extends Boss {
             return 0.0;
         }
         return Math.min(1.0, Math.max(0.0,
-                (System.nanoTime() - explosionChargeStart) / (double) EXPLOSION_CHARGE_DURATION));
+                (GameClock.nanos() - explosionChargeStart) / (double) EXPLOSION_CHARGE_DURATION));
+    }
+
+    @Override
+    public List<CombatTelegraph> getTelegraphs() {
+        if (!isExplosionCharging()) {
+            return List.of();
+        }
+        return List.of(new CombatTelegraph.Circle(
+                getCenterX(),
+                getCenterY(),
+                EXPLOSION_RADIUS,
+                getExplosionChargeProgress(),
+                true
+        ));
     }
 
     public double getSplitHpThreshold() {
@@ -349,24 +348,9 @@ public class Boss2 extends Boss {
         return SPLIT_HP_THRESHOLD;
     }
 
-    public boolean consumeSplitRequest() {
-
-        if (!splitRequested) {
-            return false;
-        }
-
-        splitRequested = false;
-        return true;
-    }
-
-    public boolean isSplitTriggered() {
-        return splitTriggered;
-    }
-
     // Kiểm tra hoạt ảnh phân thân đã kết thúc
     public boolean isSplitAnimationFinished() {
-        return splitTriggered
-                && System.nanoTime() >= splitAnimationEnd;
+        return splitTriggered && GameClock.nanos() >= splitAnimationEnd;
     }
 
     @Override
@@ -454,6 +438,9 @@ public class Boss2 extends Boss {
         if (frameCount <= 1) {
             return 0;
         }
+        if ("death".equals(state) && isDeathStarted()) {
+            return resolveDeathFrameIndex(frameCount, DEATH_FRAME_DURATION_MS);
+        }
         long startNanos;
         boolean hasStart;
         switch (state) {
@@ -469,17 +456,13 @@ public class Boss2 extends Boss {
                 hasStart = splitTriggered;
                 startNanos = splitAnimationStart;
             }
-            case "death" -> {
-                hasStart = deathStarted;
-                startNanos = deathStartTime;
-            }
             default -> {
                 hasStart = false;
                 startNanos = 0L;
             }
         }
         if (hasStart) {
-            long elapsedMs = Math.max(0L, (System.nanoTime() - startNanos) / 1_000_000L);
+            long elapsedMs = Math.max(0L, (GameClock.nanos() - startNanos) / 1_000_000L);
             int frame = (int) (elapsedMs / Math.max(1, getAnimFrameDurationMs(state)));
             return Math.min(frame, frameCount - 1);
         }
@@ -488,13 +471,13 @@ public class Boss2 extends Boss {
 
     @Override
     public boolean isRemovable() {
-        return isDead() && (!deathStarted || System.nanoTime() - deathStartTime >= DEATH_ANIMATION_DURATION);
+        return isDeathAnimationFinished(DEATH_ANIMATION_DURATION, false);
     }
 
     @Override
     public String getAnimState() {
 
-        long now = System.nanoTime();
+        long now = GameClock.nanos();
 
         if (isDead()) {
             return "death";

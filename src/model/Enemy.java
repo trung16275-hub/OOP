@@ -1,5 +1,6 @@
 package model;
 
+import game.GameClock;
 import map.Room;
 import model.pickup.Pickup;
 import model.player.Player;
@@ -11,12 +12,14 @@ import java.util.function.Consumer;
 public abstract class Enemy extends Combatant {
     private boolean stunned;
     private long stunEndsAtNanos;
+    private boolean deathStarted;
+    private long deathStartNanos;
 
     public void stun(long durationNanos) {
         if (durationNanos <= 0 || isDead()) {
             return;
         }
-        long targetEnd = System.nanoTime() + durationNanos;
+        long targetEnd = GameClock.nanos() + durationNanos;
         if (!stunned || targetEnd - stunEndsAtNanos > 0) {
             stunEndsAtNanos = targetEnd;
             stunned = true;
@@ -28,7 +31,7 @@ public abstract class Enemy extends Combatant {
             stunned = false;
             return false;
         }
-        if (stunned && System.nanoTime() - stunEndsAtNanos >= 0) {
+        if (stunned && GameClock.nanos() - stunEndsAtNanos >= 0) {
             stunned = false;
         }
         return stunned;
@@ -67,7 +70,7 @@ public abstract class Enemy extends Combatant {
             return;
         }
 
-        long now = System.nanoTime();
+        long now = GameClock.nanos();
         if (!hasContactAttacked|| now - lastContactAttackTime >= CONTACT_COOLDOWN_NANOS) {
             attack(player);
             lastContactAttackTime = now;
@@ -91,7 +94,7 @@ public abstract class Enemy extends Combatant {
     }
 
     @Override
-    protected Rectangle getMovementBounds(double candidateX, double candidateY) {
+    public Rectangle getMovementBounds(double candidateX, double candidateY) {
         int footWidth = Math.max(1, Math.min(getWidth(), (int) Math.round(getHitboxRadius() * 0.8)));
         int footHeight = Math.max(1, getHeight() / 3);
         return new Rectangle((int) Math.round(candidateX + (getWidth() - footWidth) / 2.0),
@@ -127,7 +130,6 @@ public abstract class Enemy extends Combatant {
         this.baseDamage = baseDamage;
     }
 
-    @Override
     public void attack(Combatant target) {
         if (target instanceof Player player) {
             dealNormalAttackDamage(player);
@@ -195,6 +197,70 @@ public abstract class Enemy extends Combatant {
     move(dirX, dirY, room);
     }
 
+    /**
+     * Moves by {@code (dx, dy)} inside {@code room} and returns {@code true} if position changed significantly.
+     */
+    protected final boolean moveAndTrack(double dx, double dy, Room room) {
+        double oldX = getX();
+        double oldY = getY();
+        move(dx, dy, room);
+        return Math.hypot(getX() - oldX, getY() - oldY) > 0.05;
+    }
+
+    /**
+     * Chases {@code player} inside {@code room} and returns {@code true} if the enemy actually translated.
+     */
+    protected final boolean chaseAndTrack(Player player, Room room) {
+        double oldX = getX();
+        double oldY = getY();
+        chase(player, room);
+        return Math.hypot(getX() - oldX, getY() - oldY) > 0.05;
+    }
+
+    /** Marks the start of the enemy's death animation using {@link GameClock#nanos()} if not yet started. */
+    protected final void startDeathAnimation() {
+        if (!deathStarted) {
+            deathStarted = true;
+            deathStartNanos = GameClock.nanos();
+        }
+    }
+
+    protected final boolean isDeathStarted() {
+        return deathStarted;
+    }
+
+    protected final long getDeathStartNanos() {
+        return deathStartNanos;
+    }
+
+    /** Resolves a clamped death-animation frame index from the recorded death timestamp. */
+    protected final int resolveDeathFrameIndex(int frameCount, int frameDurationMs) {
+        if (frameCount <= 1) {
+            return 0;
+        }
+        startDeathAnimation();
+        long elapsedMs = Math.max(0L, (GameClock.nanos() - deathStartNanos) / 1_000_000L);
+        int frame = (int) (elapsedMs / Math.max(1, frameDurationMs));
+        return Math.min(frame, frameCount - 1);
+    }
+
+    /**
+     * Returns whether this dead enemy's death animation has completed. When {@code autoStartIfMissing}
+     * is {@code true}, starts the timer lazily if death happened without calling {@link #startDeathAnimation()}.
+     */
+    protected final boolean isDeathAnimationFinished(long totalDurationNanos, boolean autoStartIfMissing) {
+        if (!isDead()) {
+            return false;
+        }
+        if (!deathStarted) {
+            if (!autoStartIfMissing) {
+                return true;
+            }
+            startDeathAnimation();
+        }
+        return GameClock.nanos() - deathStartNanos >= totalDurationNanos;
+    }
+
     // Trả về tên bộ sprite trong assets/animations.properties (mặc định null nếu chưa có ảnh)
     public String getSpriteKey() {
         return null;
@@ -216,7 +282,7 @@ public abstract class Enemy extends Combatant {
             return 0;
         }
         int duration = Math.max(1, getAnimFrameDurationMs(state));
-        return (int) ((System.currentTimeMillis() / duration) % frameCount);
+        return (int) ((GameClock.millis() / duration) % frameCount);
     }
 
     // Trả về true khi Enemy đã chết và hoàn tất mọi hoạt ảnh chết/phân thân để có thể xóa khỏi phòng.
@@ -236,6 +302,16 @@ public abstract class Enemy extends Combatant {
 
     public boolean isHitFlashing() {
         return false;
+    }
+
+    /** Returns {@code true} when submerged/hidden from normal sight and debug hitboxes. */
+    public boolean isConcealed() {
+        return false;
+    }
+
+    /** Returns active telegraph descriptors for UI overlays (empty by default). */
+    public List<CombatTelegraph> getTelegraphs() {
+        return List.of();
     }
 
     public void setAmbushSuppressed(boolean suppressed) {

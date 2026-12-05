@@ -22,7 +22,6 @@ import screens.render.RoomRenderer;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
-import java.util.Collections;
 import java.util.List;
 
 /**
@@ -43,27 +42,10 @@ public class GameRenderer {
     public GameRenderer() {
     }
 
-    public void render(Graphics2D g2, Player player, Room room) {
-        render(g2, player, room, null);
-    }
-
-    public void render(Graphics2D g2, Player player, Room room, WorldMap worldMap) {
-        render(g2, player, room, worldMap, Collections.emptyList());
-    }
-
     public void render(Graphics2D g2, Player player, Room room, WorldMap worldMap,
-                       List<Projectile> projectiles) {
-        render(g2, player, room, worldMap, projectiles, 0);
-    }
-
-    void render(Graphics2D g2, Player player, Room room, WorldMap worldMap,
-                List<Projectile> projectiles, long playerDeathElapsedMs) {
-        render(g2, player, room, worldMap, projectiles, playerDeathElapsedMs, List.of(), List.of());
-    }
-
-    void render(Graphics2D g2, Player player, Room room, WorldMap worldMap,
-                List<Projectile> projectiles, long playerDeathElapsedMs,
-                List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects) {
+                       List<Projectile> projectiles, long playerDeathElapsedMs,
+                       List<Projectile> enemyProjectiles, List<RoomEffect> roomEffects,
+                       boolean muted) {
         FloorMechanic mechanic = worldMap == null ? FloorMechanic.NONE : worldMap.getMechanic();
         if (floorMechanicRenderer.renderJumpscareIfActive(g2, mechanic)) {
             return;
@@ -72,7 +54,7 @@ public class GameRenderer {
         floorMechanicRenderer.renderWithScreenEffects(g2, mechanic, scene -> renderWorld(
                 scene, player, room, worldMap, projectiles, playerDeathElapsedMs, enemyProjectiles, roomEffects));
 
-        hudRenderer.renderHud(g2, player, room, worldMap, mechanic);
+        hudRenderer.renderHud(g2, player, room, worldMap, mechanic, muted);
         roomTransitionVfx.render(g2);
     }
 
@@ -133,10 +115,6 @@ public class GameRenderer {
         return entityRenderer.getPlayerDeathDurationMs(player);
     }
 
-    public void renderDarknessJumpscare(Graphics2D g, float progress) {
-        floorMechanicRenderer.renderDarknessJumpscare(g, progress);
-    }
-
     public LightSystem getLightSystem() {
         return lightSystem;
     }
@@ -149,11 +127,12 @@ public class GameRenderer {
         roomTransitionVfx.clear();
     }
 
-    public boolean isRoomTransitionVfxActive() {
-        return roomTransitionVfx.isActive();
-    }
-
     public void updateVfx(double deltaSeconds) {
         roomTransitionVfx.update(deltaSeconds);
+    }
+
+    /** Releases offscreen graphics contexts owned by this renderer. */
+    public void dispose() {
+        lightSystem.dispose();
     }
 }

@@ -1,11 +1,7 @@
 package model.note;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import util.ResourceUtil;
+
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -39,7 +35,7 @@ public record EnemyNote(String title, String body, String imagePath) {
     }
 
     private static Map<String, EnemyNote> loadCatalog() {
-        Properties properties = loadProperties();
+        Properties properties = ResourceUtil.loadProperties("/" + FILE_NAME);
         Set<String> ids = new HashSet<>();
         for (String key : properties.stringPropertyNames()) {
             if (key.endsWith(TITLE_SUFFIX)) {
@@ -58,18 +54,5 @@ public record EnemyNote(String title, String body, String imagePath) {
             catalog.put(id, new EnemyNote(title, body, imagePath.isEmpty() ? null : imagePath));
         }
         return Map.copyOf(catalog);
-    }
-
-    private static Properties loadProperties() {
-        Properties notes = new Properties();
-        InputStream resource = EnemyNote.class.getResourceAsStream("/" + FILE_NAME);
-        try (InputStream input = resource != null
-                ? resource
-                : Files.newInputStream(Path.of("assets", FILE_NAME))) {
-            notes.load(new InputStreamReader(input, StandardCharsets.UTF_8));
-        } catch (IOException e) {
-            System.err.println("Cannot read " + FILE_NAME + " - " + e.getMessage());
-        }
-        return notes;
     }
 }

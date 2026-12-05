@@ -1,9 +1,10 @@
 package screens.lighting;
 
 import game.MainGame;
-import model.floor.darkness.SafeZone;
 import map.FloorTheme;
 import map.Room;
+import model.floor.darkness.SafeZone;
+import model.lighting.LightSource;
 import model.player.Player;
 import screens.AssetLoader;
 
@@ -51,9 +52,9 @@ public class LightSystem {
         );
         this.lightG = lightMap.createGraphics();
         this.lightG.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        this.lampFixtureImage = toPremultiplied(AssetLoader.loadImage("/floor3/props/lamp_fixture.png"));
-        this.bulkheadAmberImage = toPremultiplied(AssetLoader.loadImage("/floor2/props/prop_bulkhead_lamp_amber.png"));
-        this.bulkheadRedImage = toPremultiplied(AssetLoader.loadImage("/floor2/props/prop_bulkhead_lamp_red.png"));
+        this.lampFixtureImage = AssetLoader.toPremultiplied(AssetLoader.loadImage("/floor3/props/lamp_fixture.png"));
+        this.bulkheadAmberImage = AssetLoader.toPremultiplied(AssetLoader.loadImage("/floor2/props/prop_bulkhead_lamp_amber.png"));
+        this.bulkheadRedImage = AssetLoader.toPremultiplied(AssetLoader.loadImage("/floor2/props/prop_bulkhead_lamp_red.png"));
         this.tubeLightMaskWarm = createTubeLightMask(440, 120, 36.0, 205.0, 0x00FFF2C8);
         this.tubeLightMaskAmber = createTubeLightMask(380, 130, 26.0, 175.0, 0x00FFBE74);
         this.tubeLightMaskRed = createTubeLightMask(380, 130, 26.0, 175.0, 0x00FF5848);
@@ -486,7 +487,7 @@ public class LightSystem {
                 mask.setRGB(x, y, (alpha << 24) | (r << 16) | (g << 8) | b);
             }
         }
-        return toPremultiplied(mask);
+        return AssetLoader.toPremultiplied(mask);
     }
 
     /** Pre-bakes the player's DST_OUT halo mask to avoid per-frame RadialGradientPaint rasterization. */
@@ -528,17 +529,6 @@ public class LightSystem {
         });
     }
 
-    private static BufferedImage toPremultiplied(BufferedImage src) {
-        if (src == null || src.getType() == BufferedImage.TYPE_INT_ARGB_PRE) {
-            return src;
-        }
-        BufferedImage out = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_ARGB_PRE);
-        Graphics2D g = out.createGraphics();
-        g.drawImage(src, 0, 0, null);
-        g.dispose();
-        return out;
-    }
-
     /** Pre-bakes a soft circular warm ambient halo around the player. */
     private BufferedImage createPlayerHaloMask(int size) {
         BufferedImage mask = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
@@ -557,7 +547,7 @@ public class LightSystem {
                 mask.setRGB(x, y, (alpha << 24) | 0x00FFF0C4);
             }
         }
-        return toPremultiplied(mask);
+        return AssetLoader.toPremultiplied(mask);
     }
 
     /** Pre-bakes a soft, oblique elliptical tinted light mask for overhead ceiling panels. */
@@ -580,7 +570,7 @@ public class LightSystem {
                 mask.setRGB(x, y, (alpha << 24) | rgbHex);
             }
         }
-        return toPremultiplied(mask);
+        return AssetLoader.toPremultiplied(mask);
     }
 
     private BufferedImage createTubeLightMask(int w, int h, double topHalfW, double botHalfW, int rgbHex) {
@@ -603,7 +593,7 @@ public class LightSystem {
                 mask.setRGB(x, y, (alpha << 24) | rgbHex);
             }
         }
-        return toPremultiplied(mask);
+        return AssetLoader.toPremultiplied(mask);
     }
 
     private BufferedImage getTubeMaskForCurrentTheme() {

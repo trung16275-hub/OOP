@@ -1,13 +1,11 @@
-
 package model.boss.boss2;
 
 import audio.SoundId;
 import audio.SoundService;
-import model.player.Player;
+import game.GameClock;
 import model.RoomEffect;
+import model.player.Player;
 
-import java.awt.Color;
-import java.awt.Graphics2D;
 import java.awt.Rectangle;
 
 public class AcidTrail implements RoomEffect {
@@ -29,7 +27,7 @@ public class AcidTrail implements RoomEffect {
         this.x = x;
         this.y = y;
 
-        this.createdAt = System.nanoTime();
+        this.createdAt = GameClock.nanos();
         this.lastDamageTime = 0L;
     }
 
@@ -43,13 +41,11 @@ public class AcidTrail implements RoomEffect {
         }
         player.getMovementEffects().applySlow(AcidTrail.class, 0.5, 2_000_000_000L);
 
-        long now = System.nanoTime();
+        long now = GameClock.nanos();
 
-        if (!hasDamaged ||
-                now - lastDamageTime >= DAMAGE_INTERVAL_NANOS) {
-
-        SoundService.play(SoundId.ENEMY_ACID_SIZZLE);
-        player.takeDamage(DAMAGE_PER_TICK, player.getCenterX() - x, player.getCenterY() - y);
+        if (!hasDamaged || now - lastDamageTime >= DAMAGE_INTERVAL_NANOS) {
+            SoundService.play(SoundId.ENEMY_ACID_SIZZLE);
+            player.takeDamage(DAMAGE_PER_TICK, player.getCenterX() - x, player.getCenterY() - y);
             hasDamaged = true;
             lastDamageTime = now;
         }
@@ -64,6 +60,7 @@ public class AcidTrail implements RoomEffect {
         );
     }
 
+    @Override
     public Rectangle getBounds() {
         return new Rectangle(
                 (int) Math.round(x - SIZE / 2.0),
@@ -75,18 +72,7 @@ public class AcidTrail implements RoomEffect {
 
     @Override
     public boolean isExpired() {
-        return System.nanoTime() - createdAt >= DURATION_NANOS;
-    }
-
-    @Override
-    public void render(Graphics2D graphics) {
-        Rectangle bounds = getBounds();
-        graphics.setColor(new Color(50, 255, 30, 35));
-        graphics.fillOval(bounds.x - 5, bounds.y - 5, bounds.width + 10, bounds.height + 10);
-        graphics.setColor(new Color(80, 220, 30, 150));
-        graphics.fillOval(bounds.x, bounds.y, bounds.width, bounds.height);
-        graphics.setColor(new Color(170, 255, 60, 180));
-        graphics.fillOval(bounds.x + 8, bounds.y + 8, bounds.width - 16, bounds.height - 16);
+        return GameClock.nanos() - createdAt >= DURATION_NANOS;
     }
 
     public double getX() {

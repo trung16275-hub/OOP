@@ -2,6 +2,7 @@ package model;
 
 //Class cho cả Player và Boss/Enemy
 
+import game.GameClock;
 import map.Room;
 import java.awt.Rectangle;
 import java.util.function.Consumer;
@@ -35,7 +36,7 @@ public abstract class Combatant {
 
     protected final boolean requestAction(long cooldownNanos, Action action) {
         if (isDead() || pendingAction != null
-                || (actionCooldownNanos > 0 && System.nanoTime() - lastActionNanos < actionCooldownNanos)) {
+                || (actionCooldownNanos > 0 && GameClock.nanos() - lastActionNanos < actionCooldownNanos)) {
             return false;
         }
         pendingAction = action;
@@ -48,7 +49,7 @@ public abstract class Combatant {
         long cooldownNanos = pendingCooldownNanos;
         pendingAction = null;
         if (action != null && !isDead() && action.execute(room, spawnProjectile)) {
-            lastActionNanos = System.nanoTime();
+            lastActionNanos = GameClock.nanos();
             actionCooldownNanos = cooldownNanos;
         }
     }
@@ -150,11 +151,6 @@ public abstract class Combatant {
         }
     }
 
-    public void resetFacing() {
-        facingX = 0;
-        facingY = 0;
-    }
-
     public void takeDamage(int dmg) {
     if (dmg <= 0 || isDead()) {
         return;
@@ -232,19 +228,17 @@ protected void onDamaged() {
         return hp<=0;
     }
     public void heal(int amount) {
-    if (isDead() || amount <= 0) {
-        return;
+        if (isDead() || amount <= 0) {
+            return;
+        }
+        this.hp = Math.min(this.maxHp, this.hp + amount);
     }
-    this.hp = Math.min(this.maxHp, this.hp + amount);
-    }
-
-    public abstract void attack(Combatant target) ;
 
     public Rectangle getMovementBounds() {
         return getMovementBounds(x, y);
     }
 
-    protected Rectangle getMovementBounds(double candidateX, double candidateY) {
+    public Rectangle getMovementBounds(double candidateX, double candidateY) {
         return new Rectangle((int) Math.round(candidateX), (int) Math.round(candidateY), width, height);
     }
 
@@ -259,36 +253,17 @@ protected void onDamaged() {
     }
 
     private void moveStep(double dx, double dy, Room room) {
-
         double stepX = dx * speed;
-        double stepY = dy * speed;
-
         Rectangle boxX = getMovementBounds(x + stepX, y);
         if (!room.checkCollision(boxX) && !room.checkCombatantCollision(this, boxX)) {
             x += stepX;
-        } else {
-            double signX = Math.signum(stepX);
-            while (Math.abs(stepX) >= 1.0) {
-                Rectangle microX = getMovementBounds(x + signX, y);
-                if (room.checkCollision(microX) || room.checkCombatantCollision(this, microX)) break;
-                x += signX;
-                stepX -= signX;
-            }
         }
 
+        double stepY = dy * speed;
         Rectangle boxY = getMovementBounds(x, y + stepY);
         if (!room.checkCollision(boxY) && !room.checkCombatantCollision(this, boxY)) {
             y += stepY;
-        } else {
-            double signY = Math.signum(stepY);
-            while (Math.abs(stepY) >= 1.0) {
-                Rectangle microY = getMovementBounds(x, y + signY);
-                if (room.checkCollision(microY) || room.checkCombatantCollision(this, microY)) break;
-                y += signY;
-                stepY -= signY;
-            }
         }
-
     }
 
 }

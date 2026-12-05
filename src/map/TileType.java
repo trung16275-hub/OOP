@@ -5,8 +5,7 @@ public enum TileType {
     FLOOR(false),
     DOOR_CLOSED(true),
     DOOR_OPEN(false),
-    PORTAL(false),
-    VOID(true);
+    PORTAL(false);
 
     private final boolean solid;
 

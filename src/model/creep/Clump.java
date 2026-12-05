@@ -2,6 +2,7 @@ package model.creep;
 
 import audio.SoundId;
 import audio.SoundService;
+import game.GameClock;
 import map.Room;
 import model.Combatant;
 import model.player.Player;
@@ -27,12 +28,12 @@ public class Clump extends Creep {
 
     private static final int DEATH_FRAME_COUNT = 4;
     private static final int DEATH_FRAME_DURATION_MS = 120;
+    private static final long DEATH_ANIMATION_NANOS = (long) DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_MS * 1_000_000L;
 
     private boolean awakened;
     private boolean hasGrabbed;
     private long lastGrabTimeNanos;
     private long attackAnimationEndMs;
-    private long deathAnimationStartMs;
     private boolean moving;
 
     public Clump() {
@@ -69,13 +70,13 @@ public class Clump extends Creep {
         }
 
         faceToward(player);
-        long now = System.nanoTime();
+        long now = GameClock.nanos();
 
         if (distance <= GRAB_RANGE && (!hasGrabbed || now - lastGrabTimeNanos >= GRAB_COOLDOWN_NANOS)) {
             attack(player);
             hasGrabbed = true;
             lastGrabTimeNanos = now;
-            attackAnimationEndMs = System.currentTimeMillis() + ATTACK_ANIMATION_MS;
+            attackAnimationEndMs = GameClock.millis() + ATTACK_ANIMATION_MS;
             return;
         }
 
@@ -83,10 +84,7 @@ public class Clump extends Creep {
             return;
         }
 
-        double oldX = getX();
-        double oldY = getY();
-        chase(player, room);
-        moving = Math.hypot(getX() - oldX, getY() - oldY) > 0.05;
+        moving = chaseAndTrack(player, room);
     }
 
     @Override
@@ -108,7 +106,7 @@ public class Clump extends Creep {
             awakened = true;
             SoundService.play(SoundId.ENEMY_CREEP_AGGRO);
         } else if (isDead()) {
-            deathAnimationStartMs = System.currentTimeMillis();
+            startDeathAnimation();
             SoundService.play(SoundId.ENEMY_DEATH);
         }
     }
@@ -121,21 +119,16 @@ public class Clump extends Creep {
     @Override
     public String getAnimState() {
         if (isDead()) {
-            if (deathAnimationStartMs == 0) {
-                deathAnimationStartMs = System.currentTimeMillis();
-            }
+            startDeathAnimation();
             return "death";
         }
         if (isStaggered()) {
             return "hurt";
         }
-        if (System.currentTimeMillis() < attackAnimationEndMs) {
+        if (attackAnimationEndMs > 0 && GameClock.millis() < attackAnimationEndMs) {
             return "attack";
         }
-        if (moving) {
-            return "walk";
-        }
-        return "idle";
+        return moving ? "walk" : "idle";
     }
 
     @Override
@@ -152,23 +145,13 @@ public class Clump extends Creep {
     @Override
     public int resolveAnimFrameIndex(String state, int frameCount) {
         if ("death".equals(state) && frameCount > 1) {
-            if (deathAnimationStartMs == 0) {
-                deathAnimationStartMs = System.currentTimeMillis();
-            }
-            int frame = (int) ((System.currentTimeMillis() - deathAnimationStartMs) / DEATH_FRAME_DURATION_MS);
-            return Math.min(frame, frameCount - 1);
+            return resolveDeathFrameIndex(frameCount, DEATH_FRAME_DURATION_MS);
         }
         return super.resolveAnimFrameIndex(state, frameCount);
     }
 
     @Override
     public boolean isRemovable() {
-        if (!isDead()) {
-            return false;
-        }
-        if (deathAnimationStartMs == 0) {
-            deathAnimationStartMs = System.currentTimeMillis();
-        }
-        return System.currentTimeMillis() - deathAnimationStartMs >= (long) DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_MS;
+        return isDeathAnimationFinished(DEATH_ANIMATION_NANOS, true);
     }
 }

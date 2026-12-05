@@ -1,12 +1,13 @@
 package model.floor.experiment;
 
+import map.FloorTheme;
 import model.prop.RoomProp;
 
 import java.awt.Rectangle;
 
 /** Interactive terminal prop in the Floor 3 exit room where security keys are inserted. */
 public final class ExitTerminal {
-    public static final int KEYS_REQUIRED = 5;
+    public static final int KEYS_REQUIRED = FloorTheme.LEVEL_3_OFFICE.getKeysRequired();
     private static final int INTERACTION_REACH = 24;
 
     private final RoomProp prop;

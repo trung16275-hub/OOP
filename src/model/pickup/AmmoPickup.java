@@ -2,58 +2,56 @@ package model.pickup;
 
 import audio.SoundId;
 import audio.SoundService;
-import map.FloorTheme;
 import model.prop.RoomProp;
+import model.player.Player;
+import model.weapon.AmmoKind;
+import model.weapon.Weapon;
 
 import java.util.List;
-import model.player.Player;
-import model.weapon.Weapon;
 
 /** An ammo box placed in a room. */
 public record AmmoPickup(RoomProp prop, int rounds, Kind kind) implements Pickup {
     public enum Kind {
-        PISTOL("Pistol", "/pickups/ammor.png", 15, 32, 30),
-        SHOTGUN("Shotgun", "/pickups/pickup_ammo_shells.png", 8, 26, 32),
-        AK47("AK47", "/pickups/pickup_ammo_rifle.png", 30, 32, 30);
+        PISTOL(AmmoKind.PISTOL),
+        SHOTGUN(AmmoKind.SHOTGUN),
+        AK47(AmmoKind.AK47);
 
-        private final String weaponName;
-        private final String spritePath;
-        private final int defaultRounds;
-        private final int propWidth;
-        private final int propHeight;
+        private final AmmoKind ammoKind;
 
-        Kind(String weaponName, String spritePath, int defaultRounds, int propWidth, int propHeight) {
-            this.weaponName = weaponName;
-            this.spritePath = spritePath;
-            this.defaultRounds = defaultRounds;
-            this.propWidth = propWidth;
-            this.propHeight = propHeight;
+        Kind(AmmoKind ammoKind) {
+            this.ammoKind = ammoKind;
+        }
+
+        public AmmoKind toAmmoKind() {
+            return ammoKind;
         }
 
         public String spritePath() {
-            return spritePath;
+            return ammoKind.getSpritePath();
         }
 
         public int defaultRounds() {
-            return defaultRounds;
+            return ammoKind.getDefaultRounds();
         }
 
         public int propWidth() {
-            return propWidth;
+            return ammoKind.getPropWidth();
         }
 
         public int propHeight() {
-            return propHeight;
+            return ammoKind.getPropHeight();
         }
 
         public static Kind forFloor(int floorLevel) {
-            if (floorLevel == FloorTheme.LEVEL_2_PIPEDREAM.getFloorLevel()) {
-                return SHOTGUN;
-            }
-            if (floorLevel == FloorTheme.LEVEL_3_OFFICE.getFloorLevel()) {
-                return AK47;
-            }
-            return PISTOL;
+            return fromAmmoKind(AmmoKind.forFloor(floorLevel));
+        }
+
+        public static Kind fromAmmoKind(AmmoKind kind) {
+            return switch (kind) {
+                case PISTOL -> PISTOL;
+                case SHOTGUN -> SHOTGUN;
+                case AK47 -> AK47;
+            };
         }
     }
 
@@ -76,13 +74,14 @@ public record AmmoPickup(RoomProp prop, int rounds, Kind kind) implements Pickup
 
     @Override
     public String prompt() {
-        return "Hộp đạn " + kind.weaponName + " · " + rounds + " viên";
+        return "Hộp đạn " + kind.toAmmoKind().getWeaponName() + " · " + rounds + " viên";
     }
 
     @Override
     public Pickup collect(Player player, List<Weapon> weapons) {
+        AmmoKind targetKind = kind.toAmmoKind();
         for (var weapon : weapons) {
-            int added = weapon.addAmmo(kind, rounds);
+            int added = weapon.addAmmo(targetKind, rounds);
             if (added > 0) {
                 SoundService.play(SoundId.INTERACT_PICKUP);
                 return added == rounds ? null : new AmmoPickup(prop, rounds - added, kind);

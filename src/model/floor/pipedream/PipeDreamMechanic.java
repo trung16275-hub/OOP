@@ -2,6 +2,7 @@ package model.floor.pipedream;
 
 import audio.SoundId;
 import audio.SoundService;
+import game.GameClock;
 import map.Room;
 import map.WorldMap;
 import model.floor.FloorMechanic;
@@ -25,6 +26,9 @@ public final class PipeDreamMechanic implements FloorMechanic {
 
     @Override
     public void update(WorldMap world, Player player, double seconds) {
+        if (GameClock.isClockPaused()) {
+            return;
+        }
         if (player == null || player.isDead()) {
             if (player != null) {
                 player.getMovementEffects().removeSlow(INFECTION_SLOW_SOURCE);
@@ -45,6 +49,16 @@ public final class PipeDreamMechanic implements FloorMechanic {
 
     public float getSteamBlurStrength() {
         return (float) Math.max(0.0, Math.min(1.0, steamBlurRemaining / STEAM_SCREEN_RECOVERY_SECONDS));
+    }
+
+    @Override
+    public float getScreenBlurStrength() {
+        return getSteamBlurStrength();
+    }
+
+    @Override
+    public boolean showsInfectionHud() {
+        return true;
     }
 
     private void updateInfection(Player player, double seconds) {

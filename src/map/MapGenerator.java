@@ -27,7 +27,11 @@ import model.pickup.AntidotePickup;
 import model.player.Player;
 import model.prop.RoomProp;
 import model.weapon.firearm.Pistol;
-import screens.lighting.LightSource;
+import map.layout.Floor1LayoutBuilder;
+import map.layout.Floor2LayoutBuilder;
+import map.layout.Floor3LayoutBuilder;
+import map.layout.PropPlacementHelper;
+import model.lighting.LightSource;
 
 import java.awt.*;
 import java.util.*;
@@ -139,8 +143,8 @@ public class MapGenerator {
         // Sinh quái vật vào các phòng
         if (exitRoom != null) {
             placeFloor3Pickups(map);
-            List<SpecimenContainer> specimens = RoomTemplate.applySpecimenRoomLayout(spawnRoom);
-            ExitTerminal terminal = RoomTemplate.applyExitRoomLayout(exitRoom);
+            List<SpecimenContainer> specimens = Floor3LayoutBuilder.applySpecimenRoomLayout(spawnRoom);
+            ExitTerminal terminal = Floor3LayoutBuilder.applyExitRoomLayout(exitRoom);
             map.setMechanic(new ExperimentController(map, spawnRoom, exitRoom, terminal,
                     specimens, new Random(rand.nextLong())));
         }
@@ -177,7 +181,7 @@ public class MapGenerator {
                 Point spot = spots.get(rand.nextInt(spots.size()));
                 room.getPickups().add(new Floor1KeyPickup(spot.x, spot.y, map));
                 if (placed == 0) {
-                    Point pistolSpot = choosePickupSpot(room);
+                    Point pistolSpot = RoomPhysics.choosePickupSpot(room, rand);
                     room.getPickups().add(new FirearmPickup(
                             new RoomProp("/pickups/weapon/item_pistol.png", pistolSpot.x, pistolSpot.y, 36, 26, false),
                             new Pistol(true)));
@@ -223,7 +227,7 @@ public class MapGenerator {
         Collections.shuffle(rooms, rand);
         List<Room> keyRooms = rooms.subList(0, map.getKeysRequired());
         for (Room room : keyRooms) {
-            Point keySpot = choosePickupSpot(room);
+            Point keySpot = RoomPhysics.choosePickupSpot(room, rand);
             room.getPickups().add(switch (map.getTheme()) {
                 case LEVEL_0_LOBBY -> new Floor1KeyPickup(keySpot.x, keySpot.y, map);
                 case LEVEL_2_PIPEDREAM -> new Floor2KeyPickup(keySpot.x, keySpot.y, map);
@@ -236,7 +240,7 @@ public class MapGenerator {
     private void placeFloor2Pickups(WorldMap map, List<Room> rooms) {
         for (int i = 0; i < map.getKeysRequired(); i++) {
             Room room = rooms.get(i);
-            Point antidoteSpot = choosePickupSpot(room);
+            Point antidoteSpot = RoomPhysics.choosePickupSpot(room, rand);
             room.getPickups().add(new AntidotePickup(antidoteSpot.x, antidoteSpot.y));
             if (room.getEnemies().isEmpty()) {
                 spawnCreep(room, i % 2 == 0 ? new Wretch() : new Deathmoth());
@@ -253,7 +257,7 @@ public class MapGenerator {
         for (int pass = 0; pass < 2; pass++) {
             Collections.shuffle(rooms, rand);
             for (Room room : rooms) {
-                Point spot = choosePickupSpot(room);
+                Point spot = RoomPhysics.choosePickupSpot(room, rand);
                 room.getPickups().add(new NotePickup(spot.x, spot.y, notes.get(placed++), "Đọc mẩu giấy", true));
                 if (placed == notes.size()) return;
             }
@@ -393,21 +397,16 @@ public class MapGenerator {
 
     private List<Rectangle> steamSafeAreas(Room room) {
         List<Rectangle> areas = new ArrayList<>();
-        Player player = new Player();
         for (Direction door : Direction.values()) {
             if (!room.hasDoor(door)) continue;
             Point spawn = room.getDoorSpawnPosition(door.opposite());
-            player.setX(spawn.x);
-            player.setY(spawn.y);
-            Rectangle spawnBounds = player.getMovementBounds();
+            Rectangle spawnBounds = Player.createMovementBoundsAtOrigin(spawn.x, spawn.y);
             spawnBounds.grow(2, 0); // The movement hitbox moves slightly when the player turns.
             areas.add(spawnBounds);
         }
         if (room.getRoomType() == Room.RoomType.SPAWN) {
-            Point spawn = room.getCenterSpawnPosition(player.getWidth(), player.getHeight());
-            player.setX(spawn.x);
-            player.setY(spawn.y);
-            Rectangle spawnBounds = player.getMovementBounds();
+            Point spawn = room.getCenterSpawnPosition(Player.DEFAULT_WIDTH, Player.DEFAULT_HEIGHT);
+            Rectangle spawnBounds = Player.createMovementBoundsAtOrigin(spawn.x, spawn.y);
             spawnBounds.grow(2, 0); // The movement hitbox moves slightly when the player turns.
             areas.add(spawnBounds);
         }
@@ -419,12 +418,6 @@ public class MapGenerator {
             }
         }
         return areas;
-    }
-
-    private Point choosePickupSpot(Room room) {
-        List<Point> spots = room.findFloorPickupSpots();
-        if (spots.isEmpty()) throw new IllegalStateException("Không đủ chỗ đặt vật phẩm");
-        return spots.get(rand.nextInt(spots.size()));
     }
 
     private Room reserveFloor3Exit(WorldMap map, Room spawnRoom) {
@@ -450,7 +443,7 @@ public class MapGenerator {
         for (int pass = 0; pass < 2 && placed < map.getKeysRequired(); pass++) {
             Collections.shuffle(rooms, rand);
             for (Room room : rooms) {
-                List<Point> spots = findFloor3PickupSpots(room);
+                List<Point> spots = RoomPhysics.findFloorPickupSpots(room, 4, 4, false);
                 if (spots.isEmpty()) {
                     spots = room.findFloorPickupSpots();
                 }
@@ -475,7 +468,7 @@ public class MapGenerator {
             }
             Collections.shuffle(noteCandidates, rand);
             for (Room room : noteCandidates) {
-                List<Point> spots = findFloor3PickupSpots(room);
+                List<Point> spots = RoomPhysics.findFloorPickupSpots(room, 4, 4, false);
                 if (spots.isEmpty()) {
                     spots = room.findFloorPickupSpots();
                 }
@@ -488,22 +481,6 @@ public class MapGenerator {
             }
         }
         throw new IllegalStateException("Không đủ chỗ đặt ghi chú tầng 3");
-    }
-
-    private List<Point> findFloor3PickupSpots(Room room) {
-        List<Point> spots = new ArrayList<>();
-        for (int y = room.getPadY() + 4; y < room.getHeight() - room.getPadY() - 2; y++) {
-            for (int x = room.getPadX() + 2; x < room.getWidth() - room.getPadX() - 2; x++) {
-                if (room.getTile(x, y) != TileType.FLOOR || room.isInDoorCorridor(x, y)) continue;
-                int px = x * Room.TILE_SIZE;
-                int py = y * Room.TILE_SIZE;
-                Rectangle clearance = new Rectangle(px - 8, py - 8, 48, 48);
-                if (!room.checkCollision(clearance) && room.findNearestPickup(clearance) == null) {
-                    spots.add(new Point(px + 4, py + 4));
-                }
-            }
-        }
-        return spots;
     }
 
     private int countAdjacentRooms(WorldMap map, int gx, int gy) {
@@ -638,9 +615,9 @@ private void populateEnemies(WorldMap map, int floorLevel) {
 
         for (Room r : map.getRooms()) {
             switch (theme) {
-                case LEVEL_0_LOBBY -> RoomTemplate.applyFloor1Layout(r, rand, map);
-                case LEVEL_2_PIPEDREAM -> RoomTemplate.applyFloor2Layout(r, rand, ammoKind, map);
-                case LEVEL_3_OFFICE -> RoomTemplate.applyFloor3Layout(r, rand, ammoKind, map);
+                case LEVEL_0_LOBBY -> Floor1LayoutBuilder.applyLayout(r, rand, map);
+                case LEVEL_2_PIPEDREAM -> Floor2LayoutBuilder.applyLayout(r, rand, ammoKind, map);
+                case LEVEL_3_OFFICE -> Floor3LayoutBuilder.applyLayout(r, rand, ammoKind, map);
             }
         }
     }
@@ -649,20 +626,14 @@ private void populateEnemies(WorldMap map, int floorLevel) {
         FloorTheme theme = map.getTheme();
         for (Room r : map.getRooms()) {
             if (theme == FloorTheme.LEVEL_3_OFFICE && r.getRoomType() == Room.RoomType.SPAWN) continue;
-            int innerLeftPx = (r.getPadX() + 2) * Room.TILE_SIZE;
-            int innerWidthPx = (r.getWidth() - (r.getPadX() + 2) * 2) * Room.TILE_SIZE;
             int wallY = (r.getPadY() + 2) * Room.TILE_SIZE;
             boolean isBoss = r.getRoomType() == Room.RoomType.BOSS;
             boolean nearBoss = map.isConnectedToBoss(r);
 
-            int wallLightCount = (r.getWidth() - r.getPadX() * 2 <= 22) ? 1 : 2;
-            if (r.getRoomSize() == Room.RoomSize.BIG) {
-                wallLightCount = 3;
-            }
-
-            for (int i = 0; i < wallLightCount; i++) {
-                double lightX = innerLeftPx + innerWidthPx * ((i + 1.0) / (wallLightCount + 1.0));
-                int tileX = (int) lightX / Room.TILE_SIZE;
+            double[] wallLightXs = PropPlacementHelper.getNorthWallLightPixelXs(r);
+            for (int i = 0; i < wallLightXs.length; i++) {
+                double lightX = wallLightXs[i];
+                int tileX = PropPlacementHelper.toWallLightTileX(lightX);
                 int tileY = wallY / Room.TILE_SIZE;
 
                 if (r.getTile(tileX, tileY) == TileType.FLOOR
@@ -699,10 +670,12 @@ private void populateEnemies(WorldMap map, int floorLevel) {
             if (theme == FloorTheme.LEVEL_3_OFFICE && r.getRoomType() == Room.RoomType.EXIT) {
                 continue;
             }
+            int innerLeftPx = (r.getPadX() + 2) * Room.TILE_SIZE;
             int innerTopPx = (r.getPadY() + 4) * Room.TILE_SIZE;
-            int innerHeightPx = (r.getHeight() - (r.getPadY() + 4) - (r.getPadY() + 2)) * Room.TILE_SIZE;
             int innerWidthTiles = r.getWidth() - (r.getPadX() + 2) * 2;
+            int innerWidthPx = innerWidthTiles * Room.TILE_SIZE;
             int innerHeightTiles = r.getHeight() - (r.getPadY() + 4) - (r.getPadY() + 2);
+            int innerHeightPx = innerHeightTiles * Room.TILE_SIZE;
 
             int cols = innerWidthTiles >= 36 ? 3 : (innerWidthTiles >= 22 ? 2 : 1);
             int rows = innerHeightTiles >= 18 ? 2 : 1;

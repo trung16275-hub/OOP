@@ -4,9 +4,8 @@ import game.MainGame;
 import map.Room;
 import model.Combatant;
 import model.Enemy;
-import model.boss.Boss4;
 import model.player.Player;
-import model.weapon.melee.Bat;
+import model.weapon.melee.MeleeWeapon;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -16,22 +15,20 @@ import java.awt.geom.Ellipse2D;
 
 /** Optional combat debug overlay rendering detection ranges, enemy hitboxes, player boxes, and melee arcs. */
 public final class CombatDebugRenderer {
-    private static final boolean SHOW_COMBAT_DEBUG = false;
+    private static final boolean SHOW_COMBAT_DEBUG = Boolean.getBoolean("backrooms.debug");
 
     public void render(Graphics2D g2, Room room, Player player, int camX, int camY, boolean blackout) {
         if (!SHOW_COMBAT_DEBUG || blackout || room == null) {
             return;
         }
         for (Enemy enemy : room.getEnemies()) {
-            if (enemy != null && !enemy.isDead()
-                    && !(enemy instanceof Boss4 boss4 && boss4.isSubmergedInWall())) {
+            if (enemy != null && !enemy.isDead() && !enemy.isConcealed()) {
                 renderDetectionRange(g2, enemy, enemy.getDetectionRange(),
                         new Color(0, 255, 0, 12), new Color(0, 255, 0, 190), camX, camY);
             }
         }
         for (Enemy enemy : room.getEnemies()) {
-            if (enemy != null && !enemy.isDead()
-                    && !(enemy instanceof Boss4 boss4 && boss4.isSubmergedInWall())) {
+            if (enemy != null && !enemy.isDead() && !enemy.isConcealed()) {
                 renderHitbox(g2, enemy);
             }
         }
@@ -78,10 +75,10 @@ public final class CombatDebugRenderer {
     }
 
     private static void renderBatHitbox(Graphics2D g2, Player player) {
-        if (!(player.getCurrentWeapon() instanceof Bat bat)) {
+        if (!(player.getCurrentWeapon() instanceof MeleeWeapon melee)) {
             return;
         }
-        Rectangle hitbox = bat.getHitbox(player);
+        Rectangle hitbox = melee.getHitbox(player);
         Graphics2D debug = (Graphics2D) g2.create();
         try {
             if (player.isAttacking()) {

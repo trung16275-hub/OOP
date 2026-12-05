@@ -1,9 +1,11 @@
 package screens.input;
 
+import game.GameInput;
+
 import java.awt.event.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-public class KeyHandler implements KeyListener {
+public class KeyHandler implements KeyListener, GameInput {
     public volatile boolean upPressed, downPressed, rightPressed, leftPressed;
     public volatile boolean spacePressed;
 
@@ -27,34 +29,67 @@ public class KeyHandler implements KeyListener {
     private final AtomicBoolean mutePressed = new AtomicBoolean();
     private final AtomicBoolean struggleSpacePressed = new AtomicBoolean();
 
+    @Override
+    public boolean isUpPressed() {
+        return upPressed;
+    }
+
+    @Override
+    public boolean isDownPressed() {
+        return downPressed;
+    }
+
+    @Override
+    public boolean isLeftPressed() {
+        return leftPressed;
+    }
+
+    @Override
+    public boolean isRightPressed() {
+        return rightPressed;
+    }
+
+    @Override
+    public boolean isAttackPressed() {
+        return spacePressed;
+    }
+
+    @Override
     public boolean consumeMutePress() {
         return mutePressed.getAndSet(false);
     }
 
+    @Override
     public boolean consumeCloseNotePress() {
         return closeNotePressed.getAndSet(false);
     }
 
+    @Override
     public boolean consumePickupPress() {
         return pickupPressed.getAndSet(false);
     }
 
+    @Override
     public boolean consumeStrugglePress() {
         return struggleSpacePressed.getAndSet(false);
     }
 
+    @Override
     public boolean consumeWeaponSwitchPress() {
         return weaponSwitchPressed.getAndSet(false);
     }
 
+    @Override
     public boolean consumeReloadPress() {
         return reloadPressed.getAndSet(false);
     }
 
+    @Override
     public boolean consumeDashPress() {
         return dashPressed.getAndSet(false);
     }
 
+    @Override
     public void reset() {
         wDown = false;
         upArrowDown = false;

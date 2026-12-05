@@ -3,6 +3,7 @@ package model.creep;
 
 import audio.SoundId;
 import audio.SoundService;
+import game.GameClock;
 import map.Room;
 import model.Combatant;
 import model.player.Player;
@@ -104,18 +105,11 @@ public class Stalker extends Creep {
         }
         double dirX = dx / distance;
         double dirY = dy / distance;
-
-        double oldX = getX();
-        double oldY = getY();
-
-        move(dirX, dirY, room);
-
-        moving = Math.abs(getX() - oldX) > 0.01
-                || Math.abs(getY() - oldY) > 0.01;
+        moving = moveAndTrack(dirX, dirY, room);
     }
 
     private void tryStalkerAttack(Player player) {
-        long now = System.nanoTime();
+        long now = GameClock.nanos();
 
         if (hasAttacked && now - lastAttackTime < ATTACK_COOLDOWN_NANOS) {
             return;
@@ -153,7 +147,7 @@ public class Stalker extends Creep {
 
     @Override
     public String getAnimState() {
-        long now = System.nanoTime();
+        long now = GameClock.nanos();
 
         if (isStaggered()) {
             return "hurt";

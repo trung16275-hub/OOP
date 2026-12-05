@@ -1,8 +1,8 @@
-
 package model.creep;
 
 import audio.SoundId;
 import audio.SoundService;
+import game.GameClock;
 import map.Room;
 import model.player.Player;
 
@@ -23,10 +23,7 @@ public class AttackCreep extends Creep {
     private long lastAttackTime;
     private boolean attackAnimActive;
     private long attackAnimationEndTime;
-    private boolean deathStarted;
-    private long deathAnimationStartTime;
-
-    private boolean moving = false;
+    private boolean moving;
 
     public AttackCreep() {
         super("AttackCreep", MAX_HP, SPEED, DAMAGE, DETECTION_RANGE, 18);
@@ -41,18 +38,14 @@ public class AttackCreep extends Creep {
             return;
         }
 
-        long now = System.nanoTime();
-
+        long now = GameClock.nanos();
         if (isStaggered()) {
             moving = false;
             return;
         }
 
-        double dx = (player.getX() + player.getWidth() / 2.0)
-                - (getX() + getWidth() / 2.0);
-        double dy = (player.getY() + player.getHeight() / 2.0)
-                - (getY() + getHeight() / 2.0);
-
+        double dx = player.getCenterX() - getCenterX();
+        double dy = player.getCenterY() - getCenterY();
         double distance = Math.hypot(dx, dy);
 
         if (distance > DETECTION_RANGE) {
@@ -68,20 +61,7 @@ public class AttackCreep extends Creep {
             return;
         }
 
-        if (distance > 0) {
-            double dirX = dx / distance;
-            double dirY = dy / distance;
-
-            double oldX = getX();
-            double oldY = getY();
-
-            move(dirX, dirY, room);
-
-            moving = Math.abs(getX() - oldX) > 0.01
-                    || Math.abs(getY() - oldY) > 0.01;
-        } else {
-            moving = false;
-        }
+        moving = distance > 0 && moveAndTrack(dx / distance, dy / distance, room);
     }
 
     private void tryBite(Player player, long now) {
@@ -105,10 +85,8 @@ public class AttackCreep extends Creep {
         }
 
         super.takeDamage(damage);
-
         if (isDead()) {
-            deathStarted = true;
-            deathAnimationStartTime = System.nanoTime();
+            startDeathAnimation();
             moving = false;
             attackAnimActive = false;
             SoundService.play(SoundId.ENEMY_DEATH);
@@ -125,18 +103,13 @@ public class AttackCreep extends Creep {
         if (isDead()) {
             return "death";
         }
-
-        long now = System.nanoTime();
-
         if (isStaggered()) {
             return "hurt";
         }
-
-        if (attackAnimActive && now - attackAnimationEndTime < 0L) {
+        if (attackAnimActive && GameClock.nanos() - attackAnimationEndTime < 0L) {
             return "attack";
         }
         attackAnimActive = false;
-
         return moving ? "run" : "idle";
     }
 
@@ -147,23 +120,14 @@ public class AttackCreep extends Creep {
 
     @Override
     public int resolveAnimFrameIndex(String state, int frameCount) {
-        if ("death".equals(state) && frameCount > 1 && deathStarted) {
-            long elapsedMs = Math.max(0L, (System.nanoTime() - deathAnimationStartTime) / 1_000_000L);
-            int frame = (int) (elapsedMs / DEATH_FRAME_DURATION_MS);
-            return Math.min(frame, frameCount - 1);
+        if ("death".equals(state) && frameCount > 1 && isDeathStarted()) {
+            return resolveDeathFrameIndex(frameCount, DEATH_FRAME_DURATION_MS);
         }
         return super.resolveAnimFrameIndex(state, frameCount);
     }
 
-    // Kiểm tra hoạt ảnh chết còn đang phát hay không
-    public boolean isPlayingDeathAnimation() {
-        return isDead()
-                && deathStarted
-                && System.nanoTime() - deathAnimationStartTime < DEATH_ANIMATION_NANOS;
-    }
-
     @Override
     public boolean isRemovable() {
-        return isDead() && !isPlayingDeathAnimation();
+        return isDeathAnimationFinished(DEATH_ANIMATION_NANOS, false);
     }
 }

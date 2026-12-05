@@ -1,27 +1,19 @@
 package screens.render;
 
+import game.GameClock;
 import map.FloorTheme;
 import map.Room;
 import screens.AssetLoader;
-
-import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
-import javax.imageio.stream.ImageInputStream;
 import java.awt.Color;
 import java.awt.GradientPaint;
 import java.awt.Graphics2D;
 import java.awt.RadialGradientPaint;
 import java.awt.image.BufferedImage;
-import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Loads, tints, premultiplies, and caches themed environment sprites, animated GIF frames,
@@ -56,7 +48,7 @@ public final class EnvironmentSpriteCache {
     private float floor1TintG = 0.70f;
     private float floor1TintB = 0.42f;
 
-    private final Map<String, BufferedImage> imageCache = new HashMap<>();
+    private final Map<String, Optional<BufferedImage>> imageCache = new HashMap<>();
     private final Map<String, BufferedImage[]> gifCache = new HashMap<>();
 
     public EnvironmentSpriteCache() {
@@ -75,19 +67,19 @@ public final class EnvironmentSpriteCache {
         if (theme == FloorTheme.LEVEL_0_LOBBY && rawBaseFloor != null) {
             calibrateFloor1PaletteTint(rawBaseFloor);
         }
-        baseFloorImage = toPremultiplied(rawBaseFloor);
-        baseWallImage = toPremultiplied(AssetLoader.loadImage(path + "wall_baseboard.png"));
-        wallTopRimImage = toPremultiplied(AssetLoader.loadImage(path + "wall_top_rim.png"));
+        baseFloorImage = AssetLoader.toPremultiplied(rawBaseFloor);
+        baseWallImage = AssetLoader.toPremultiplied(AssetLoader.loadImage(path + "wall_baseboard.png"));
+        wallTopRimImage = AssetLoader.toPremultiplied(AssetLoader.loadImage(path + "wall_top_rim.png"));
         wallBotRimImage = (theme == FloorTheme.LEVEL_2_PIPEDREAM)
                 ? baseWallImage
-                : toPremultiplied(AssetLoader.loadImage(path + "wall_bottom_rim.png"));
+                : AssetLoader.toPremultiplied(AssetLoader.loadImage(path + "wall_bottom_rim.png"));
 
-        wallBorderBottomImage = toPremultiplied(AssetLoader.loadImage(path + "wall_border.png"));
+        wallBorderBottomImage = AssetLoader.toPremultiplied(AssetLoader.loadImage(path + "wall_border.png"));
         wallBorderLeftImage = rotate90Clockwise(wallBorderBottomImage);
         wallBorderTopImage = rotate90Clockwise(wallBorderLeftImage);
         wallBorderRightImage = rotate90Clockwise(wallBorderTopImage);
 
-        wallCornerBottomLeftImage = toPremultiplied(AssetLoader.loadImage(path + "wall_corner.png"));
+        wallCornerBottomLeftImage = AssetLoader.toPremultiplied(AssetLoader.loadImage(path + "wall_corner.png"));
         wallCornerTopLeftImage = rotate90Clockwise(wallCornerBottomLeftImage);
         wallCornerTopRightImage = rotate90Clockwise(wallCornerTopLeftImage);
         wallCornerBottomRightImage = rotate90Clockwise(wallCornerTopRightImage);
@@ -96,7 +88,7 @@ public final class EnvironmentSpriteCache {
             case LEVEL_0_LOBBY -> "/floor1/tiles_addon/tile_portal_noclip.gif";
             case LEVEL_2_PIPEDREAM, LEVEL_3_OFFICE -> path + "wall_doorway_opened.png";
         };
-        doorClosedImage = toPremultiplied(AssetLoader.loadImage(path + "wall_doorway_closed.png"));
+        doorClosedImage = AssetLoader.toPremultiplied(AssetLoader.loadImage(path + "wall_doorway_closed.png"));
     }
 
     public BufferedImage getImage(String path) {
@@ -106,7 +98,7 @@ public final class EnvironmentSpriteCache {
         if (path.toLowerCase(Locale.ROOT).endsWith(".gif")) {
             BufferedImage[] frames = gifCache.computeIfAbsent(path, this::loadGifFrames);
             if (frames != null && frames.length > 0) {
-                int idx = (int) ((System.currentTimeMillis() / ENV_GIF_FRAME_DURATION_MS) % frames.length);
+                int idx = (int) ((GameClock.millis() / ENV_GIF_FRAME_DURATION_MS) % frames.length);
                 return frames[idx];
             }
             return null;
@@ -115,19 +107,19 @@ public final class EnvironmentSpriteCache {
             if (p.endsWith("#looted")) {
                 String basePath = p.substring(0, p.length() - "#looted".length());
                 BufferedImage base = AssetLoader.loadImage(basePath);
-                return base == null ? null : toPremultiplied(createLootedVariant(base));
+                return Optional.ofNullable(base == null ? null : AssetLoader.toPremultiplied(createLootedVariant(base)));
             }
             BufferedImage raw = AssetLoader.loadImage(p);
             if (raw == null) {
-                return null;
+                return Optional.empty();
             }
             if (needsFloor1FloorTint(p)) {
                 raw = applyRgbTint(raw, floor1TintR, floor1TintG, floor1TintB);
             } else if (p.startsWith("/floor1/tiles_addon/wall_wallpaper_")) {
                 raw = harmonizeFloor1WallTile(raw);
             }
-            return toPremultiplied(raw);
-        });
+            return Optional.of(AssetLoader.toPremultiplied(raw));
+        }).orElse(null);
     }
 
     public void drawContactShadow(Graphics2D g2, int centerX, int footY, int width, int height) {
@@ -198,17 +190,6 @@ public final class EnvironmentSpriteCache {
         g.fillOval(0, 0, size, size);
         g.dispose();
         return patch;
-    }
-
-    private static BufferedImage toPremultiplied(BufferedImage src) {
-        if (src == null || src.getType() == BufferedImage.TYPE_INT_ARGB_PRE) {
-            return src;
-        }
-        BufferedImage out = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_ARGB_PRE);
-        Graphics2D g = out.createGraphics();
-        g.drawImage(src, 0, 0, null);
-        g.dispose();
-        return out;
     }
 
     private static BufferedImage rotate90Clockwise(BufferedImage src) {
@@ -359,47 +340,20 @@ public final class EnvironmentSpriteCache {
     }
 
     private BufferedImage[] loadGifFrames(String path) {
-        String resourcePath = path.startsWith("/") ? path : "/" + path;
-        try (InputStream stream = openEnvAssetStream(resourcePath);
-             ImageInputStream imageStream = stream != null ? ImageIO.createImageInputStream(stream) : null) {
-            if (imageStream == null) {
-                BufferedImage fallback = AssetLoader.loadImage(path);
-                return fallback != null ? new BufferedImage[]{fallback} : new BufferedImage[0];
-            }
-            Iterator<ImageReader> readers = ImageIO.getImageReaders(imageStream);
-            if (!readers.hasNext()) {
-                BufferedImage fallback = AssetLoader.loadImage(path);
-                return fallback != null ? new BufferedImage[]{fallback} : new BufferedImage[0];
-            }
-            ImageReader reader = readers.next();
-            try {
-                reader.setInput(imageStream, false, false);
-                int count = reader.getNumImages(true);
-                List<BufferedImage> frames = new ArrayList<>(count);
-                for (int i = 0; i < count; i++) {
-                    BufferedImage frame = reader.read(i);
-                    if (path.contains("tile_portal_noclip")) {
-                        frame = harmonizeNoclipPortalFrame(frame, floor1TintR, floor1TintG, floor1TintB);
-                    }
-                    frames.add(frame);
+        try {
+            BufferedImage[] rawFrames = AssetLoader.loadGifFrames(path);
+            for (int i = 0; i < rawFrames.length; i++) {
+                BufferedImage frame = rawFrames[i];
+                if (path.contains("tile_portal_noclip")) {
+                    frame = harmonizeNoclipPortalFrame(frame, floor1TintR, floor1TintG, floor1TintB);
                 }
-                return frames.toArray(new BufferedImage[0]);
-            } finally {
-                reader.dispose();
+                rawFrames[i] = AssetLoader.toPremultiplied(frame);
             }
+            return rawFrames;
         } catch (IOException e) {
             System.err.println("Cannot load GIF asset " + path + ": " + e.getMessage());
             BufferedImage fallback = AssetLoader.loadImage(path);
-            return fallback != null ? new BufferedImage[]{fallback} : new BufferedImage[0];
+            return fallback != null ? new BufferedImage[]{AssetLoader.toPremultiplied(fallback)} : new BufferedImage[0];
         }
-    }
-
-    private static InputStream openEnvAssetStream(String resourcePath) throws IOException {
-        InputStream resource = EnvironmentSpriteCache.class.getResourceAsStream(resourcePath);
-        if (resource != null) {
-            return resource;
-        }
-        File file = new File("assets", resourcePath.startsWith("/") ? resourcePath.substring(1) : resourcePath);
-        return file.isFile() ? new FileInputStream(file) : null;
     }
 }

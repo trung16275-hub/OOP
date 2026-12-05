@@ -7,7 +7,6 @@ import map.Direction;
 import map.FloorTheme;
 import map.MapGenerator;
 import map.Room;
-import map.RoomTemplate;
 import map.TileType;
 import map.WorldMap;
 import model.Enemy;

@@ -2,6 +2,7 @@ package model.creep;
 
 import audio.SoundId;
 import audio.SoundService;
+import game.GameClock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -64,7 +65,7 @@ public class Duck extends Creep {
     private void enterDeathState() {
         if (state == State.DEATH) return;
         state = State.DEATH;
-        deathStartTime = System.nanoTime();
+        deathStartTime = GameClock.nanos();
         SoundService.play(SoundId.ENEMY_DUCK_QUACK);
     }
 
@@ -80,7 +81,7 @@ public class Duck extends Creep {
             ROOM_SPAWN_COUNTS.put(room, Math.max(1, initialCount));
         }
 
-        long now = System.nanoTime();
+        long now = GameClock.nanos();
 
         // 1. Đang chết -> chạy hết 4 frame Death rồi báo hiệu nhân đôi
         if (state == State.DEATH) {
@@ -202,7 +203,7 @@ public class Duck extends Creep {
 
     public int getDeathFrameIndex() {
         if (state != State.DEATH) return 0;
-        long elapsed = Math.max(0L, System.nanoTime() - deathStartTime);
+        long elapsed = Math.max(0L, GameClock.nanos() - deathStartTime);
         int idx = (int) (elapsed / DEATH_FRAME_DURATION_NANOS);
         return Math.min(idx, DEATH_FRAME_COUNT - 1);
     }

@@ -2,9 +2,13 @@ package model.creep;
 
 import audio.SoundId;
 import audio.SoundService;
+import game.GameClock;
 import map.Room;
+import model.CombatTelegraph;
 import model.Combatant;
 import model.player.Player;
+
+import java.util.List;
 
 /**
  * Floor 2 area-denial rusher: telegraphs a scalding steam cone before venting and pouncing forward.
@@ -33,6 +37,7 @@ public class ScaldHound extends Creep {
 
     private static final int DEATH_FRAME_COUNT = 4;
     private static final int DEATH_FRAME_DURATION_MS = 120;
+    private static final long DEATH_ANIMATION_NANOS = (long) DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_MS * 1_000_000L;
 
     private boolean telegraphingSteam;
     private long steamTelegraphStartNanos;
@@ -46,7 +51,6 @@ public class ScaldHound extends Creep {
     private boolean hasMeleeAttacked;
     private long lastMeleeTimeNanos;
     private long attackAnimationEndMs;
-    private long deathAnimationStartMs;
     private boolean moving;
 
     public ScaldHound() {
@@ -65,7 +69,7 @@ public class ScaldHound extends Creep {
         }
 
         moving = false;
-        long now = System.nanoTime();
+        long now = GameClock.nanos();
 
         if (telegraphingSteam) {
             if (now - steamTelegraphStartNanos >= STEAM_TELEGRAPH_NANOS) {
@@ -75,7 +79,7 @@ public class ScaldHound extends Creep {
                 pounceEndTimeNanos = now + POUNCE_DURATION_NANOS;
                 hasUsedSteam = true;
                 lastSteamTimeNanos = now;
-                attackAnimationEndMs = System.currentTimeMillis() + ATTACK_ANIMATION_MS;
+                attackAnimationEndMs = GameClock.millis() + ATTACK_ANIMATION_MS;
             }
             return;
         }
@@ -84,10 +88,8 @@ public class ScaldHound extends Creep {
             if (now - pounceEndTimeNanos >= 0L) {
                 pouncing = false;
             } else {
-                double oldX = getX();
-                double oldY = getY();
-                move(steamDirX * POUNCE_SPEED_MULTIPLIER, steamDirY * POUNCE_SPEED_MULTIPLIER, room);
-                moving = Math.hypot(getX() - oldX, getY() - oldY) > 0.05;
+                moving = moveAndTrack(steamDirX * POUNCE_SPEED_MULTIPLIER,
+                        steamDirY * POUNCE_SPEED_MULTIPLIER, room);
                 return;
             }
         }
@@ -117,15 +119,12 @@ public class ScaldHound extends Creep {
                 attack(player);
                 hasMeleeAttacked = true;
                 lastMeleeTimeNanos = now;
-                attackAnimationEndMs = System.currentTimeMillis() + ATTACK_ANIMATION_MS;
+                attackAnimationEndMs = GameClock.millis() + ATTACK_ANIMATION_MS;
             }
             return;
         }
 
-        double oldX = getX();
-        double oldY = getY();
-        chase(player, room);
-        moving = Math.hypot(getX() - oldX, getY() - oldY) > 0.05;
+        moving = chaseAndTrack(player, room);
     }
 
     private void executeSteamBurst(Player player) {
@@ -151,15 +150,23 @@ public class ScaldHound extends Creep {
             return 0.0;
         }
         return Math.min(1.0, Math.max(0.0,
-                (System.nanoTime() - steamTelegraphStartNanos) / (double) STEAM_TELEGRAPH_NANOS));
+                (GameClock.nanos() - steamTelegraphStartNanos) / (double) STEAM_TELEGRAPH_NANOS));
     }
 
-    public double getSteamDirX() {
-        return steamDirX;
-    }
-
-    public double getSteamDirY() {
-        return steamDirY;
+    @Override
+    public List<CombatTelegraph> getTelegraphs() {
+        if (!isTelegraphingSteam()) {
+            return List.of();
+        }
+        return List.of(new CombatTelegraph.Cone(
+                getCenterX(),
+                getCenterY(),
+                steamDirX,
+                steamDirY,
+                STEAM_CONE_RANGE,
+                STEAM_CONE_HALF_ANGLE_RAD,
+                getSteamTelegraphProgress()
+        ));
     }
 
     @Override
@@ -178,7 +185,7 @@ public class ScaldHound extends Creep {
         if (isDead()) {
             telegraphingSteam = false;
             pouncing = false;
-            deathAnimationStartMs = System.currentTimeMillis();
+            startDeathAnimation();
             SoundService.play(SoundId.ENEMY_DEATH);
         }
     }
@@ -191,21 +198,16 @@ public class ScaldHound extends Creep {
     @Override
     public String getAnimState() {
         if (isDead()) {
-            if (deathAnimationStartMs == 0) {
-                deathAnimationStartMs = System.currentTimeMillis();
-            }
+            startDeathAnimation();
             return "death";
         }
         if (isStaggered()) {
             return "hurt";
         }
-        if (System.currentTimeMillis() < attackAnimationEndMs || pouncing) {
+        if ((attackAnimationEndMs > 0 && GameClock.millis() < attackAnimationEndMs) || pouncing) {
             return "attack";
         }
-        if (moving) {
-            return "walk";
-        }
-        return "idle";
+        return moving ? "walk" : "idle";
     }
 
     @Override
@@ -222,23 +224,13 @@ public class ScaldHound extends Creep {
     @Override
     public int resolveAnimFrameIndex(String state, int frameCount) {
         if ("death".equals(state) && frameCount > 1) {
-            if (deathAnimationStartMs == 0) {
-                deathAnimationStartMs = System.currentTimeMillis();
-            }
-            int frame = (int) ((System.currentTimeMillis() - deathAnimationStartMs) / DEATH_FRAME_DURATION_MS);
-            return Math.min(frame, frameCount - 1);
+            return resolveDeathFrameIndex(frameCount, DEATH_FRAME_DURATION_MS);
         }
         return super.resolveAnimFrameIndex(state, frameCount);
     }
 
     @Override
     public boolean isRemovable() {
-        if (!isDead()) {
-            return false;
-        }
-        if (deathAnimationStartMs == 0) {
-            deathAnimationStartMs = System.currentTimeMillis();
-        }
-        return System.currentTimeMillis() - deathAnimationStartMs >= (long) DEATH_FRAME_COUNT * DEATH_FRAME_DURATION_MS;
+        return isDeathAnimationFinished(DEATH_ANIMATION_NANOS, true);
     }
 }

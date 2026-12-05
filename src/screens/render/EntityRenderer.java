@@ -1,11 +1,13 @@
 package screens.render;
 
+import game.GameClock;
 import map.Room;
 import model.Combatant;
 import model.Enemy;
 import model.Projectile;
 import model.RoomEffect;
 import model.boss.Boss4;
+import model.boss.boss2.AcidTrail;
 import model.pickup.ContainerPickup;
 import model.pickup.Pickup;
 import model.player.Player;
@@ -74,12 +76,23 @@ public final class EntityRenderer {
         if (roomEffects == null) return;
         for (RoomEffect effect : roomEffects) {
             if (effect == null || effect.isExpired()) continue;
-            Graphics2D graphics = (Graphics2D) g2.create();
-            try {
-                effect.render(graphics);
-            } finally {
-                graphics.dispose();
+            if (effect instanceof AcidTrail acidTrail) {
+                renderAcidTrail(g2, acidTrail.getBounds());
             }
+        }
+    }
+
+    private static void renderAcidTrail(Graphics2D g2, Rectangle bounds) {
+        Graphics2D graphics = (Graphics2D) g2.create();
+        try {
+            graphics.setColor(new Color(50, 255, 30, 35));
+            graphics.fillOval(bounds.x - 5, bounds.y - 5, bounds.width + 10, bounds.height + 10);
+            graphics.setColor(new Color(80, 220, 30, 150));
+            graphics.fillOval(bounds.x, bounds.y, bounds.width, bounds.height);
+            graphics.setColor(new Color(170, 255, 60, 180));
+            graphics.fillOval(bounds.x + 8, bounds.y + 8, bounds.width - 16, bounds.height - 16);
+        } finally {
+            graphics.dispose();
         }
     }
 
@@ -203,7 +216,7 @@ public final class EntityRenderer {
         Weapon weapon = player.getCurrentWeapon();
         String spriteKey = getPlayerSpriteKey(player);
         String holdAnimKey = weapon != null ? weapon.getHoldAnimationKey() : null;
-        long now = System.currentTimeMillis();
+        long now = GameClock.millis();
 
         BufferedImage[] pickupFrames = animations.getFrames("player.pickup");
         long pickupStartTime = player.getPickupAnimationStartTime();
@@ -217,18 +230,10 @@ public final class EntityRenderer {
         long interactEndTime = interactStartTime
                 + (interactFrames == null ? 0 : interactFrames.length * PLAYER_INTERACT_FRAME_DURATION_MS);
 
-        long hurtStartTime = player.getHurtAnimationStartTime();
-        if (hurtStartTime >= pickupStartTime && hurtStartTime < pickupEndTime) {
-            hurtStartTime = pickupEndTime;
-        }
-        if (hurtStartTime >= interactStartTime && hurtStartTime < interactEndTime) {
-            hurtStartTime = interactEndTime;
-        }
-        long hurtElapsed = now - hurtStartTime;
         String state = player.isDead() ? "death"
                 : pickupStartTime > 0 && now < pickupEndTime ? "pickup"
                 : interactStartTime > 0 && now >= interactStartTime && now < interactEndTime ? "interact"
-                : hurtStartTime > 0 && hurtElapsed >= 0 && hurtElapsed < Player.HURT_ANIMATION_DURATION_MS ? "hurt"
+                : player.isHurt() ? "hurt"
                 : player.isDashing() ? "dash"
                 : player.isAttacking() ? "attack"
                 : player.isMoving() ? "walk" : "idle";
@@ -247,6 +252,7 @@ public final class EntityRenderer {
 
         if (frames != null && frames.length > 0) {
             int lastFrame = frames.length - 1;
+            long hurtElapsed = Math.max(0L, now - player.getHurtAnimationStartTime());
             int frameIndex = switch (state) {
                 case "death" -> (int) Math.min(deathElapsedMs / PLAYER_DEATH_FRAME_DURATION_MS, lastFrame);
                 case "pickup" -> Math.min((int) ((now - pickupStartTime) / PLAYER_PICKUP_FRAME_DURATION_MS), lastFrame);
@@ -376,7 +382,7 @@ public final class EntityRenderer {
         Color oldColor = g2.getColor();
         int cx = (int) b4.getCenterX();
         int cy = (int) b4.getCenterY();
-        int r = 24 + (int) (Math.sin(System.currentTimeMillis() / 120.0) * 5);
+        int r = 24 + (int) (Math.sin(GameClock.millis() / 120.0) * 5);
         g2.setColor(new Color(15, 10, 25, 150));
         g2.fillOval(cx - r, cy - r, r * 2, r * 2);
         g2.setColor(new Color(90, 20, 40, 180));

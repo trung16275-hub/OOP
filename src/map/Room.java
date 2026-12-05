@@ -9,7 +9,7 @@ import model.pickup.NotePickup;
 import model.pickup.Pickup;
 import model.player.Player;
 import model.weapon.Weapon;
-import screens.lighting.*;
+import model.lighting.LightSource;
 
 import java.awt.*;
 import java.util.*;
@@ -23,7 +23,6 @@ public class Room {
 
     public enum RoomType {
         SPAWN,
-        SHOP,
         BOSS,
         EXIT,
         NORMAL;
@@ -65,7 +64,6 @@ public class Room {
 
     private boolean cleared;
     private boolean visited;
-    private boolean bossLocked;
 
     private final List<Enemy> enemies = new ArrayList<>();
     private Player player;
@@ -97,7 +95,6 @@ public class Room {
 
         this.roomType = type;
         this.cleared = roomType == RoomType.SPAWN;
-        this.bossLocked = roomType == RoomType.BOSS;
 
         this.tiles = new TileType[width][height];
         this.floorTileOverrides = new String[width][height];
@@ -343,102 +340,26 @@ public class Room {
         this.player = player;
     }
 
-    public boolean checkCombatantCollision(Combatant mover, Rectangle bounds) {
-        if (player != null && player != mover && !player.isDead()
-                && bounds.intersects(player.getMovementBounds())) {
-            return true;
-        }
-        for (Enemy enemy : enemies) {
-            if (enemy != null && enemy != mover && !enemy.isDead()
-                    && bounds.intersects(enemy.getMovementBounds())) {
-                return true;
-            }
-        }
-        return false;
+    public Player getPlayer() {
+        return player;
     }
 
-    /** Finds nearby free space, also reserving positions of newly created enemies. */
+    public boolean checkCombatantCollision(Combatant mover, Rectangle bounds) {
+        return RoomPhysics.checkCombatantCollision(this, mover, bounds);
+    }
+
+    /** Finds nearby free space without mutating {@code entity}'s current position. */
     public Point findFreePosition(Combatant entity, double preferredX, double preferredY,
                                   List<? extends Combatant> reserved) {
-        double oldX = entity.getX();
-        double oldY = entity.getY();
-        try {
-            for (int radius = 0; radius <= Math.max(width, height) * TILE_SIZE; radius += 4) {
-                for (int dy = -radius; dy <= radius; dy += 4) {
-                    for (int dx = -radius; dx <= radius;
-                            dx += Math.abs(dy) == radius ? 4 : Math.max(4, 2 * radius)) {
-                        if (radius != 0 && Math.abs(dx) != radius && Math.abs(dy) != radius) continue;
-                        entity.setX(preferredX + dx);
-                        entity.setY(preferredY + dy);
-                        Rectangle bounds = entity.getMovementBounds();
-                        if (bounds.x < 0 || bounds.y < 0 || bounds.getMaxX() > width * TILE_SIZE
-                                || bounds.getMaxY() > height * TILE_SIZE || checkCollision(bounds)
-                                || checkCombatantCollision(entity, bounds)) continue;
-                        boolean occupied = false;
-                        for (Combatant other : reserved) {
-                            if (bounds.intersects(other.getMovementBounds())) {
-                                occupied = true;
-                                break;
-                            }
-                        }
-                        if (!occupied) return new Point((int) Math.round(entity.getX()), (int) Math.round(entity.getY()));
-                    }
-                }
-            }
-            return null;
-        } finally {
-            entity.setX(oldX);
-            entity.setY(oldY);
-        }
+        return RoomPhysics.findFreePosition(this, entity, preferredX, preferredY, reserved);
     }
 
     public void resolveCombatantOverlaps() {
-        for (Enemy enemy : enemies) {
-            if (enemy == null || enemy.isDead() || !checkCombatantCollision(enemy, enemy.getMovementBounds())) continue;
-            Point position = findFreePosition(enemy, enemy.getX(), enemy.getY(), List.of());
-            if (position != null) {
-                enemy.setX(position.x);
-                enemy.setY(position.y);
-            }
-        }
+        RoomPhysics.resolveCombatantOverlaps(this);
     }
 
     public boolean checkCollision(Rectangle bounds) {
-        if (bounds == null || bounds.width <= 0 || bounds.height <= 0) {
-            return false;
-        }
-        if (bounds.x < 0 || bounds.y < 0
-                || bounds.x + bounds.width > width * TILE_SIZE
-                || bounds.y + bounds.height > height * TILE_SIZE) {
-            return true;
-        }
-
-        int minTileX = Math.max(0, bounds.x / TILE_SIZE);
-        int maxTileX = Math.min(width - 1, (bounds.x + bounds.width - 1) / TILE_SIZE);
-        int minTileY = Math.max(0, bounds.y / TILE_SIZE);
-        int maxTileY = Math.min(height - 1, (bounds.y + bounds.height - 1) / TILE_SIZE);
-
-        for (int tx = minTileX; tx <= maxTileX; tx++) {
-            int tileLeft = tx * TILE_SIZE;
-            int tileRight = tileLeft + TILE_SIZE;
-            for (int ty = minTileY; ty <= maxTileY; ty++) {
-                if (isTileSolid(tx, ty)) {
-                    int tileTop = ty * TILE_SIZE;
-                    int tileBottom = tileTop + TILE_SIZE;
-                    if (bounds.x < tileRight && bounds.x + bounds.width > tileLeft
-                            && bounds.y < tileBottom && bounds.y + bounds.height > tileTop) {
-                        return true;
-                    }
-                }
-            }
-        }
-
-        for (RoomProp prop : props) {
-            if (prop.solid() && bounds.intersects(prop.getCollisionBounds())) {
-                return true;
-            }
-        }
-        return false;
+        return RoomPhysics.checkCollision(this, bounds);
     }
 
     public int getWidth() {
@@ -509,7 +430,7 @@ public class Room {
         enemies.add(enemy);
     }
 
-    void addPillarCenter(int x, int y) {
+    public void addPillarCenter(int x, int y) {
         pillarCenters.add(new Point(x, y));
     }
 
@@ -566,98 +487,22 @@ public class Room {
     }
 
     public List<Point> findFloorPickupSpots() {
-        List<Point> spots = new ArrayList<>();
-        for (int y = 1; y < height - 1; y++) {
-            for (int x = 1; x < width - 1; x++) {
-                int px = x * TILE_SIZE;
-                int py = y * TILE_SIZE;
-                Rectangle clearance = new Rectangle(px - 8, py - 8, 48, 48);
-                if (getTile(x, y) == TileType.FLOOR && !isInDoorCorridor(x, y)
-                        && !checkCollision(clearance) && findNearestPickup(clearance) == null) {
-                    spots.add(new Point(px + 4, py + 8));
-                }
-            }
-        }
-        if (!spots.isEmpty()) {
-            return spots;
-        }
-        // Fallback for dense/small rooms: accept any unobstructed floor tile clear of existing pickups.
-        for (int y = 1; y < height - 1; y++) {
-            for (int x = 1; x < width - 1; x++) {
-                int px = x * TILE_SIZE;
-                int py = y * TILE_SIZE;
-                Rectangle tileBox = new Rectangle(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
-                if (getTile(x, y) == TileType.FLOOR && !checkCollision(tileBox)
-                        && findNearestPickup(tileBox) == null) {
-                    spots.add(new Point(px + 4, py + 8));
-                }
-            }
-        }
-        return spots;
+        return RoomPhysics.findFloorPickupSpots(this, 4, 8, true);
     }
 
     /** Finds a walkable, non-overlapping floor spot near the given world center, optionally avoiding the center portal. */
     public Point findDropPosition(double centerX, double centerY, int propW, int propH, boolean avoidPortal) {
-        int dropX = (int) Math.round(centerX - propW / 2.0);
-        int dropY = (int) Math.round(centerY - propH / 2.0);
-        int midX = width / 2;
-        int midY = height / 2;
-        Rectangle portalReserve = new Rectangle(
-                (midX - 1) * TILE_SIZE - 8,
-                (midY - 1) * TILE_SIZE - 8,
-                2 * TILE_SIZE + 16,
-                2 * TILE_SIZE + 16
-        );
-        if (isValidDropPosition(dropX, dropY, propW, propH, avoidPortal, portalReserve)) {
-            return new Point(dropX, dropY);
-        }
-
-        Point best = null;
-        double bestDistSq = Double.MAX_VALUE;
-        for (int ty = 1; ty < height - 1; ty++) {
-            for (int tx = 1; tx < width - 1; tx++) {
-                if (getTile(tx, ty) != TileType.FLOOR) continue;
-                int cx = tx * TILE_SIZE + Math.max(0, (TILE_SIZE - propW) / 2);
-                int cy = ty * TILE_SIZE + Math.max(0, (TILE_SIZE - propH) / 2);
-                if (!isValidDropPosition(cx, cy, propW, propH, avoidPortal, portalReserve)) continue;
-                double distSq = Point.distanceSq(cx, cy, dropX, dropY);
-                if (distSq < bestDistSq) {
-                    bestDistSq = distSq;
-                    best = new Point(cx, cy);
-                }
-            }
-        }
-        return best != null ? best : new Point(dropX, dropY);
-    }
-
-    private boolean isValidDropPosition(int x, int y, int w, int h,
-                                        boolean avoidPortal, Rectangle portalReserve) {
-        if (x < 0 || y < 0 || x + w > width * TILE_SIZE || y + h > height * TILE_SIZE) {
-            return false;
-        }
-        Rectangle box = new Rectangle(x, y, w, h);
-        if (checkCollision(box)) {
-            return false;
-        }
-        if (avoidPortal && box.intersects(portalReserve)) {
-            return false;
-        }
-        for (Pickup pickup : pickups) {
-            if (pickup.prop().getBounds().intersects(box)) {
-                return false;
-            }
-        }
-        return true;
+        return RoomPhysics.findDropPosition(this, centerX, centerY, propW, propH, avoidPortal);
     }
 
     public Pickup findNearestPickup(Rectangle playerBounds) {
-        int index = findNearestPickupIndex(playerBounds);
+        int index = RoomPhysics.findNearestPickupIndex(this, playerBounds);
         return index < 0 ? null : pickups.get(index);
     }
 
     /** Returns the collected item or a note to read in place. */
     public Pickup collectNearestPickup(Player player, List<Weapon> weapons) {
-        int index = findNearestPickupIndex(player.getMovementBounds());
+        int index = RoomPhysics.findNearestPickupIndex(this, player.getMovementBounds());
         if (index < 0) {
             return null;
         }
@@ -689,19 +534,6 @@ public class Room {
         return null;
     }
 
-    private int findNearestPickupIndex(Rectangle playerBounds) {
-        int nearest = -1;
-        double nearestDistance = Pickup.PICKUP_RANGE_PIXELS;
-        for (int i = 0; i < pickups.size(); i++) {
-            double distance = pickupDistance(playerBounds, pickups.get(i).prop().getBounds());
-            if (distance <= nearestDistance && (nearest == -1 || distance < nearestDistance)) {
-                nearestDistance = distance;
-                nearest = i;
-            }
-        }
-        return nearest;
-    }
-
     public String findNearbyEnemyNote(Rectangle playerBounds) {
         String noteId = null;
         double nearestDistance = 2 * TILE_SIZE;
@@ -710,21 +542,13 @@ public class Room {
                 continue;
             }
             Rectangle bounds = new Rectangle(decal.x(), decal.y(), decal.width(), decal.height());
-            double distance = pickupDistance(playerBounds, bounds);
+            double distance = RoomPhysics.rectangleDistance(playerBounds, bounds);
             if (distance <= nearestDistance) {
                 nearestDistance = distance;
                 noteId = decal.noteId();
             }
         }
         return noteId;
-    }
-
-    private double pickupDistance(Rectangle playerBounds, Rectangle bounds) {
-        double dx = Math.max(0, Math.max(bounds.getMinX() - playerBounds.getMaxX(),
-                playerBounds.getMinX() - bounds.getMaxX()));
-        double dy = Math.max(0, Math.max(bounds.getMinY() - playerBounds.getMaxY(),
-                playerBounds.getMinY() - bounds.getMaxY()));
-        return Math.hypot(dx, dy);
     }
 
     public List<LightSource> getLights() { return lights; }
@@ -740,7 +564,6 @@ public class Room {
             throw new IndexOutOfBoundsException(
                     String.format("Tile coordinates (%d, %d) out of bounds for grid size (%d, %d)", x, y, width, height));
         }
-        ;
         tiles[x][y] = tile;
     }
 

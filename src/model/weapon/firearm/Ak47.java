@@ -1,6 +1,6 @@
 package model.weapon.firearm;
 
-import model.pickup.AmmoPickup;
+import model.weapon.AmmoKind;
 
 public class Ak47 extends Firearm {
     private static final int DAMAGE = 10;
@@ -14,7 +14,7 @@ public class Ak47 extends Firearm {
     }
 
     public Ak47(boolean loaded) {
-        super("AK47", DAMAGE, AmmoPickup.Kind.AK47, SHOT_INTERVAL_MS, BULLET_SPEED_PIXELS_PER_TICK,
+        super("AK47", DAMAGE, AmmoKind.AK47, SHOT_INTERVAL_MS, BULLET_SPEED_PIXELS_PER_TICK,
                 MAGAZINE_SIZE, RELOAD_DURATION_MS, loaded);
     }
 

@@ -2,18 +2,17 @@ package model.weapon.firearm;
 
 import audio.SoundId;
 import audio.SoundService;
+import game.GameClock;
 import java.util.function.Consumer;
 import java.util.concurrent.TimeUnit;
 import map.Room;
 import model.Projectile;
-import model.pickup.AmmoPickup;
 import model.player.Player;
+import model.weapon.AmmoKind;
 import model.weapon.Weapon;
 
 public abstract class Firearm extends Weapon {
-    private static final int DEFAULT_MAGAZINE_SIZE = 30;
-    private static final long DEFAULT_RELOAD_DURATION_MS = 900L;
-    private final AmmoPickup.Kind ammoKind;
+    private final AmmoKind ammoKind;
     private final long shotIntervalNanos;
     private final double bulletSpeed;
     private final int magazineSize;
@@ -22,13 +21,7 @@ public abstract class Firearm extends Weapon {
     private int reserveAmmo;
     private long reloadEndNanos;
 
-    protected Firearm(String name, int damage, AmmoPickup.Kind ammoKind, long shotIntervalMs, double bulletSpeed,
-                      boolean loaded) {
-        this(name, damage, ammoKind, shotIntervalMs, bulletSpeed,
-                DEFAULT_MAGAZINE_SIZE, DEFAULT_RELOAD_DURATION_MS, loaded);
-    }
-
-    protected Firearm(String name, int damage, AmmoPickup.Kind ammoKind, long shotIntervalMs, double bulletSpeed,
+    protected Firearm(String name, int damage, AmmoKind ammoKind, long shotIntervalMs, double bulletSpeed,
                       int magazineSize, long reloadDurationMs, boolean loaded) {
         super(name, damage);
         if (damage < 0 || shotIntervalMs < 0 || !Double.isFinite(bulletSpeed) || bulletSpeed <= 0
@@ -64,21 +57,28 @@ public abstract class Firearm extends Weapon {
         return ammo > 0;
     }
 
+    @Override
+    public String getAmmoHudText() {
+        return ammo + " / " + reserveAmmo;
+    }
+
+    @Override
     public boolean isReloading() {
         updateReload();
         return reloadEndNanos != 0L;
     }
 
+    @Override
     public double getReloadProgress() {
         if (!isReloading() || reloadDurationNanos <= 0L) {
             return 0.0;
         }
-        long remaining = Math.max(0L, reloadEndNanos - System.nanoTime());
+        long remaining = Math.max(0L, reloadEndNanos - GameClock.nanos());
         return Math.max(0.0, Math.min(1.0, 1.0 - remaining / (double) reloadDurationNanos));
     }
 
     public void updateReload() {
-        if (reloadEndNanos == 0L || System.nanoTime() < reloadEndNanos) {
+        if (reloadEndNanos == 0L || GameClock.nanos() < reloadEndNanos) {
             return;
         }
         int loaded = Math.min(magazineSize - ammo, reserveAmmo);
@@ -87,6 +87,12 @@ public abstract class Firearm extends Weapon {
         reloadEndNanos = 0L;
     }
 
+    @Override
+    public void update() {
+        updateReload();
+    }
+
+    @Override
     public boolean startReload() {
         updateReload();
         if (reloadEndNanos != 0L || ammo >= magazineSize || reserveAmmo <= 0) {
@@ -97,14 +103,27 @@ public abstract class Firearm extends Weapon {
             ammo += loaded;
             reserveAmmo -= loaded;
         } else {
-            reloadEndNanos = System.nanoTime() + reloadDurationNanos;
+            reloadEndNanos = GameClock.nanos() + reloadDurationNanos;
         }
         SoundService.play(SoundId.WEAPON_SWAP);
         return true;
     }
 
+    @Override
     public void cancelReload() {
         reloadEndNanos = 0L;
+    }
+
+    @Override
+    public boolean tryStack(Weapon incoming) {
+        if (incoming == this || incoming.getClass() != getClass()) {
+            return false;
+        }
+        int rounds = ((Firearm) incoming).getTotalAmmo();
+        if (rounds > 0) {
+            addAmmo(rounds);
+        }
+        return true;
     }
 
     public int addAmmo(int rounds) {
@@ -126,7 +145,7 @@ public abstract class Firearm extends Weapon {
     }
 
     @Override
-    public int addAmmo(AmmoPickup.Kind kind, int rounds) {
+    public int addAmmo(AmmoKind kind, int rounds) {
         return kind == ammoKind ? addAmmo(rounds) : 0;
     }
 
@@ -171,10 +190,7 @@ public abstract class Firearm extends Weapon {
     }
 
     protected SoundId getShotSound() {
-        return switch (ammoKind) {
-            case AK47, SHOTGUN -> SoundId.WEAPON_AK47_SHOT;
-            case PISTOL -> SoundId.WEAPON_PISTOL_SHOT;
-        };
+        return ammoKind.getShotSound();
     }
 
     protected void spawnProjectiles(Player attacker, Consumer<Projectile> spawnProjectile) {

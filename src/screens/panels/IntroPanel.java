@@ -4,17 +4,15 @@ import audio.SoundEngine;
 import audio.SoundId;
 import audio.SoundService;
 import game.MainGame;
-import screens.AssetLoader;
 
 import java.awt.*;
-import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import javax.swing.*;
 
-public class IntroPanel extends JPanel {
+public class IntroPanel extends ArtworkMenuPanel {
     private static final String INTRO_IMAGE_PATH = "/introoutro/game_intro_panel.png";
     private static final double REF_IMAGE_WIDTH = 2754.0;
     private static final double REF_IMAGE_HEIGHT = 1536.0;
@@ -29,19 +27,6 @@ public class IntroPanel extends JPanel {
     private static final int BTN_PLAY = 0;
     private static final int BTN_OPTIONS = 1;
     private static final int BTN_QUIT = 2;
-
-    // Colors sampled to match the Backrooms pixel-art palette in gameintro.png
-    private static final Color BUTTON_FILL = new Color(188, 148, 104);
-    private static final Color BUTTON_FILL_HOVER = new Color(214, 174, 122);
-    private static final Color BUTTON_FILL_PRESSED = new Color(150, 114, 76);
-    private static final Color BUTTON_BORDER_DARK = new Color(78, 54, 38);
-    private static final Color BUTTON_BORDER_LIGHT = new Color(224, 186, 138);
-    private static final Color TITLE_CRIMSON = new Color(196, 52, 46);
-    private static final Color HOVER_WASH = new Color(255, 226, 135, 48);
-    private static final Color HOVER_GLOW = new Color(255, 196, 72, 95);
-    private static final Color HOVER_FRAME = new Color(255, 232, 146, 230);
-    private static final Color PRESSED_WASH = new Color(0, 0, 0, 72);
-    private static final Color PRESSED_FRAME = new Color(212, 152, 68, 220);
 
     private static final String[][] CONTROL_ROWS = {
             {"W A S D / ARROWS", "Move"},
@@ -62,15 +47,6 @@ public class IntroPanel extends JPanel {
     private static final int OPT_COUNT = 6;
     private static final float VOLUME_STEP = 0.05f;
 
-    private static BufferedImage cachedBackgroundImage;
-    private static boolean backgroundLoadAttempted;
-
-    private final MainGame mainFrame;
-    private final BufferedImage backgroundImage;
-    private BufferedImage scaledBackground;
-    private int scaledWidth = -1;
-    private int scaledHeight = -1;
-
     private int hoveredMenuIndex = -1;
     private int pressedMenuIndex = -1;
     private int selectedMenuIndex = -1;
@@ -80,7 +56,6 @@ public class IntroPanel extends JPanel {
     private int pressedOptionIndex = -1;
     private int draggingSliderIndex = -1;
 
-    private Rectangle imageBounds = new Rectangle();
     private final Rectangle[] menuButtonBounds = {new Rectangle(), new Rectangle(), new Rectangle()};
     private Rectangle optionsModalBounds = new Rectangle();
     private Rectangle fullscreenButtonBounds = new Rectangle();
@@ -90,24 +65,10 @@ public class IntroPanel extends JPanel {
     private Rectangle backButtonBounds = new Rectangle();
 
     public IntroPanel(MainGame mainFrame) {
-        this.mainFrame = mainFrame;
-        this.backgroundImage = loadBackgroundImage();
-
-        setPreferredSize(new Dimension(MainGame.WINDOW_WIDTH, MainGame.WINDOW_HEIGHT));
-        setBackground(Color.BLACK);
-        setFocusable(true);
-        setLayout(null);
+        super(mainFrame, INTRO_IMAGE_PATH, REF_IMAGE_WIDTH, REF_IMAGE_HEIGHT);
 
         installMouseListeners();
         installKeyBindings();
-    }
-
-    private static synchronized BufferedImage loadBackgroundImage() {
-        if (!backgroundLoadAttempted) {
-            cachedBackgroundImage = AssetLoader.loadImage(INTRO_IMAGE_PATH);
-            backgroundLoadAttempted = true;
-        }
-        return cachedBackgroundImage;
     }
 
     public void updateFullscreenButtonText() {
@@ -236,16 +197,6 @@ public class IntroPanel extends JPanel {
         bindKey(inputMap, actionMap, KeyEvent.VK_ESCAPE, "menuEscape", () -> {
             if (optionsOpen) {
                 closeOptions();
-            }
-        });
-    }
-
-    private static void bindKey(InputMap inputMap, ActionMap actionMap, int keyCode, String key, Runnable action) {
-        inputMap.put(KeyStroke.getKeyStroke(keyCode, 0), key);
-        actionMap.put(key, new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                action.run();
             }
         });
     }
@@ -444,19 +395,11 @@ public class IntroPanel extends JPanel {
             return;
         }
 
-        double imgW = backgroundImage != null ? backgroundImage.getWidth() : REF_IMAGE_WIDTH;
-        double imgH = backgroundImage != null ? backgroundImage.getHeight() : REF_IMAGE_HEIGHT;
-        double panelAspect = (double) panelW / panelH;
-
-        double scale = (panelAspect >= 1.5 && panelAspect <= 2.1)
-                ? Math.max(panelW / imgW, panelH / imgH)
-                : Math.min(panelW / imgW, panelH / imgH);
-
-        int drawW = (int) Math.round(imgW * scale);
-        int drawH = (int) Math.round(imgH * scale);
-        int drawX = (panelW - drawW) / 2;
-        int drawY = (panelH - drawH) / 2;
-        imageBounds.setBounds(drawX, drawY, drawW, drawH);
+        double uiScale = updateArtworkBounds(panelW, panelH);
+        int drawX = imageBounds.x;
+        int drawY = imageBounds.y;
+        int drawW = imageBounds.width;
+        int drawH = imageBounds.height;
 
         for (int i = 0; i < MENU_BUTTON_NORM_BOUNDS.length; i++) {
             double[] norm = MENU_BUTTON_NORM_BOUNDS[i];
@@ -467,7 +410,6 @@ public class IntroPanel extends JPanel {
             menuButtonBounds[i].setBounds(bx, by, bw, bh);
         }
 
-        double uiScale = Math.min(panelW / (double) MainGame.WINDOW_WIDTH, panelH / (double) MainGame.WINDOW_HEIGHT);
         int modalW = (int) Math.round(560 * uiScale);
         int modalH = (int) Math.round(524 * uiScale);
         int modalX = (panelW - modalW) / 2;
@@ -510,48 +452,6 @@ public class IntroPanel extends JPanel {
                 backW,
                 backH
         );
-    }
-
-    private BufferedImage getScaledBackground(int targetW, int targetH) {
-        if (backgroundImage == null || targetW <= 0 || targetH <= 0) {
-            return null;
-        }
-        if (scaledBackground != null && scaledWidth == targetW && scaledHeight == targetH) {
-            return scaledBackground;
-        }
-
-        BufferedImage current = backgroundImage;
-        int w = current.getWidth();
-        int h = current.getHeight();
-
-        // Progressive halving downscale keeps pixel-art edges and lettering crisp without aliasing shimmer.
-        while (w / 2 >= targetW && h / 2 >= targetH) {
-            w = Math.max(targetW, w / 2);
-            h = Math.max(targetH, h / 2);
-            current = scaleStep(current, w, h, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-        }
-
-        if (w != targetW || h != targetH) {
-            current = scaleStep(current, targetW, targetH, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-        }
-
-        scaledBackground = current;
-        scaledWidth = targetW;
-        scaledHeight = targetH;
-        return scaledBackground;
-    }
-
-    private static BufferedImage scaleStep(BufferedImage src, int w, int h, Object interpolationHint) {
-        BufferedImage dst = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = dst.createGraphics();
-        try {
-            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, interpolationHint);
-            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-            g.drawImage(src, 0, 0, w, h, null);
-        } finally {
-            g.dispose();
-        }
-        return dst;
     }
 
     @Override
@@ -601,40 +501,7 @@ public class IntroPanel extends JPanel {
 
         Rectangle r = menuButtonBounds[activeIndex];
         boolean isPressed = (pressedMenuIndex == activeIndex && hoveredMenuIndex == activeIndex);
-
-        int inset = Math.max(1, Math.round(r.height * 0.03f));
-        int x = r.x + inset;
-        int y = r.y + inset;
-        int w = r.width - inset * 2;
-        int h = r.height - inset * 2;
-        int arc = Math.max(4, Math.round(r.height * 0.12f));
-
-        g2.setColor(HOVER_GLOW);
-        g2.setStroke(new BasicStroke(Math.max(3f, r.height * 0.08f)));
-        g2.drawRoundRect(x - 1, y - 1, w + 2, h + 2, arc + 2, arc + 2);
-
-        g2.setColor(isPressed ? PRESSED_WASH : HOVER_WASH);
-        g2.fillRoundRect(x, y, w, h, arc, arc);
-
-        g2.setColor(isPressed ? PRESSED_FRAME : HOVER_FRAME);
-        g2.setStroke(new BasicStroke(Math.max(2f, r.height * 0.045f)));
-        g2.drawRoundRect(x, y, w, h, arc, arc);
-
-        int caretSize = Math.max(8, Math.round(r.height * 0.24f));
-        int caretGap = Math.max(10, Math.round(r.height * 0.20f));
-        int tipX = r.x - caretGap + (isPressed ? 2 : 0);
-        int centerY = r.y + r.height / 2;
-        Polygon caret = new Polygon(
-                new int[]{tipX - caretSize, tipX, tipX - caretSize},
-                new int[]{centerY - caretSize / 2, centerY, centerY + caretSize / 2},
-                3
-        );
-        g2.setColor(new Color(0, 0, 0, 160));
-        g2.translate(2, 2);
-        g2.fillPolygon(caret);
-        g2.translate(-2, -2);
-        g2.setColor(isPressed ? PRESSED_FRAME : HOVER_FRAME);
-        g2.fillPolygon(caret);
+        drawArtworkButtonHighlight(g2, r, isPressed, 0.20);
     }
 
     private void drawFallbackMenu(Graphics2D g2, int panelW, int panelH) {
@@ -656,7 +523,7 @@ public class IntroPanel extends JPanel {
         for (int i = 0; i < menuButtonBounds.length; i++) {
             boolean hovered = (hoveredMenuIndex == i || selectedMenuIndex == i);
             boolean pressed = (pressedMenuIndex == i && hoveredMenuIndex == i);
-            drawStyledButton(g2, menuButtonBounds[i], MENU_BUTTON_LABELS[i], hovered, pressed, uiScale);
+            drawStyledButton(g2, menuButtonBounds[i], MENU_BUTTON_LABELS[i], hovered, pressed, uiScale, 18);
         }
     }
 
@@ -703,7 +570,8 @@ public class IntroPanel extends JPanel {
                 fsLabel,
                 hoveredOptionIndex == OPT_FULLSCREEN,
                 pressedOptionIndex == OPT_FULLSCREEN && hoveredOptionIndex == OPT_FULLSCREEN,
-                uiScale
+                uiScale,
+                18
         );
 
         // Audio section divider + header
@@ -736,7 +604,8 @@ public class IntroPanel extends JPanel {
                 muteLabel,
                 hoveredOptionIndex == OPT_MUTE,
                 pressedOptionIndex == OPT_MUTE && hoveredOptionIndex == OPT_MUTE,
-                uiScale
+                uiScale,
+                18
         );
 
         // Divider + Controls header
@@ -778,7 +647,8 @@ public class IntroPanel extends JPanel {
                 "BACK",
                 hoveredOptionIndex == OPT_BACK,
                 pressedOptionIndex == OPT_BACK && hoveredOptionIndex == OPT_BACK,
-                uiScale
+                uiScale,
+                18
         );
     }
 
@@ -825,30 +695,5 @@ public class IntroPanel extends JPanel {
         g2.setColor(muted ? new Color(150, 138, 120) : (focused ? HOVER_FRAME : BUTTON_BORDER_LIGHT));
         int pctW = fm.stringWidth(pct);
         g2.drawString(pct, row.x + row.width - pctW, textY);
-    }
-
-    private void drawStyledButton(Graphics2D g2, Rectangle r, String text,
-                                  boolean hovered, boolean pressed, double uiScale) {
-        int arc = Math.max(4, (int) Math.round(6 * uiScale));
-
-        g2.setColor(BUTTON_BORDER_DARK);
-        g2.fillRoundRect(r.x, r.y + 3, r.width, r.height, arc, arc);
-
-        Color fill = pressed ? BUTTON_FILL_PRESSED : (hovered ? BUTTON_FILL_HOVER : BUTTON_FILL);
-        int offsetY = pressed ? 2 : 0;
-        g2.setColor(fill);
-        g2.fillRoundRect(r.x, r.y + offsetY, r.width, r.height - 2, arc, arc);
-
-        g2.setColor(hovered ? HOVER_FRAME : BUTTON_BORDER_LIGHT);
-        g2.setStroke(new BasicStroke(Math.max(1.5f, (float) (2.0 * uiScale))));
-        g2.drawRoundRect(r.x + 1, r.y + offsetY + 1, r.width - 2, r.height - 4, arc, arc);
-
-        Font btnFont = new Font("Monospaced", Font.BOLD, Math.max(13, (int) Math.round(18 * uiScale)));
-        g2.setFont(btnFont);
-        FontMetrics fm = g2.getFontMetrics();
-        int tx = r.x + (r.width - fm.stringWidth(text)) / 2;
-        int ty = r.y + offsetY + (r.height - 2 - fm.getHeight()) / 2 + fm.getAscent();
-        g2.setColor(new Color(20, 14, 10));
-        g2.drawString(text, tx, ty);
     }
 }

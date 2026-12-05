@@ -1,7 +1,11 @@
-package screens.lighting;
+package model.lighting;
 
 import java.awt.Color;
 
+/**
+ * World-space light emitter descriptor updated by simulation time and consumed
+ * by screen-space lighting renderers.
+ */
 public class LightSource {
     public enum Type {
         POINT,              // Circular glow (vending machines, void cracks, ambient accents)
@@ -21,7 +25,6 @@ public class LightSource {
     private double angle; // Direction in radians (0 = +X right)
 
     private boolean flickering;
-    private int flickerTick;
     private float currentIntensity;
 
     public LightSource(Type type, double worldX, double worldY, float radius,
@@ -42,9 +45,13 @@ public class LightSource {
         this.angle = angle;
     }
 
+    /**
+     * Updates dynamic flicker or pulse modulation from the current simulation time.
+     *
+     * @param timeSeconds elapsed simulation time in seconds
+     */
     public void update(double timeSeconds) {
         if (type == Type.BULKHEAD_RED) {
-            // Subtle emergency alarm pulse on red industrial bulkhead lamps
             double pulse = 0.72 + 0.28 * Math.sin(timeSeconds * 3.4 + worldX * 0.02);
             currentIntensity = baseIntensity * (float) pulse;
             return;
@@ -53,11 +60,9 @@ public class LightSource {
             currentIntensity = baseIntensity;
             return;
         }
-        // Deterministic-feeling fluorescent buzz/flicker wave
-        flickerTick++;
         double wave = Math.sin(timeSeconds * 19.0 + worldX) * Math.cos(timeSeconds * 31.0 + worldY);
         if (wave > 0.88) {
-            currentIntensity = baseIntensity * 0.25f; // brief dip
+            currentIntensity = baseIntensity * 0.25f;
         } else if (wave > 0.72) {
             currentIntensity = baseIntensity * 0.7f;
         } else {

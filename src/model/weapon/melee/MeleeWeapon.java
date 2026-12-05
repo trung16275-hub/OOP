@@ -9,20 +9,46 @@ import model.player.Player;
 import model.weapon.Weapon;
 
 import java.awt.Rectangle;
+import java.util.Objects;
 import java.util.function.Consumer;
 
+/**
+ * Parameterized base class for close-range melee weapons with an asymmetric
+ * swing hitbox, attack cooldown, and swing/hit sound cues.
+ */
 public abstract class MeleeWeapon extends Weapon {
-    private static final int HITBOX_WIDTH = 30;
-    private static final int HITBOX_HEIGHT = 44;
-    private static final int HITBOX_OVERLAP = 8;
+    private final int hitboxWidth;
+    private final int hitboxHeight;
+    private final int hitboxOverlap;
+    private final long cooldownNanos;
+    private final SoundId swingSound;
+    private final SoundId hitSound;
+    private final String playerSpriteKey;
 
-    protected MeleeWeapon(String name, int damage) {
+    protected MeleeWeapon(String name, int damage, int hitboxWidth, int hitboxHeight,
+                          int hitboxOverlap, long cooldownNanos,
+                          SoundId swingSound, SoundId hitSound, String playerSpriteKey) {
         super(name, damage);
+        if (hitboxWidth <= 0 || hitboxHeight <= 0 || cooldownNanos < 0) {
+            throw new IllegalArgumentException("Melee weapon hitbox dimensions must be positive and cooldown non-negative.");
+        }
+        this.hitboxWidth = hitboxWidth;
+        this.hitboxHeight = hitboxHeight;
+        this.hitboxOverlap = hitboxOverlap;
+        this.cooldownNanos = cooldownNanos;
+        this.swingSound = Objects.requireNonNull(swingSound, "swingSound");
+        this.hitSound = Objects.requireNonNull(hitSound, "hitSound");
+        this.playerSpriteKey = Objects.requireNonNull(playerSpriteKey, "playerSpriteKey");
     }
 
     @Override
     public long getAttackCooldownNanos() {
-        return 450_000_000L;
+        return cooldownNanos;
+    }
+
+    @Override
+    public String getPlayerSpriteKey() {
+        return playerSpriteKey;
     }
 
     @Override
@@ -31,7 +57,7 @@ public abstract class MeleeWeapon extends Weapon {
             return false;
         }
         Rectangle hitbox = getHitbox(attacker);
-        SoundService.play(SoundId.WEAPON_BAT_SWING);
+        SoundService.play(swingSound);
         boolean hitAny = false;
         for (Enemy enemy : room.getEnemies()) {
             if (enemy != null && !enemy.isDead() && intersectsEnemy(hitbox, enemy)) {
@@ -40,7 +66,7 @@ public abstract class MeleeWeapon extends Weapon {
             }
         }
         if (hitAny) {
-            SoundService.play(SoundId.WEAPON_BAT_HIT);
+            SoundService.play(hitSound);
         }
         return true;
     }
@@ -49,10 +75,10 @@ public abstract class MeleeWeapon extends Weapon {
     public Rectangle getHitbox(Player attacker) {
         Rectangle body = attacker.getHurtBounds();
         int x = attacker.isFacingLeft()
-                ? body.x - HITBOX_WIDTH + HITBOX_OVERLAP
-                : body.x + body.width - HITBOX_OVERLAP;
-        int y = body.y + (body.height - HITBOX_HEIGHT) / 2;
-        return new Rectangle(x, y, HITBOX_WIDTH, HITBOX_HEIGHT);
+                ? body.x - hitboxWidth + hitboxOverlap
+                : body.x + body.width - hitboxOverlap;
+        int y = body.y + (body.height - hitboxHeight) / 2;
+        return new Rectangle(x, y, hitboxWidth, hitboxHeight);
     }
 
     private boolean intersectsEnemy(Rectangle hitbox, Enemy enemy) {

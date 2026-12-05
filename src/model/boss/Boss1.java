@@ -2,7 +2,9 @@ package model.boss;
 
 import audio.SoundId;
 import audio.SoundService;
+import game.GameClock;
 import map.Room;
+import model.CombatTelegraph;
 import model.pickup.FirearmPickup;
 import model.pickup.Pickup;
 import model.player.Player;
@@ -44,6 +46,7 @@ public class Boss1 extends Boss {
     private static final double LUNGE_SPEED_MULTIPLIER = 3.0;
     private static final int LUNGE_DAMAGE = 14;
     private static final double LUNGE_TRIGGER_DISTANCE = 100;
+    private static final double LUNGE_TELEGRAPH_RADIUS = 105.0;
 
     // Recovery windows
     private static final long DASH_RECOVER_NANOS = 700_000_000L;
@@ -113,7 +116,7 @@ public class Boss1 extends Boss {
         super.onDamaged();
         if (isDead()) {
             state = BossState.DEATH;
-            stateStartTime = System.nanoTime();
+            stateStartTime = GameClock.nanos();
             SoundService.play(SoundId.BOSS_DEATH_ROAR);
         }
     }
@@ -123,7 +126,7 @@ public class Boss1 extends Boss {
 
     @Override
     public void updateBehavior(Player player, Room room) {
-        long now = System.nanoTime();
+        long now = GameClock.nanos();
 
         // Boss đã chết: không cập nhật AI nữa
         if (isDead()) {
@@ -434,20 +437,37 @@ public class Boss1 extends Boss {
         ));
     }
 
-    public boolean isDashing() {
-        return state == BossState.DASH_STRIKE;
+    @Override
+    public List<CombatTelegraph> getTelegraphs() {
+        if (isDashWindup()) {
+            return List.of(new CombatTelegraph.Line(
+                    getCenterX(),
+                    getCenterY(),
+                    lockedDirX,
+                    lockedDirY,
+                    DASH_PREVIEW_LENGTH,
+                    26,
+                    getWindupProgress()
+            ));
+        }
+        if (isLungeWindup()) {
+            return List.of(new CombatTelegraph.Circle(
+                    getCenterX(),
+                    getCenterY(),
+                    LUNGE_TELEGRAPH_RADIUS,
+                    getWindupProgress(),
+                    false
+            ));
+        }
+        return List.of();
     }
 
     public long getAnimationElapsedMillis() {
-        return (System.nanoTime() - stateStartTime) / 1_000_000L;
+        return (GameClock.nanos() - stateStartTime) / 1_000_000L;
     }
 
     public boolean isPlayingDeathAnimation() {
         return state == BossState.DEATH && getAnimationElapsedMillis() < DEATH_ANIMATION_DURATION_MS;
-    }
-
-    public boolean isLunging() {
-        return state == BossState.LUNGE_BITE;
     }
 
     public boolean isDashWindup() {
@@ -458,12 +478,8 @@ public class Boss1 extends Boss {
         return state == BossState.LUNGE_WINDUP;
     }
 
-    public boolean isRecovering() {
-        return state == BossState.RECOVER;
-    }
-
     public double getWindupProgress() {
-        long now = System.nanoTime();
+        long now = GameClock.nanos();
         if (state == BossState.DASH_WINDUP) {
             long dur = isEnraged() ? ENRAGED_DASH_WINDUP_NANOS : DASH_WINDUP_NANOS;
             return Math.min(1.0, Math.max(0.0, (now - stateStartTime) / (double) dur));

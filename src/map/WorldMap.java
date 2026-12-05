@@ -1,7 +1,6 @@
 package map;
 
 import model.floor.FloorMechanic;
-import model.floor.experiment.ExitTerminal;
 
 import java.awt.Rectangle;
 import java.util.ArrayList;
@@ -11,7 +10,7 @@ public class WorldMap {
     public static final int GRID_SIZE = 7;
     private final int keysRequired;
 
-    private FloorTheme theme;
+    private final FloorTheme theme;
     private int keysCollected;
 
     private final Room[][] grid;
@@ -25,13 +24,8 @@ public class WorldMap {
     private boolean floorCleared;
 
     public WorldMap(int floorLevel) {
-        switch (floorLevel) {
-            case 2 -> theme = FloorTheme.LEVEL_2_PIPEDREAM;
-            case 3 -> theme = FloorTheme.LEVEL_3_OFFICE;
-            default -> theme = FloorTheme.LEVEL_0_LOBBY;
-
-        }
-        this.keysRequired = theme == FloorTheme.LEVEL_3_OFFICE ? ExitTerminal.KEYS_REQUIRED : 3;
+        this.theme = FloorTheme.fromFloorLevel(floorLevel);
+        this.keysRequired = theme.getKeysRequired();
         this.keysCollected = 0;
         this.floorCleared = false;
 
@@ -39,7 +33,7 @@ public class WorldMap {
         this.rooms = new ArrayList<>();
     }
     /**
-     * Thêm một phòng vào vị trí tọa độ (gx, gy) trên lưới 9x9.
+     * Thêm một phòng vào vị trí tọa độ (gx, gy) trên lưới phòng {@value #GRID_SIZE}x{@value #GRID_SIZE}.
      */
     public void addRoom(int gx, int gy, Room room) {
         if (gx < 0 || gx >= GRID_SIZE || gy < 0 || gy >= GRID_SIZE) {
@@ -80,9 +74,6 @@ public class WorldMap {
 
         if (hasRoom(targetX, targetY) && (bossRoomUnlocked || !leadsToBoss(currentRoom, dir))) {
             Room nextRoom = grid[targetX][targetY];
-            if (nextRoom.getRoomType() == Room.RoomType.BOSS && !isBossRoomUnlocked()) {
-                return currentRoom;
-            }
             this.currentRoom = nextRoom;
 
             return nextRoom;
@@ -224,10 +215,6 @@ public class WorldMap {
                 }
             }
         }
-    }
-
-    public void setSpawnRoom(Room spawnRoom) {
-        this.spawnRoom = spawnRoom;
     }
 
     public boolean hasVisitedNeighbor (int gx, int gy) {

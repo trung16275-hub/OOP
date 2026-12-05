@@ -28,6 +28,9 @@ public final class SoundService {
 
     /** Replaces the active engine (intended for unit tests or custom audio backends). */
     public static synchronized void setEngine(SoundEngine customEngine) {
+        if (engine != null && engine != customEngine) {
+            engine.close();
+        }
         engine = customEngine;
     }
 

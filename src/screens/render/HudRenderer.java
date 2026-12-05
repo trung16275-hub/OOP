@@ -1,17 +1,16 @@
 package screens.render;
 
+import game.GameClock;
 import game.MainGame;
 import map.Room;
 import map.WorldMap;
 import model.Enemy;
-import model.boss.Boss;
+import model.boss.BossEncounterMember;
 import model.floor.FloorMechanic;
-import model.floor.experiment.ExperimentController;
-import model.floor.pipedream.PipeDreamMechanic;
 import model.note.EnemyNote;
 import model.pickup.Pickup;
 import model.player.Player;
-import model.weapon.firearm.Firearm;
+import model.weapon.Weapon;
 import screens.AssetLoader;
 
 import java.awt.BasicStroke;
@@ -41,7 +40,8 @@ public final class HudRenderer {
         this.bulletImage = AssetLoader.loadImage("/player/informationBar/bullet.png");
     }
 
-    public void renderHud(Graphics2D g2, Player player, Room room, WorldMap worldMap, FloorMechanic mechanic) {
+    public void renderHud(Graphics2D g2, Player player, Room room, WorldMap worldMap,
+                          FloorMechanic mechanic, boolean muted) {
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         if (player != null && !player.isDead()) {
             renderInteractionPrompt(g2, player, room, worldMap, mechanic);
@@ -50,17 +50,38 @@ public final class HudRenderer {
             renderMiniMap(g2, worldMap);
         }
         if (player != null) {
-            if (mechanic instanceof PipeDreamMechanic && player.getInfection() >= 100 && !player.isDead()) {
+            if (mechanic != null && mechanic.showsInfectionHud() && player.getInfection() >= 100 && !player.isDead()) {
                 renderInfectionWarningBorder(g2);
             }
             renderPlayerStats(g2, player);
-            if (mechanic instanceof ExperimentController experiment) {
-                renderExperimentHud(g2, experiment, room);
+            FloorMechanic.ProgressHudView customHud = mechanic != null ? mechanic.getProgressHudView(room) : null;
+            if (customHud != null) {
+                renderCustomProgressHud(g2, customHud);
             } else if (worldMap != null) {
                 renderFloorProgress(g2, player, worldMap);
             }
         }
         renderBossHealthBar(g2, room);
+        if (muted && (mechanic == null || !mechanic.isHandlingDeath())) {
+            renderMutedBadge(g2);
+        }
+    }
+
+    private void renderMutedBadge(Graphics2D g2) {
+        String text = "MUTED (M)";
+        g2.setFont(new Font("Monospaced", Font.BOLD, 12));
+        FontMetrics fm = g2.getFontMetrics();
+        int padX = 10;
+        int boxW = fm.stringWidth(text) + padX * 2;
+        int boxH = 22;
+        int boxX = (MainGame.WINDOW_WIDTH - boxW) / 2;
+        int boxY = 12;
+        g2.setColor(new Color(20, 14, 10, 195));
+        g2.fillRoundRect(boxX, boxY, boxW, boxH, 6, 6);
+        g2.setColor(new Color(196, 52, 46, 220));
+        g2.drawRoundRect(boxX, boxY, boxW, boxH, 6, 6);
+        g2.setColor(new Color(255, 228, 170));
+        g2.drawString(text, boxX + padX, boxY + (boxH - fm.getHeight()) / 2 + fm.getAscent());
     }
 
     public void renderEnemyNote(Graphics2D g2, EnemyNote note) {
@@ -179,7 +200,7 @@ public final class HudRenderer {
     }
 
     private static void renderInfectionWarningBorder(Graphics2D g2) {
-        double pulse = 0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 220.0);
+        double pulse = 0.5 + 0.5 * Math.sin(GameClock.millis() / 220.0);
         int alpha = (int) Math.round(32 + 36 * pulse);
         int thickness = 18;
         Graphics2D border = (Graphics2D) g2.create();
@@ -196,7 +217,7 @@ public final class HudRenderer {
     }
 
     private static void renderFloorProgress(Graphics2D g2, Player player, WorldMap worldMap) {
-        boolean showInfection = worldMap.getMechanic() instanceof PipeDreamMechanic;
+        boolean showInfection = worldMap.getMechanic() != null && worldMap.getMechanic().showsInfectionHud();
         boolean maxInfection = showInfection && player.getInfection() >= 100;
         g2.setColor(new Color(20, 26, 18, 200));
         g2.fillRoundRect(10, 94, maxInfection ? 160 : 150, showInfection ? 40 : 24, 8, 8);
@@ -210,12 +231,12 @@ public final class HudRenderer {
                 20, showInfection ? 126 : 110);
     }
 
-    private static void renderExperimentHud(Graphics2D g2, ExperimentController experiment, Room room) {
+    private static void renderCustomProgressHud(Graphics2D g2, FloorMechanic.ProgressHudView view) {
         Graphics2D hud = (Graphics2D) g2.create();
         try {
             hud.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
-            String progress = "Đã cắm " + experiment.getKeysInserted() + "/" + experiment.getKeysRequired();
-            String carry = "Đang mang " + (experiment.isCarryingKey() ? "1 chìa khóa" : "0 chìa khóa");
+            String progress = view.primaryLine();
+            String carry = view.secondaryLine();
             int panelWidth = Math.max(hud.getFontMetrics().stringWidth(progress),
                     hud.getFontMetrics().stringWidth(carry)) + 16;
             hud.setColor(new Color(10, 24, 32, 205));
@@ -223,12 +244,7 @@ public final class HudRenderer {
             hud.setColor(new Color(165, 220, 235));
             hud.drawString(progress, 18, 109);
             hud.drawString(carry, 18, 125);
-            String name = null;
-            if (room == experiment.getSpecimenRoom()) {
-                name = "Specimen Room · Phòng vật mẫu";
-            } else if (room == experiment.getExitRoom()) {
-                name = experiment.getTerminal().isUnlocked() ? "ACCESS GRANTED" : "Phòng thoát hiểm";
-            }
+            String name = view.roomBanner();
             if (name != null) {
                 int width = hud.getFontMetrics().stringWidth(name);
                 int x = (MainGame.WINDOW_WIDTH - width) / 2;
@@ -252,10 +268,8 @@ public final class HudRenderer {
             int x = 0;
             int y = 0;
             hud.setFont(new Font("Minecraftia", Font.BOLD, 18));
-            Firearm equippedFirearm = player.getCurrentWeapon() instanceof Firearm firearm ? firearm : null;
-            String ammoText = equippedFirearm != null
-                    ? equippedFirearm.getAmmo() + " / " + equippedFirearm.getReserveAmmo()
-                    : null;
+            Weapon equipped = player.getCurrentWeapon();
+            String ammoText = equipped != null ? equipped.getAmmoHudText() : null;
             int width = ammoText == null
                     ? 200
                     : Math.max(200, 140 + hud.getFontMetrics().stringWidth(ammoText) + 12);
@@ -292,11 +306,11 @@ public final class HudRenderer {
             }
             hud.drawString(String.valueOf(player.getArmor()), x + 43, y + 64);
 
-            if (equippedFirearm != null) {
+            if (ammoText != null) {
                 if (bulletImage != null) {
                     hud.drawImage(bulletImage, x + 100, y + 33, 50, 50, null);
                 }
-                boolean reloading = equippedFirearm.isReloading();
+                boolean reloading = equipped.isReloading();
                 hud.setColor(reloading ? new Color(255, 210, 110) : Color.WHITE);
                 hud.drawString(ammoText, x + 140, y + 64);
                 if (reloading) {
@@ -306,7 +320,7 @@ public final class HudRenderer {
                     hud.fillRect(x + 140, y + 68, reloadBarW, reloadBarH);
                     hud.setColor(new Color(255, 210, 110));
                     hud.fillRect(x + 140, y + 68,
-                            (int) Math.round(reloadBarW * equippedFirearm.getReloadProgress()), reloadBarH);
+                            (int) Math.round(reloadBarW * equipped.getReloadProgress()), reloadBarH);
                 }
             }
 
@@ -380,14 +394,27 @@ public final class HudRenderer {
         if (room == null || room.getRoomType() != Room.RoomType.BOSS) {
             return;
         }
-        Boss activeBoss = null;
+        BossEncounterMember primary = null;
+        int totalHp = 0;
+        int totalMaxHp = 0;
+        boolean enraged = false;
+        double markerRatio = -1.0;
+
         for (Enemy e : room.getEnemies()) {
-            if (e instanceof Boss boss && !boss.isDead()) {
-                activeBoss = boss;
-                break;
+            if (e instanceof BossEncounterMember member && !member.isDead()) {
+                if (primary == null) {
+                    primary = member;
+                }
+                totalHp += Math.max(0, member.getHp());
+                totalMaxHp += Math.max(0, member.getMaxHp());
+                enraged |= member.isHealthBarEnraged();
+                double marker = member.getHealthBarMarkerRatio();
+                if (marker > 0.0 && marker < 1.0) {
+                    markerRatio = marker;
+                }
             }
         }
-        if (activeBoss == null) {
+        if (primary == null || totalMaxHp <= 0) {
             return;
         }
 
@@ -404,21 +431,20 @@ public final class HudRenderer {
 
             hg.setFont(new Font("SansSerif", Font.BOLD, 13));
             hg.setColor(new Color(242, 236, 220));
-            hg.drawString(activeBoss.getHealthBarTitle(), bx, by - 6);
+            hg.drawString(primary.getHealthBarTitle(), bx, by - 6);
 
-            String hpText = activeBoss.getHp() + " / " + activeBoss.getMaxHp();
+            String hpText = totalHp + " / " + totalMaxHp;
             FontMetrics fm = hg.getFontMetrics();
             hg.drawString(hpText, bx + barW - fm.stringWidth(hpText), by - 6);
 
             hg.setColor(new Color(45, 20, 22));
             hg.fillRoundRect(bx, by, barW, barH, 6, 6);
 
-            double ratio = Math.max(0.0, Math.min(1.0, activeBoss.getHp() / (double) Math.max(1, activeBoss.getMaxHp())));
+            double ratio = Math.max(0.0, Math.min(1.0, totalHp / (double) totalMaxHp));
             int fillW = (int) Math.round(barW * ratio);
-            hg.setColor(activeBoss.isHealthBarEnraged() ? new Color(232, 111, 44) : new Color(201, 56, 46));
+            hg.setColor(enraged ? new Color(232, 111, 44) : new Color(201, 56, 46));
             hg.fillRoundRect(bx, by, fillW, barH, 6, 6);
 
-            double markerRatio = activeBoss.getHealthBarMarkerRatio();
             if (markerRatio > 0.0 && markerRatio < 1.0) {
                 int splitX = bx + (int) Math.round(barW * markerRatio);
                 hg.setColor(new Color(255, 255, 255, 210));

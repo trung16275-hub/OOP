@@ -2,8 +2,8 @@ package model.weapon.firearm;
 
 import java.util.function.Consumer;
 import model.Projectile;
-import model.pickup.AmmoPickup;
 import model.player.Player;
+import model.weapon.AmmoKind;
 
 /** Close-to-mid-range pump shotgun firing a multi-pellet spread per shell. */
 public class Shotgun extends Firearm {
@@ -22,7 +22,7 @@ public class Shotgun extends Firearm {
     }
 
     public Shotgun(boolean loaded) {
-        super("Shotgun", PELLET_DAMAGE, AmmoPickup.Kind.SHOTGUN, SHOT_INTERVAL_MS,
+        super("Shotgun", PELLET_DAMAGE, AmmoKind.SHOTGUN, SHOT_INTERVAL_MS,
                 PELLET_SPEED_PIXELS_PER_TICK, MAGAZINE_SIZE, RELOAD_DURATION_MS, loaded);
     }
 

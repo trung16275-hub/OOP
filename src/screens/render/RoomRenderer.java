@@ -76,7 +76,6 @@ public final class RoomRenderer {
                             g2.fillRect(px, py, tileSize, tileSize);
                         }
                     }
-                    case VOID -> {}
                 }
             }
         }
