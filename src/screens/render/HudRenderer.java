@@ -41,9 +41,9 @@ final class HudRenderer {
 
     HudRenderer(RoomRenderer roomRenderer) {
         this.roomRenderer = roomRenderer;
-        armorImage = AssetLoader.loadImage("/player/informationBar/armor.png");
-        heartImage = AssetLoader.loadImage("/player/informationBar/heart.png");
-        bulletImage = AssetLoader.loadImage("/player/informationBar/bullet.png");
+        armorImage = AssetLoader.loadImage("/ui/hud/armor.png");
+        heartImage = AssetLoader.loadImage("/ui/hud/heart.png");
+        bulletImage = AssetLoader.loadImage("/ui/hud/bullet.png");
     }
 
     void render(Graphics2D g2, Player player, Room room, WorldMap worldMap, FloorMechanic mechanic) {

@@ -12,7 +12,7 @@ import model.combatant.Projectile;
 import model.combatant.enemy.boss.Boss4;
 
 public class AlmondWater extends Weapon {
-    public static final String SPRITE_PATH = "/pickups/weapon/item_almondwater.png";
+    public static final String SPRITE_PATH = "/pickups/weapons/item_almondwater.png";
     private static final int THROW_DAMAGE = 10 ;
     private static final int BOTTLE_SIZE = 16;
     private static final double THROW_SPEED = 10.0;

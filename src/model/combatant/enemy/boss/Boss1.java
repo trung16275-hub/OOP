@@ -477,7 +477,7 @@ public class Boss1 extends Boss {
                 ? room.findDropPosition(getCenterX(), getCenterY(), propW, propH, true)
                 : new Point((int) Math.round(getCenterX() - propW / 2.0), (int) Math.round(getCenterY() - propH / 2.0));
         return List.of(new FirearmPickup(
-                new RoomProp("/pickups/weapon/item_shotgun.png", spot.x, spot.y, propW, propH, false),
+                new RoomProp("/pickups/weapons/item_shotgun.png", spot.x, spot.y, propW, propH, false),
                 new Shotgun(true)
         ));
     }

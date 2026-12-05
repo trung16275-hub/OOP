@@ -5,7 +5,7 @@ import model.prop.RoomProp;
 
 /** Glass containment tank linking a room prop with its specimen identity and release state. */
 public final class SpecimenContainer {
-    private static final String BROKEN_SPRITE = "/testingenemies/floor3/broken_container.gif";
+    private static final String BROKEN_SPRITE = "/floors/floor3/specimens/broken_container.gif";
 
     private final SpecimenType type;
     private RoomProp prop;

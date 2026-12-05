@@ -346,7 +346,7 @@ public abstract class Enemy extends Combatant {
         return System.nanoTime() - deathStartNanos >= totalDurationNanos;
     }
 
-    // Trả về tên bộ sprite trong assets/animations.properties (mặc định null nếu chưa có ảnh)
+    // Trả về tên bộ sprite trong assets/config/animations.properties (mặc định null nếu chưa có ảnh)
     public String getSpriteKey() {
         return null;
     }

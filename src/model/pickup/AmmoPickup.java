@@ -12,9 +12,9 @@ import model.weapon.Weapon;
 /** An ammo box placed in a room. */
 public record AmmoPickup(RoomProp prop, int rounds, Kind kind) implements Pickup {
     public enum Kind {
-        PISTOL("Pistol", "/pickups/ammor.png", 15, 7, 32, 30),
-        SHOTGUN("Shotgun", "/pickups/pickup_ammo_shells.png", 8, 4, 26, 32),
-        AK47("AK47", "/pickups/pickup_ammo_rifle.png", 30, 15, 32, 30);
+        PISTOL("Pistol", "/pickups/ammo/ammor.png", 15, 7, 32, 30),
+        SHOTGUN("Shotgun", "/pickups/ammo/pickup_ammo_shells.png", 8, 4, 26, 32),
+        AK47("AK47", "/pickups/ammo/pickup_ammo_rifle.png", 30, 15, 32, 30);
 
         private final String weaponName;
         private final String spritePath;
@@ -65,7 +65,7 @@ public record AmmoPickup(RoomProp prop, int rounds, Kind kind) implements Pickup
     }
 
     public static final int MAX_ROUNDS = 100;
-    public static final String SPRITE_PATH = "/pickups/ammor.png";
+    public static final String SPRITE_PATH = "/pickups/ammo/ammor.png";
 
     public AmmoPickup {
         if (rounds < 1 || rounds > MAX_ROUNDS) {

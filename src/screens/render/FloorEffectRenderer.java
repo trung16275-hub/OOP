@@ -145,7 +145,7 @@ final class FloorEffectRenderer {
 
     void renderSteamHazards(Graphics2D g2, Room room) {
         if (room.getSteamHazards().isEmpty()) return;
-        BufferedImage vent = roomRenderer.getCachedImage("/floor2/tiles/tile_steam_vent_idle.png");
+        BufferedImage vent = roomRenderer.getCachedImage("/floors/floor2/tiles/tile_steam_vent_idle.png");
         for (SteamHazard hazard : room.getSteamHazards()) {
             SteamState state = hazard.getState();
             double elapsed = hazard.getElapsed();
@@ -216,7 +216,7 @@ final class FloorEffectRenderer {
     }
 
     private void renderExitSign(Graphics2D g2, WorldMap worldMap, Room room) {
-        BufferedImage sign = roomRenderer.getCachedImage("/floor3/props_addon/prop_exit_sign_green.png");
+        BufferedImage sign = roomRenderer.getCachedImage("/floors/floor3/props_addon/prop_exit_sign_green.png");
         if (sign == null) return;
         int tile = Room.TILE_SIZE;
         int width = 58;

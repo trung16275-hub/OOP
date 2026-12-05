@@ -15,7 +15,7 @@ public final class Floor1KeyPickup extends KeyPickup {
     private int relocationCount;
 
     public Floor1KeyPickup(int x, int y, WorldMap world) {
-        this(new RoomProp("/pickups/key_floor1_keycard.png", x, y, 25, 17, false), world);
+        this(new RoomProp("/pickups/keys/key_floor1_keycard.png", x, y, 25, 17, false), world);
     }
 
     public Floor1KeyPickup(RoomProp prop, WorldMap world) {

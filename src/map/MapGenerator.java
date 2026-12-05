@@ -188,7 +188,7 @@ public class MapGenerator {
                 if (placed == 0) {
                     Point pistolSpot = choosePickupSpot(room);
                     room.getPickups().add(new FirearmPickup(
-                            new RoomProp("/pickups/pistol.png", pistolSpot.x, pistolSpot.y, 32, 32, false),
+                            new RoomProp("/pickups/weapons/pistol.png", pistolSpot.x, pistolSpot.y, 32, 32, false),
                             new Pistol(true)));
                 }
                 if (++placed == map.getKeysRequired()) return;

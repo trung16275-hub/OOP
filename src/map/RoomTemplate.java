@@ -471,9 +471,9 @@ public final class RoomTemplate {
                 (2 * startTy + blockH) * Room.TILE_SIZE / 2);
 
         String[] pillarBottomVariants = {
-                "/floor1/tiles_addon/wall_wallpaper_torn_a.png",
-                "/floor1/tiles_addon/wall_wallpaper_torn_b.png",
-                "/floor1/tiles_addon/wall_wallpaper_water_stain.png"
+                "/floors/floor1/tiles_addon/wall_wallpaper_torn_a.png",
+                "/floors/floor1/tiles_addon/wall_wallpaper_torn_b.png",
+                "/floors/floor1/tiles_addon/wall_wallpaper_water_stain.png"
         };
 
         for (int tx = startTx; tx < startTx + blockW; tx++) {
@@ -484,7 +484,7 @@ public final class RoomTemplate {
                         room.setWallTileOverride(tx, ty,
                                 pillarBottomVariants[rand.nextInt(pillarBottomVariants.length)]);
                     } else if (blockH >= 3 && ty == startTy + 1 && rand.nextInt(10) < 4) {
-                        room.setWallTileOverride(tx, ty, "/floor1/tiles/wall_grime.png");
+                        room.setWallTileOverride(tx, ty, "/floors/floor1/tiles/wall_grime.png");
                     }
                 }
             }
@@ -505,16 +505,16 @@ public final class RoomTemplate {
             int seamX = floorMinX + 2 + rand.nextInt(Math.max(1, floorMaxX - floorMinX - 3));
             for (int ty = floorMinY; ty <= floorMaxY; ty++) {
                 if (room.getTile(seamX, ty) == TileType.FLOOR) {
-                    room.setFloorTileOverride(seamX, ty, "/floor1/tiles/tile_floor_expansion_joint.png");
+                    room.setFloorTileOverride(seamX, ty, "/floors/floor1/tiles/tile_floor_expansion_joint.png");
                 }
             }
         }
 
         int floorVariantCount = room.getRoomSize() == Room.RoomSize.BIG ? 16 : (isSpawn ? 4 : 9);
         String[] floorTileVariants = {
-                "/floor1/tiles/tile_floor_cracked.png",
-                "/floor1/tiles/tile_floor_stained.png",
-                "/floor1/tiles/tile_floor_drain_grate.png"
+                "/floors/floor1/tiles/tile_floor_cracked.png",
+                "/floors/floor1/tiles/tile_floor_stained.png",
+                "/floors/floor1/tiles/tile_floor_drain_grate.png"
         };
         for (int i = 0; i < floorVariantCount; i++) {
             int tx = floorMinX + rand.nextInt(Math.max(1, floorMaxX - floorMinX + 1));
@@ -530,18 +530,18 @@ public final class RoomTemplate {
 
         // 2. Floor decals (damp carpet, leak puddles, air vents, mold/burn/ichor stains, scuff marks)
         String[] normalDecals = {
-                "/floor1/tiles_addon/tile_floor_damp_carpet.png",
-                "/floor1/tiles_addon/tile_floor_ceiling_leak_puddle.png",
-                "/floor1/tiles_addon/tile_floor_scuff_marks.png",
-                "/floor1/tiles_addon/tile_floor_air_vent_clean.png",
-                "/floor1/tiles_addon/tile_floor_stain_mold.png",
-                "/floor1/tiles_addon/tile_floor_stain_burn.png"
+                "/floors/floor1/tiles_addon/tile_floor_damp_carpet.png",
+                "/floors/floor1/tiles_addon/tile_floor_ceiling_leak_puddle.png",
+                "/floors/floor1/tiles_addon/tile_floor_scuff_marks.png",
+                "/floors/floor1/tiles_addon/tile_floor_air_vent_clean.png",
+                "/floors/floor1/tiles_addon/tile_floor_stain_mold.png",
+                "/floors/floor1/tiles_addon/tile_floor_stain_burn.png"
         };
         String[] eerieDecals = {
-                "/floor1/tiles_addon/tile_floor_air_vent_corrupted.png",
-                "/floor1/tiles_addon/tile_floor_stain_ichor.png",
-                "/floor1/tiles_addon/tile_floor_stain_mold.png",
-                "/floor1/tiles_addon/tile_floor_ceiling_leak_puddle.png"
+                "/floors/floor1/tiles_addon/tile_floor_air_vent_corrupted.png",
+                "/floors/floor1/tiles_addon/tile_floor_stain_ichor.png",
+                "/floors/floor1/tiles_addon/tile_floor_stain_mold.png",
+                "/floors/floor1/tiles_addon/tile_floor_ceiling_leak_puddle.png"
         };
 
         int decalCount = isSpawn ? 4 : (room.getRoomSize() == Room.RoomSize.BIG ? 12 : 7);
@@ -564,15 +564,15 @@ public final class RoomTemplate {
 
         // Boss-approach visual foreshadowing on Floor 1: ichor & corrupted vent near boss door
         if (nearBoss && worldMap != null) {
-            placeBossDoorForeshadow(room, worldMap, "/floor1/tiles_addon/tile_floor_stain_ichor.png",
-                    "/floor1/tiles_addon/tile_floor_air_vent_corrupted.png", null);
+            placeBossDoorForeshadow(room, worldMap, "/floors/floor1/tiles_addon/tile_floor_stain_ichor.png",
+                    "/floors/floor1/tiles_addon/tile_floor_air_vent_corrupted.png", null);
         }
 
         // 3. North-wall weathered wallpaper overrides (grime only on row 2; torn/stain kept on interior pillars)
         int northMidY = room.getPadY() + 2;
         for (int tx = floorMinX; tx <= floorMaxX; tx++) {
             if (room.getTile(tx, northMidY) == TileType.WALL && rand.nextInt(100) < (isBoss ? 18 : 6)) {
-                room.setWallTileOverride(tx, northMidY, "/floor1/tiles/wall_grime.png");
+                room.setWallTileOverride(tx, northMidY, "/floors/floor1/tiles/wall_grime.png");
             }
         }
     }
@@ -634,7 +634,7 @@ public final class RoomTemplate {
         int floorMaxX = room.getWidth() - room.getPadX() - 3;
         int floorMinY = room.getPadY() + 4;
 
-        RoomProp crate = new RoomProp("/floor2/props/prop_wooden_crate.png",
+        RoomProp crate = new RoomProp("/floors/floor2/props/prop_wooden_crate.png",
                 (floorMinX + 2) * Room.TILE_SIZE, (floorMinY + 2) * Room.TILE_SIZE, 34, 40, true);
         if (canPlaceSolidProp(room, crate)) {
             room.addProp(crate);
@@ -642,7 +642,7 @@ public final class RoomTemplate {
             addContainerPickup(room, crate, openSprite, rand, ammoKind, worldMap);
         }
 
-        RoomProp barrel = new RoomProp("/floor2/props/prop_oil_barrel_intact.png",
+        RoomProp barrel = new RoomProp("/floors/floor2/props/prop_oil_barrel_intact.png",
                 (floorMaxX - 3) * Room.TILE_SIZE, (floorMinY + 2) * Room.TILE_SIZE, 26, 42, true);
         if (canPlaceSolidProp(room, barrel)) {
             room.addProp(barrel);
@@ -653,13 +653,13 @@ public final class RoomTemplate {
         int px = tx * Room.TILE_SIZE;
         int py = ty * Room.TILE_SIZE;
         return switch (token) {
-            case 'K' -> new RoomProp("/floor2/props/prop_wooden_crate.png", px - 1, py - 8, 34, 40, true);
-            case 'T' -> new RoomProp("/floor2/props/prop_tool_chest.png", px - 3, py - 7, 38, 39, true);
+            case 'K' -> new RoomProp("/floors/floor2/props/prop_wooden_crate.png", px - 1, py - 8, 34, 40, true);
+            case 'T' -> new RoomProp("/floors/floor2/props/prop_tool_chest.png", px - 3, py - 7, 38, 39, true);
             case 'O' -> rand.nextBoolean()
-                    ? new RoomProp("/floor2/props/prop_oil_barrel_intact.png", px + 3, py - 10, 26, 42, true)
-                    : new RoomProp("/floor2/props/prop_oil_barrel_dented.png", px, py - 10, 32, 42, true);
-            case 'F' -> new RoomProp("/floor2/props/prop_chainlink_fence.png", px - 10, py - 14, 52, 46, true);
-            case 'A' -> new RoomProp("/floor2/props/prop_caution_tape_barrier.png", px - 8, py - 4, 48, 36, true);
+                    ? new RoomProp("/floors/floor2/props/prop_oil_barrel_intact.png", px + 3, py - 10, 26, 42, true)
+                    : new RoomProp("/floors/floor2/props/prop_oil_barrel_dented.png", px, py - 10, 32, 42, true);
+            case 'F' -> new RoomProp("/floors/floor2/props/prop_chainlink_fence.png", px - 10, py - 14, 52, 46, true);
+            case 'A' -> new RoomProp("/floors/floor2/props/prop_caution_tape_barrier.png", px - 8, py - 4, 48, 36, true);
             default -> null;
         };
     }
@@ -680,12 +680,12 @@ public final class RoomTemplate {
             int ringMinY = floorMinY + 1;
             int ringMaxY = floorMaxY - 1;
             for (int tx = ringMinX; tx <= ringMaxX; tx++) {
-                room.setFloorTileOverride(tx, ringMinY, "/floor2/tiles/tile_metal_catwalk_grate.png");
-                room.setFloorTileOverride(tx, ringMaxY, "/floor2/tiles/tile_metal_catwalk_grate.png");
+                room.setFloorTileOverride(tx, ringMinY, "/floors/floor2/tiles/tile_metal_catwalk_grate.png");
+                room.setFloorTileOverride(tx, ringMaxY, "/floors/floor2/tiles/tile_metal_catwalk_grate.png");
             }
             for (int ty = ringMinY; ty <= ringMaxY; ty++) {
-                room.setFloorTileOverride(ringMinX, ty, "/floor2/tiles/tile_metal_catwalk_grate.png");
-                room.setFloorTileOverride(ringMaxX, ty, "/floor2/tiles/tile_metal_catwalk_grate.png");
+                room.setFloorTileOverride(ringMinX, ty, "/floors/floor2/tiles/tile_metal_catwalk_grate.png");
+                room.setFloorTileOverride(ringMaxX, ty, "/floors/floor2/tiles/tile_metal_catwalk_grate.png");
             }
         } else {
             // Connect opposite doors or run a central maintenance catwalk strip
@@ -693,20 +693,20 @@ public final class RoomTemplate {
                 int midX = (room.getDoorOffset(Direction.NORTH) + room.getDoorOffset(Direction.SOUTH)) / 2;
                 midX = Math.max(floorMinX + 1, Math.min(floorMaxX - 1, midX));
                 for (int ty = floorMinY; ty <= floorMaxY; ty++) {
-                    room.setFloorTileOverride(midX, ty, "/floor2/tiles/tile_metal_catwalk_grate.png");
-                    room.setFloorTileOverride(midX - 1, ty, "/floor2/tiles/tile_metal_catwalk_grate.png");
+                    room.setFloorTileOverride(midX, ty, "/floors/floor2/tiles/tile_metal_catwalk_grate.png");
+                    room.setFloorTileOverride(midX - 1, ty, "/floors/floor2/tiles/tile_metal_catwalk_grate.png");
                 }
             } else if (room.hasDoor(Direction.WEST) && room.hasDoor(Direction.EAST)) {
                 int midY = (room.getDoorOffset(Direction.WEST) + room.getDoorOffset(Direction.EAST)) / 2;
                 midY = Math.max(floorMinY + 1, Math.min(floorMaxY - 1, midY));
                 for (int tx = floorMinX; tx <= floorMaxX; tx++) {
-                    room.setFloorTileOverride(tx, midY, "/floor2/tiles/tile_metal_catwalk_grate.png");
-                    room.setFloorTileOverride(tx, midY - 1, "/floor2/tiles/tile_metal_catwalk_grate.png");
+                    room.setFloorTileOverride(tx, midY, "/floors/floor2/tiles/tile_metal_catwalk_grate.png");
+                    room.setFloorTileOverride(tx, midY - 1, "/floors/floor2/tiles/tile_metal_catwalk_grate.png");
                 }
             } else if (rand.nextBoolean()) {
                 int midY = (floorMinY + floorMaxY) / 2;
                 for (int tx = floorMinX + 1; tx <= floorMaxX - 1; tx++) {
-                    room.setFloorTileOverride(tx, midY, "/floor2/tiles/tile_metal_catwalk_grate.png");
+                    room.setFloorTileOverride(tx, midY, "/floors/floor2/tiles/tile_metal_catwalk_grate.png");
                 }
             }
         }
@@ -718,16 +718,16 @@ public final class RoomTemplate {
             int ty = floorMinY + 1 + rand.nextInt(Math.max(1, floorMaxY - floorMinY - 1));
             if (room.getTile(tx, ty) == TileType.FLOOR && room.getFloorTileOverride(tx, ty) == null) {
                 String vent = rand.nextInt(10) < 6
-                        ? "/floor2/tiles/tile_steam_vent.gif"
-                        : "/floor2/tiles/tile_steam_vent_idle.png";
+                        ? "/floors/floor2/tiles/tile_steam_vent.gif"
+                        : "/floors/floor2/tiles/tile_steam_vent_idle.png";
                 room.setFloorTileOverride(tx, ty, vent);
             }
         }
 
         String[] concreteAccents = {
-                "/floor2/tiles/tile_concrete_cracked_b.png",
-                "/floor2/tiles/tile_floor_rust_stained.png",
-                "/floor2/tiles/tile_floor_oil_slick.png"
+                "/floors/floor2/tiles/tile_concrete_cracked_b.png",
+                "/floors/floor2/tiles/tile_floor_rust_stained.png",
+                "/floors/floor2/tiles/tile_floor_oil_slick.png"
         };
         int accentCount = room.getRoomSize() == Room.RoomSize.BIG ? 24 : 14;
         for (int i = 0; i < accentCount; i++) {
@@ -739,8 +739,8 @@ public final class RoomTemplate {
         }
 
         if (nearBoss && worldMap != null) {
-            placeBossDoorForeshadow(room, worldMap, "/floor2/tiles/tile_floor_oil_slick.png",
-                    "/floor2/tiles/tile_steam_vent.gif", null);
+            placeBossDoorForeshadow(room, worldMap, "/floors/floor2/tiles/tile_floor_oil_slick.png",
+                    "/floors/floor2/tiles/tile_steam_vent.gif", null);
         }
 
         // 3. North-wall industrial masonry:
@@ -753,17 +753,17 @@ public final class RoomTemplate {
 
         for (int tx = floorMinX; tx <= floorMaxX; tx++) {
             if (room.getTile(tx, northTopY) == TileType.WALL && rand.nextInt(10) < 4) {
-                room.setWallTileOverride(tx, northTopY, "/floor2/tiles/wall_top_rim_b.png");
+                room.setWallTileOverride(tx, northTopY, "/floors/floor2/tiles/wall_top_rim_b.png");
             }
             if (room.getTile(tx, northMidY) == TileType.WALL) {
                 if (tx >= brickBayStart && tx < brickBayStart + brickBayLen) {
-                    room.setWallTileOverride(tx, northMidY, "/floor2/tiles/wall_baseboard_b.png");
+                    room.setWallTileOverride(tx, northMidY, "/floors/floor2/tiles/wall_baseboard_b.png");
                 } else if (rand.nextInt(10) < 3) {
-                    room.setWallTileOverride(tx, northMidY, "/floor2/tiles/wall_concrete_cracked.png");
+                    room.setWallTileOverride(tx, northMidY, "/floors/floor2/tiles/wall_concrete_cracked.png");
                 }
             }
             if (room.getTile(tx, northBotY) == TileType.WALL && rand.nextInt(10) < 2) {
-                room.setWallTileOverride(tx, northBotY, "/floor2/tiles/wall_concrete_cracked.png");
+                room.setWallTileOverride(tx, northBotY, "/floors/floor2/tiles/wall_concrete_cracked.png");
             }
         }
 
@@ -780,8 +780,8 @@ public final class RoomTemplate {
                     break;
                 }
                 room.setWallTileOverride(tx, northBotY, copperClean
-                        ? "/floor2/tiles/wall_pipe_copper.png"
-                        : "/floor2/tiles/wall_bottom_rim.png");
+                        ? "/floors/floor2/tiles/wall_pipe_copper.png"
+                        : "/floors/floor2/tiles/wall_bottom_rim.png");
             }
         }
     }
@@ -797,12 +797,12 @@ public final class RoomTemplate {
 
         // Vertical pipe risers, gauges, junction boxes, red valves, animated leaking pipes, hanging chains
         String[] wallSpecs = {
-                "/floor2/props/prop_pipe_bundle_vertical.png",
-                "/floor2/props/prop_pressure_gauge_panel.png",
-                "/floor2/props/prop_electrical_junction_box.png",
-                "/floor2/props/prop_red_valve_wheel.png",
-                "/floor2/props/prop_leaking_pipe.gif",
-                "/floor2/props/prop_hanging_chains.png"
+                "/floors/floor2/props/prop_pipe_bundle_vertical.png",
+                "/floors/floor2/props/prop_pressure_gauge_panel.png",
+                "/floors/floor2/props/prop_electrical_junction_box.png",
+                "/floors/floor2/props/prop_red_valve_wheel.png",
+                "/floors/floor2/props/prop_leaking_pipe.gif",
+                "/floors/floor2/props/prop_hanging_chains.png"
         };
 
         int decalAttempts = big ? 10 : 6;
@@ -871,7 +871,7 @@ public final class RoomTemplate {
         int width = 66;
         int height = 58;
         Point position = room.getCenterSpawnPosition(width, height);
-        ExitTerminal terminal = new ExitTerminal(new RoomProp("/floor3/props/monitor_crt_phosphor.png",
+        ExitTerminal terminal = new ExitTerminal(new RoomProp("/floors/floor3/props/monitor_crt_phosphor.png",
                 position.x, position.y, width, height, true));
         room.addProp(terminal.getProp());
         room.addLight(new LightSource(LightSource.Type.POINT,
@@ -923,7 +923,7 @@ public final class RoomTemplate {
                     String openSprite = prop.spriteKey().replace(".png", "_open.png");
                     addContainerPickup(room, prop, openSprite, rand, ammoKind, worldMap);
                 } else if (ch == 'G' && prop.spriteKey().endsWith("/trash_can_overflowing.png")) {
-                    addContainerPickup(room, prop, "/floor3/props_addon/trash_can_searched.png",
+                    addContainerPickup(room, prop, "/floors/floor3/props_addon/trash_can_searched.png",
                             rand, ammoKind, worldMap);
                 }
                 if (ch == 'D') {
@@ -973,13 +973,13 @@ public final class RoomTemplate {
                     int roll = rand.nextInt(200);
                     String tile;
                     if (roll < 168) {
-                        tile = "/floor3/tiles/floor_carpet_clean.png";
+                        tile = "/floors/floor3/tiles/floor_carpet_clean.png";
                     } else if (roll < 193) {
-                        tile = "/floor3/tiles/floor_carpet_scuffed.png";
+                        tile = "/floors/floor3/tiles/floor_carpet_scuffed.png";
                     } else if (roll < 197) {
-                        tile = "/floor3/tiles/floor_carpet_power_hatch.png";
+                        tile = "/floors/floor3/tiles/floor_carpet_power_hatch.png";
                     } else {
-                        tile = "/floor3/tiles/floor_carpet_water_puddle.png";
+                        tile = "/floors/floor3/tiles/floor_carpet_water_puddle.png";
                     }
                     room.setFloorTileOverride(tx, ty, tile);
                 }
@@ -993,15 +993,15 @@ public final class RoomTemplate {
             int ty = floorMinY + rand.nextInt(Math.max(1, floorMaxY - floorMinY + 1));
             if (room.getTile(tx, ty) == TileType.FLOOR && room.getFloorTileOverride(tx, ty) == null) {
                 room.setFloorTileOverride(tx, ty, rand.nextInt(10) < 6
-                        ? "/floor3/tiles/floor_linoleum_footprints.png"
-                        : "/floor3/tiles/floor_linoleum_hvac_grate.png");
+                        ? "/floors/floor3/tiles/floor_linoleum_footprints.png"
+                        : "/floors/floor3/tiles/floor_linoleum_hvac_grate.png");
             }
         }
 
         // Hazard trim framing any doorway leading into the Boss room
         if (nearBoss && worldMap != null) {
             placeBossDoorForeshadow(room, worldMap, null, null,
-                    "/floor3/tiles/floor_linoleum_hazard_trim.png");
+                    "/floors/floor3/tiles/floor_linoleum_hazard_trim.png");
         }
 
         // 3. North-wall Office architecture:
@@ -1015,9 +1015,9 @@ public final class RoomTemplate {
             if (room.getTile(tx, northMidY) == TileType.WALL) {
                 int r = rand.nextInt(100);
                 if (r < 12) {
-                    room.setWallTileOverride(tx, northMidY, "/floor3/tiles/wall_smooth_crack.png");
+                    room.setWallTileOverride(tx, northMidY, "/floors/floor3/tiles/wall_smooth_crack.png");
                 } else if (r < 22) {
-                    room.setWallTileOverride(tx, northMidY, "/floor3/tiles/wall_smooth_tape_seam.png");
+                    room.setWallTileOverride(tx, northMidY, "/floors/floor3/tiles/wall_smooth_tape_seam.png");
                 }
             }
         }
@@ -1028,7 +1028,7 @@ public final class RoomTemplate {
         for (int tx = floorMinX + windowOffset; tx <= floorMaxX - 2; tx += windowSpacing) {
             if (room.getTile(tx, northBotY) == TileType.WALL
                     && room.getTile(tx, northMidY) == TileType.WALL) {
-                room.setWallTileOverride(tx, northBotY, "/floor3/tiles/wall_white_frosted_window.png");
+                room.setWallTileOverride(tx, northBotY, "/floors/floor3/tiles/wall_white_frosted_window.png");
             }
         }
 
@@ -1036,7 +1036,7 @@ public final class RoomTemplate {
         int alarmX = rand.nextBoolean() ? floorMinX + 1 : floorMaxX - 1;
         if (room.getTile(alarmX, northBotY) == TileType.WALL
                 && room.getWallTileOverride(alarmX, northBotY) == null) {
-            room.setWallTileOverride(alarmX, northBotY, "/floor3/tiles/wall_white_fire_alarm_pa.png");
+            room.setWallTileOverride(alarmX, northBotY, "/floors/floor3/tiles/wall_white_fire_alarm_pa.png");
         }
 
         // Eerie Backrooms void cracks in Boss room (2) or occasional Normal rooms (20%)
@@ -1046,25 +1046,25 @@ public final class RoomTemplate {
                 int cx = floorMinX + 2 + rand.nextInt(Math.max(1, span - 4));
                 if (room.getTile(cx, northBotY) == TileType.WALL
                         && room.getWallTileOverride(cx, northBotY) == null) {
-                    room.setWallTileOverride(cx, northBotY, "/floor3/tiles/wall_white_void_crack.png");
+                    room.setWallTileOverride(cx, northBotY, "/floors/floor3/tiles/wall_white_void_crack.png");
                 }
             }
         }
 
         // Fill remaining wall detail accents on open row-3 tiles
         String[] officeWallDetails = {
-                "/floor3/tiles/wall_white_hvac_grille.png",
-                "/floor3/tiles/wall_white_light_switch.png",
-                "/floor3/tiles/wall_white_outlet_rj45.png",
-                "/floor3/tiles/wall_white_soot_outlet.png",
-                "/floor3/tiles/wall_white_thermostat_badge.png",
-                "/floor3/tiles/wall_white_seam_rail.png",
-                "/floor3/tiles/wall_white_peeling_paint.png",
-                "/floor3/tiles/wall_white_water_leak.png",
-                "/floor3/tiles/wall_white_broken_studs.png",
-                "/floor3/tiles/wall_white_clock.png",
-                "/floor3/tiles/wall_white_whiteboard.png",
-                "/floor3/tiles/wall_white_fluorescent.png"
+                "/floors/floor3/tiles/wall_white_hvac_grille.png",
+                "/floors/floor3/tiles/wall_white_light_switch.png",
+                "/floors/floor3/tiles/wall_white_outlet_rj45.png",
+                "/floors/floor3/tiles/wall_white_soot_outlet.png",
+                "/floors/floor3/tiles/wall_white_thermostat_badge.png",
+                "/floors/floor3/tiles/wall_white_seam_rail.png",
+                "/floors/floor3/tiles/wall_white_peeling_paint.png",
+                "/floors/floor3/tiles/wall_white_water_leak.png",
+                "/floors/floor3/tiles/wall_white_broken_studs.png",
+                "/floors/floor3/tiles/wall_white_clock.png",
+                "/floors/floor3/tiles/wall_white_whiteboard.png",
+                "/floors/floor3/tiles/wall_white_fluorescent.png"
         };
         int detailSlots = room.getRoomSize() == Room.RoomSize.BIG ? 8 : 4;
         for (int i = 0; i < detailSlots; i++) {
@@ -1087,7 +1087,7 @@ public final class RoomTemplate {
 
         for (int tx = minTileX; tx <= maxTileX; tx++) {
             int distance = Math.abs(tx - preferredTileX);
-            RoomDecal note = new RoomDecal("/floor3/props_addon/prop_whiteboard_notes.png",
+            RoomDecal note = new RoomDecal("/floors/floor3/props_addon/prop_whiteboard_notes.png",
                     tx * Room.TILE_SIZE, boardY, 64, 44, 0, false, 1.0f, "boss1");
             if (distance < bestDistance && canPlaceWallDecal(room, note)) {
                 bestPosition = note;
@@ -1103,7 +1103,7 @@ public final class RoomTemplate {
         int floorMaxX = room.getWidth() - room.getPadX() - 3;
         int floorMinY = room.getPadY() + 4;
 
-        RoomProp plant = new RoomProp("/floor3/props_addon/prop_potted_dead_plant.png",
+        RoomProp plant = new RoomProp("/floors/floor3/props_addon/prop_potted_dead_plant.png",
                 (floorMinX + 2) * Room.TILE_SIZE,
                 (floorMinY + 2) * Room.TILE_SIZE,
                 24, 34, true);
@@ -1112,7 +1112,7 @@ public final class RoomTemplate {
         }
 
         if (rand.nextBoolean()) {
-            RoomProp cooler = new RoomProp("/floor3/props_addon/prop_water_cooler_intact.png",
+            RoomProp cooler = new RoomProp("/floors/floor3/props_addon/prop_water_cooler_intact.png",
                     (floorMaxX - 2) * Room.TILE_SIZE,
                     (floorMinY + 2) * Room.TILE_SIZE,
                     19, 54, true);
@@ -1126,32 +1126,32 @@ public final class RoomTemplate {
         int px = tx * Room.TILE_SIZE;
         int py = ty * Room.TILE_SIZE;
         return switch (token) {
-            case 'D' -> new RoomProp("/floor3/props/desk_wood_front.png", px - 10, py - 4, 66, 44, true);
+            case 'D' -> new RoomProp("/floors/floor3/props/desk_wood_front.png", px - 10, py - 4, 66, 44, true);
             case 'C' -> rand.nextBoolean()
-                    ? new RoomProp("/floor3/props/cabinet_tall_4drawer.png", px + 2, py - 18, 27, 60, true)
-                    : new RoomProp("/floor3/props/cabinet_short_2drawer.png", px + 1, py - 4, 25, 33, true);
-            case 'H' -> new RoomProp("/floor3/props_addon/prop_cubicle_partition_h.png", px - 10, py - 4, 64, 43, true);
-            case 'V' -> new RoomProp("/floor3/props_addon/prop_cubicle_partition_v.png", px + 2, py - 18, 28, 56, true);
-            case 'B' -> new RoomProp("/floor3/props_addon/prop_cardboard_boxes_stacked.png", px - 4, py - 4, 35, 32, true);
-            case 'S' -> new RoomProp("/floor3/props_addon/prop_cardboard_box_single.png", px + 2, py + 2, 28, 28, true);
-            case 'X' -> new RoomProp("/floor3/props_addon/prop_office_printer_copier.png", px - 7, py - 9, 46, 41, true);
-            case 'W' -> new RoomProp("/floor3/props_addon/prop_water_cooler_intact.png", px + 4, py - 16, 19, 54, true);
-            case 'K' -> new RoomProp("/floor3/props_addon/prop_water_cooler_knocked.png", px - 7, py + 2, 46, 29, true);
+                    ? new RoomProp("/floors/floor3/props/cabinet_tall_4drawer.png", px + 2, py - 18, 27, 60, true)
+                    : new RoomProp("/floors/floor3/props/cabinet_short_2drawer.png", px + 1, py - 4, 25, 33, true);
+            case 'H' -> new RoomProp("/floors/floor3/props_addon/prop_cubicle_partition_h.png", px - 10, py - 4, 64, 43, true);
+            case 'V' -> new RoomProp("/floors/floor3/props_addon/prop_cubicle_partition_v.png", px + 2, py - 18, 28, 56, true);
+            case 'B' -> new RoomProp("/floors/floor3/props_addon/prop_cardboard_boxes_stacked.png", px - 4, py - 4, 35, 32, true);
+            case 'S' -> new RoomProp("/floors/floor3/props_addon/prop_cardboard_box_single.png", px + 2, py + 2, 28, 28, true);
+            case 'X' -> new RoomProp("/floors/floor3/props_addon/prop_office_printer_copier.png", px - 7, py - 9, 46, 41, true);
+            case 'W' -> new RoomProp("/floors/floor3/props_addon/prop_water_cooler_intact.png", px + 4, py - 16, 19, 54, true);
+            case 'K' -> new RoomProp("/floors/floor3/props_addon/prop_water_cooler_knocked.png", px - 7, py + 2, 46, 29, true);
             case 'M' -> {
                 int roll = rand.nextInt(10);
                 String sprite = roll < 5
-                        ? "/floor3/props_addon/prop_vending_machine_flicker.gif"
+                        ? "/floors/floor3/props_addon/prop_vending_machine_flicker.gif"
                         : (roll < 8
-                                ? "/floor3/props_addon/prop_vending_machine_on.png"
-                                : "/floor3/props_addon/prop_vending_machine_off.png");
+                                ? "/floors/floor3/props_addon/prop_vending_machine_on.png"
+                                : "/floors/floor3/props_addon/prop_vending_machine_off.png");
                 yield new RoomProp(sprite, px - 3, py - 20, 48, 71, true);
             }
             case 'G' -> {
                 int roll = rand.nextInt(3);
                 String sprite = switch (roll) {
-                    case 0 -> "/floor3/props/trash_can_overflowing.png";
-                    case 1 -> "/floor3/props/trash_can_empty.png";
-                    default -> "/floor3/props_addon/trash_can_tipped_empty.png";
+                    case 0 -> "/floors/floor3/props/trash_can_overflowing.png";
+                    case 1 -> "/floors/floor3/props/trash_can_empty.png";
+                    default -> "/floors/floor3/props_addon/trash_can_tipped_empty.png";
                 };
                 int w = sprite.contains("tipped") ? 28 : 22;
                 int h = sprite.contains("tipped") ? 24 : 28;
@@ -1167,8 +1167,8 @@ public final class RoomTemplate {
     private static void addPairedDeskDressing(Room room, RoomProp desk, boolean facingFront, Random rand) {
         if (rand.nextInt(10) < 7) {
             String chairSprite = facingFront
-                    ? "/floor3/props/chair_swivel_front.png"
-                    : "/floor3/props/chair_swivel_rear.png";
+                    ? "/floors/floor3/props/chair_swivel_front.png"
+                    : "/floors/floor3/props/chair_swivel_rear.png";
             int chairX = desk.x() + (desk.width() - 22) / 2;
             int chairY = facingFront ? (desk.y() - 18) : (desk.y() + desk.height() - 6);
             RoomProp chair = new RoomProp(chairSprite, chairX, chairY, 22, 30, false);
@@ -1179,8 +1179,8 @@ public final class RoomTemplate {
         if (rand.nextInt(10) < 4) {
             boolean useCrt = rand.nextBoolean();
             String techSprite = useCrt
-                    ? "/floor3/props/monitor_crt_phosphor.png"
-                    : "/floor3/props/pc_tower_cables.png";
+                    ? "/floors/floor3/props/monitor_crt_phosphor.png"
+                    : "/floors/floor3/props/pc_tower_cables.png";
             int w = useCrt ? 22 : 20;
             int h = useCrt ? 24 : 26;
             int sideX = rand.nextBoolean() ? (desk.x() + desk.width() + 2) : (desk.x() - w - 2);
@@ -1203,10 +1203,10 @@ public final class RoomTemplate {
 
         // 1. Non-blocking office floor clutter (documents, coffee spill, wet floor sign, shattered glass)
         String[] floorSprites = {
-                "/floor3/props/clutter_scattered_documents.png",
-                "/floor3/props/clutter_shattered_glass.png",
-                "/floor3/props_addon/prop_coffee_mug_spill.png",
-                "/floor3/props_addon/prop_wet_floor_sign.png"
+                "/floors/floor3/props/clutter_scattered_documents.png",
+                "/floors/floor3/props/clutter_shattered_glass.png",
+                "/floors/floor3/props_addon/prop_coffee_mug_spill.png",
+                "/floors/floor3/props_addon/prop_wet_floor_sign.png"
         };
 
         int decalCount = room.getRoomSize() == Room.RoomSize.BIG ? 10 : 6;
@@ -1228,16 +1228,16 @@ public final class RoomTemplate {
         int northTopY = (room.getPadY() + 1) * ts;
         int northMidY = (room.getPadY() + 2) * ts;
         String[] wallAccents = {
-                "/floor3/props_addon/prop_whiteboard_notes.png",
-                "/floor3/props_addon/prop_wall_clock_frozen.png",
+                "/floors/floor3/props_addon/prop_whiteboard_notes.png",
+                "/floors/floor3/props_addon/prop_wall_clock_frozen.png",
                 (isBoss || rand.nextInt(5) == 0)
-                        ? "/floor3/props_addon/prop_wall_clock_melting.png"
-                        : "/floor3/props_addon/prop_wall_clock_frozen.png",
+                        ? "/floors/floor3/props_addon/prop_wall_clock_melting.png"
+                        : "/floors/floor3/props_addon/prop_wall_clock_frozen.png",
                 (isBoss || nearBoss)
-                        ? "/floor3/props_addon/prop_exit_sign_red.png"
-                        : "/floor3/props_addon/prop_exit_sign_green.png",
-                "/floor3/props_addon/prop_hanging_wires_a.png",
-                "/floor3/props_addon/prop_hanging_wires_b.png"
+                        ? "/floors/floor3/props_addon/prop_exit_sign_red.png"
+                        : "/floors/floor3/props_addon/prop_exit_sign_green.png",
+                "/floors/floor3/props_addon/prop_hanging_wires_a.png",
+                "/floors/floor3/props_addon/prop_hanging_wires_b.png"
         };
 
         int accentCount = room.getRoomSize() == Room.RoomSize.BIG ? 6 : 3;

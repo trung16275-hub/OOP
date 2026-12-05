@@ -11,7 +11,7 @@ import model.weapon.Weapon;
 public record KevlarArmorPickup(RoomProp prop, int amount) implements Pickup {
     public static final int ARMOR_AMOUNT = 25;
     public static final String DISPLAY_NAME = "Kevlar Armor";
-    public static final String SPRITE_PATH = "/pickups/pickup_kevlar_armor.png";
+    public static final String SPRITE_PATH = "/pickups/consumables/pickup_kevlar_armor.png";
 
     public KevlarArmorPickup {
         if (amount <= 0) {

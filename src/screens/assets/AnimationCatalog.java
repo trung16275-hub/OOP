@@ -13,9 +13,9 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Properties;
 
-/** Loads sprite animations from assets/animations.properties. */
+/** Loads sprite animations from assets/config/animations.properties. */
 public final class AnimationCatalog {
-    private static final String MANIFEST_NAME = "animations.properties";
+    private static final String MANIFEST_NAME = "config/animations.properties";
     private static final AnimationCatalog INSTANCE = new AnimationCatalog();
 
     private final Map<String, BufferedImage[]> animations = new HashMap<>();

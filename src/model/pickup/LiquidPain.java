@@ -10,7 +10,7 @@ import model.weapon.Weapon;
 
 public record LiquidPain(RoomProp prop) implements Pickup {
     public static final String DISPLAY_NAME = "Liquid Pain";
-    public static final String SPRITE_PATH = "/pickups/buff_liquid_pain.png";
+    public static final String SPRITE_PATH = "/pickups/consumables/buff_liquid_pain.png";
     public static final int HP_COST = 15;
     public static final double DAMAGE_TAKEN_MULTIPLIER = 0.70;
     public static final long BUFF_DURATION_NANOS = 60_000_000_000L;

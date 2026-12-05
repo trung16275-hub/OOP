@@ -221,8 +221,8 @@ public final class AudioTest {
 
             spy.clear();
             ContainerPickup container = new ContainerPickup(
-                    new RoomProp("/pickups/pickup_kevlar_armor.png", 0, 0, 32, 32, false),
-                    "/pickups/pickup_kevlar_armor.png",
+                    new RoomProp("/pickups/consumables/pickup_kevlar_armor.png", 0, 0, 32, 32, false),
+                    "/pickups/consumables/pickup_kevlar_armor.png",
                     new KevlarArmorPickup(0, 0)
             );
             container.collect(player, weapons);
@@ -233,7 +233,7 @@ public final class AudioTest {
             assert spy.played.contains(SoundId.INTERACT_NOTE_OPEN) : "Expected INTERACT_NOTE_OPEN";
 
             spy.clear();
-            new FirearmPickup(new RoomProp("/pickups/ammor.png", 0, 0, 32, 32, false), new Pistol(true))
+            new FirearmPickup(new RoomProp("/pickups/ammo/ammor.png", 0, 0, 32, 32, false), new Pistol(true))
                     .collect(player, weapons);
             assert spy.played.contains(SoundId.WEAPON_SWAP) : "Expected WEAPON_SWAP";
 

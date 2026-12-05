@@ -15,7 +15,7 @@ import java.awt.image.BufferedImage;
 import javax.swing.*;
 
 public class IntroPanel extends JPanel {
-    private static final String INTRO_IMAGE_PATH = "/introoutro/game_intro_panel.png";
+    private static final String INTRO_IMAGE_PATH = "/ui/screens/game_intro_panel.png";
     private static final double REF_IMAGE_WIDTH = 2754.0;
     private static final double REF_IMAGE_HEIGHT = 1536.0;
 

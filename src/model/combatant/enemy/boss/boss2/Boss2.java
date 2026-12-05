@@ -685,7 +685,7 @@ public class Boss2 extends Boss implements BossEncounterMember {
         int propH = 18;
         Point spot = room.findDropPosition(source.getCenterX(), source.getCenterY(), propW, propH, true);
         return List.of(new FirearmPickup(
-                new RoomProp("/pickups/weapon/item_ak47.png", spot.x, spot.y, propW, propH, false),
+                new RoomProp("/pickups/weapons/item_ak47.png", spot.x, spot.y, propW, propH, false),
                 new Ak47(true)
         ));
     }

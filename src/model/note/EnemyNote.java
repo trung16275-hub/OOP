@@ -16,7 +16,7 @@ import java.util.Set;
  * Immutable lore/dossier note loaded from {@code enemy_notes.properties}.
  */
 public record EnemyNote(String title, String body, String imagePath) {
-    private static final String FILE_NAME = "enemy_notes.properties";
+    private static final String FILE_NAME = "config/enemy_notes.properties";
     private static final String TITLE_SUFFIX = ".title";
     private static final String BODY_SUFFIX = ".body";
     private static final String IMAGE_SUFFIX = ".image";

@@ -39,7 +39,7 @@ public final class StartingLoadout {
     public static Pickup createBatPickup(Player player) {
         int x = (int) player.getX() + BAT_OFFSET_X;
         int y = (int) player.getY() + BAT_OFFSET_Y;
-        return new WeaponPickup(x, y, "/pickups/weapon/item_baseball_bat.png", new Bat());
+        return new WeaponPickup(x, y, "/pickups/weapons/item_baseball_bat.png", new Bat());
     }
 
     public static Pickup createFloorAmmoPickup(Player player, AmmoPickup.Kind kind) {
