@@ -111,6 +111,11 @@ public class GameRenderer {
         entityRenderer.renderEnemyProjectiles(g2, enemyProjectiles);
         roomRenderer.renderForegroundLowerWalls(g2, room, camX, camY);
         floorMechanicRenderer.renderSteamHazards(g2, room);
+        Color dullerAmbient = floorMechanicRenderer.getDullerAmbient(worldMap, room);
+        boolean dullerBlackout = Color.BLACK.equals(dullerAmbient);
+        if (dullerBlackout) {
+            telegraphRenderer.render(g2, room, player);
+        }
         g2.translate(camX, camY);
 
         // 3. Screen-space lighting & blackout pass
@@ -119,9 +124,12 @@ public class GameRenderer {
         // 4. World-space overlays rendered above lighting (Smilers, telegraphs, exit terminal, debug)
         g2.translate(-camX, -camY);
         floorMechanicRenderer.renderDarknessOverlays(g2, worldMap, room, player, camX, camY, blackout);
-        telegraphRenderer.render(g2, room, player);
+        if (!dullerBlackout) {
+            telegraphRenderer.render(g2, room, player);
+        }
+        telegraphRenderer.renderDullerStruggle(g2, room, player);
         floorMechanicRenderer.renderExperimentOverlays(g2, worldMap, room);
-        debugRenderer.render(g2, room, player, camX, camY, blackout);
+        debugRenderer.render(g2, room, player, camX, camY, blackout || dullerBlackout);
         g2.translate(camX, camY);
     }
 

@@ -9,6 +9,8 @@ import java.util.function.Consumer;
 
 // File: src/enemy/Enemy.java
 public abstract class Enemy extends Combatant {
+    private boolean deathStarted;
+    private long deathStartNanos;
     private long stunEndsAtNanos = System.nanoTime();
 
     public void stun(long durationNanos) {
@@ -178,6 +180,67 @@ public abstract class Enemy extends Combatant {
     }
 
     move(dirX, dirY, room);
+    }
+
+    protected final boolean moveAndTrack(double dx, double dy, Room room) {
+        double oldX = getX();
+        double oldY = getY();
+        move(dx, dy, room);
+        return Math.hypot(getX() - oldX, getY() - oldY) > 0.05;
+    }
+
+    /**
+     * Chases {@code player} inside {@code room} and returns {@code true} if the enemy actually translated.
+     */
+    protected final boolean chaseAndTrack(Player player, Room room) {
+        double oldX = getX();
+        double oldY = getY();
+        chase(player, room);
+        return Math.hypot(getX() - oldX, getY() - oldY) > 0.05;
+    }
+
+    /** Marks the start of the enemy's death animation if not yet started. */
+    protected final void startDeathAnimation() {
+        if (!deathStarted) {
+            deathStarted = true;
+            deathStartNanos = System.nanoTime();
+        }
+    }
+
+    protected final boolean isDeathStarted() {
+        return deathStarted;
+    }
+
+    protected final long getDeathStartNanos() {
+        return deathStartNanos;
+    }
+
+    /** Resolves a clamped death-animation frame index from the recorded death timestamp. */
+    protected final int resolveDeathFrameIndex(int frameCount, int frameDurationMs) {
+        if (frameCount <= 1) {
+            return 0;
+        }
+        startDeathAnimation();
+        long elapsedMs = Math.max(0L, (System.nanoTime() - deathStartNanos) / 1_000_000L);
+        int frame = (int) (elapsedMs / Math.max(1, frameDurationMs));
+        return Math.min(frame, frameCount - 1);
+    }
+
+    /**
+     * Returns whether this dead enemy's death animation has completed. When {@code autoStartIfMissing}
+     * is {@code true}, starts the timer lazily if death happened without calling {@link #startDeathAnimation()}.
+     */
+    protected final boolean isDeathAnimationFinished(long totalDurationNanos, boolean autoStartIfMissing) {
+        if (!isDead()) {
+            return false;
+        }
+        if (!deathStarted) {
+            if (!autoStartIfMissing) {
+                return true;
+            }
+            startDeathAnimation();
+        }
+        return System.nanoTime() - deathStartNanos >= totalDurationNanos;
     }
 
     // Trả về tên bộ sprite trong assets/animations.properties (mặc định null nếu chưa có ảnh)

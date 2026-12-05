@@ -13,6 +13,11 @@ public final class Floor3KeyPickup extends KeyPickup {
     }
 
     @Override
+    public String prompt() {
+        return "Chìa Khoá Lối Ra";
+    }
+
+    @Override
     protected boolean canCollect() {
         return !(world.getMechanic() instanceof ExperimentController experiment) || experiment.tryCarryKey();
     }

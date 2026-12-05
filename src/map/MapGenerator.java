@@ -24,8 +24,10 @@ import model.pickup.key.Floor2KeyPickup;
 import model.pickup.key.Floor3KeyPickup;
 import model.pickup.NotePickup;
 import model.pickup.AntidotePickup;
+import model.pickup.WeaponPickup;
 import model.player.Player;
 import model.prop.RoomProp;
+import model.weapon.AlmondWater;
 import model.weapon.firearm.Pistol;
 import screens.lighting.LightSource;
 
@@ -39,7 +41,7 @@ import java.util.Queue;
  * Tạo ra chuỗi phòng liên kết trên lưới 9x9, xác định phòng Boss, Shop và đặt cửa đối xứng.
  */
 public class MapGenerator {
-    private static final boolean START_WITH_BOSS_ROOMS_UNLOCKED = true;
+    private static final boolean SPAWN_FLOOR_3_CREEPS = false;
     private static final List<String> EXPERIMENT_NOTE_IDS = List.of(
             "experiment_1", "experiment_2", "experiment_3", "experiment_4", "experiment_5");
     private final Random rand;
@@ -155,10 +157,25 @@ public class MapGenerator {
             placeFloor2Pickups(map, normalRooms);
             placeSteamHazards(map);
         }
-        if (START_WITH_BOSS_ROOMS_UNLOCKED) {
-            map.unlockBossRoom();
-        }
+        placeAlmondWater(map);
         return map;
+    }
+
+    private void placeAlmondWater(WorldMap map) {
+        List<Room> candidates = new ArrayList<>();
+        for (Room room : map.getRooms()) {
+            if (room.getRoomType() == Room.RoomType.NORMAL) candidates.add(room);
+        }
+        Collections.shuffle(candidates, rand);
+        for (Room room : candidates) {
+            List<Point> spots = room.findFloorPickupSpots();
+            if (spots.isEmpty()) continue;
+            Point spot = spots.get(rand.nextInt(spots.size()));
+            int uses = map.getTheme() == FloorTheme.LEVEL_0_LOBBY ? 3 : 1;
+            room.getPickups().add(new WeaponPickup(spot.x, spot.y, AlmondWater.SPRITE_PATH,
+                    new AlmondWater(uses)));
+            return;
+        }
     }
 
     private void placeFloorKeys(WorldMap map) {
@@ -393,7 +410,7 @@ public class MapGenerator {
         exitRoom.setCleared(true);
         map.addRoom(exitX, exitY, exitRoom);
         map.addRoom(exitX + direction.getDx(), exitY + direction.getDy(),
-                new Room(Room.RoomSize.BIG, Room.RoomType.BOSS));
+                new Room(Room.RoomSize.SCREEN, Room.RoomType.BOSS));
         return exitRoom;
     }
 
@@ -480,7 +497,8 @@ public class MapGenerator {
                         int offset;
 
                         if ((r.getRoomType() == Room.RoomType.SPAWN && neighbor == exitRoom)
-                                || (r == exitRoom && neighbor.getRoomType() == Room.RoomType.SPAWN)) {
+                                || (r == exitRoom && neighbor.getRoomType() == Room.RoomType.SPAWN)
+                                || (exitRoom != null && r.getRoomType() == Room.RoomType.BOSS)) {
                             offset = r.getWidth() / 2;
                         } else if (dir == Direction.NORTH || dir == Direction.SOUTH) {
                             int minX = r.getPadX() + 3;
@@ -529,13 +547,18 @@ private void populateEnemies(WorldMap map, int floorLevel) {
             Point bossSpawnPoint = r.getCenterSpawnPosition(
                     boss.getWidth(), boss.getHeight()
             );
+            if (floorLevel == 3) {
+                // The entrance is on the south wall. Start Duller in the open north lane.
+                bossSpawnPoint.y = (r.getPadY() + 6) * Room.TILE_SIZE + Room.TILE_SIZE / 4;
+            }
             boss.setX(bossSpawnPoint.x);
             boss.setY(bossSpawnPoint.y);
 
             r.addEnemy(boss);
             r.setCleared(false);
 
-        } else if (r.getRoomType() == Room.RoomType.NORMAL) {
+        } else if (r.getRoomType() == Room.RoomType.NORMAL
+                && (floorLevel != 3 || SPAWN_FLOOR_3_CREEPS)) {
             Enemy creep = switch (floorLevel) {
                 case 2 -> switch (creepSpawned) {
                     case 0 -> new Wretch();
@@ -594,7 +617,10 @@ private void populateEnemies(WorldMap map, int floorLevel) {
     private void populateLights(WorldMap map) {
         FloorTheme theme = map.getTheme();
         for (Room r : map.getRooms()) {
-            if (theme == FloorTheme.LEVEL_3_OFFICE && r.getRoomType() == Room.RoomType.SPAWN) continue;
+            if (theme == FloorTheme.LEVEL_3_OFFICE
+                    && (r.getRoomType() == Room.RoomType.SPAWN || r.getRoomType() == Room.RoomType.BOSS)) {
+                continue;
+            }
             int innerLeftPx = (r.getPadX() + 2) * Room.TILE_SIZE;
             int innerWidthPx = (r.getWidth() - (r.getPadX() + 2) * 2) * Room.TILE_SIZE;
             int wallY = (r.getPadY() + 2) * Room.TILE_SIZE;

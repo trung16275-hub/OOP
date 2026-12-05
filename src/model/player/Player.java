@@ -50,6 +50,7 @@ public class Player extends Combatant {
     private long dashEndTime;
     private long nextDashAvailableTime;
     private long nextAlmondWaterThrowNanos;
+    private long nextAcidDamageNanos;
     private double dashDirectionX;
     private double dashDirectionY;
     private double aimX = 1;
@@ -332,6 +333,15 @@ public class Player extends Combatant {
 
     public MovementEffects getMovementEffects() {
         return movementEffects;
+    }
+
+    public boolean tryConsumeAcidDamageCooldown(long intervalNanos) {
+        long now = System.nanoTime();
+        if (nextAcidDamageNanos != 0 && now - nextAcidDamageNanos < 0) {
+            return false;
+        }
+        nextAcidDamageNanos = now + intervalNanos;
+        return true;
     }
 
     public int stashAmmo(AmmoPickup.Kind kind, int rounds) {

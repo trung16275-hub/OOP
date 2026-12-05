@@ -33,7 +33,7 @@ public final class Floor1KeyPickup extends KeyPickup {
     }
 
     @Override
-    public String prompt() { return "Nhặt thẻ khóa"; }
+    public String prompt() { return "Thẻ khóa"; }
 
     @Override
     protected void onCollected(Player player) {

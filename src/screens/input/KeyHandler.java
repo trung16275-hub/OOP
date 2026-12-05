@@ -8,7 +8,7 @@ public class KeyHandler implements KeyListener {
     public boolean upPressed, downPressed, rightPressed, leftPressed;
     public boolean spacePressed;
     private boolean dashDown;
-    private boolean dashPressed;
+    private final AtomicInteger dashPresses = new AtomicInteger();
     private final AtomicInteger weaponSlotPressed = new AtomicInteger();
     private final boolean[] weaponSlotDown = new boolean[3];
     private final AtomicBoolean almondWaterPressed = new AtomicBoolean();
@@ -47,10 +47,8 @@ public class KeyHandler implements KeyListener {
         return pressed;
     }
 
-    public boolean consumeDashPress() {
-        boolean pressed = dashPressed;
-        dashPressed = false;
-        return pressed;
+    public int consumeDashPresses() {
+        return dashPresses.getAndSet(0);
     }
 
     @Override
@@ -64,7 +62,7 @@ public class KeyHandler implements KeyListener {
         if (code == KeyEvent.VK_SPACE) spacePressed = true;
         if (code == KeyEvent.VK_Q && !dashDown) {
             dashDown = true;
-            dashPressed = true;
+            dashPresses.incrementAndGet();
         }
         int slot = code - KeyEvent.VK_1;
         if (slot >= 0 && slot < weaponSlotDown.length && !weaponSlotDown[slot]) {

@@ -20,6 +20,9 @@ public interface FloorMechanic {
     /** Advances floor-level timers, hazards, and environmental cycles. */
     default void update(WorldMap world, Player player, double seconds) {}
 
+    /** Called after placing the player in a newly entered room. */
+    default void onRoomEntered(Room room, Player player) {}
+
     /** Checks immediate floor-lethal state transitions after movement or knockback. */
     default boolean checkImmediateDanger(WorldMap world, Room room, Player player) {
         return false;

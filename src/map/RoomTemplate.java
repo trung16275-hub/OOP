@@ -231,27 +231,6 @@ public final class RoomTemplate {
             }
     };
 
-    private static final String[] BOSS_OFFICE_ARENA = {
-            "........................................",
-            "..C..................................C..",
-            "..B..................................X..",
-            "........................................",
-            ".......HH......................HH.......",
-            ".......D........................D.......",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            "........................................",
-            ".......D........................D.......",
-            ".......HH......................HH.......",
-            "........................................",
-            "..K..................................M..",
-            "..C..................................C..",
-            "........................................"
-    };
-
     private RoomTemplate() {}
 
     // =========================================================================
@@ -850,20 +829,20 @@ public final class RoomTemplate {
             applySpecimenRoomLayout(room);
             return pickupAnchors;
         }
+        if (type == Room.RoomType.BOSS) {
+            placeDullerRoomPillars(room);
+            return pickupAnchors;
+        }
 
         paintFloor3TilesAndWalls(room, rand, worldMap);
         String[] pattern;
-        boolean allowMirror = true;
-        if (type == Room.RoomType.BOSS) {
-            pattern = BOSS_OFFICE_ARENA;
-            allowMirror = false;
-        } else if (room.getRoomSize() == Room.RoomSize.SMALL) {
+        if (room.getRoomSize() == Room.RoomSize.SMALL) {
             pattern = FLOOR3_SMALL_TEMPLATES[rand.nextInt(FLOOR3_SMALL_TEMPLATES.length)];
         } else {
             pattern = FLOOR3_SCREEN_TEMPLATES[rand.nextInt(FLOOR3_SCREEN_TEMPLATES.length)];
         }
 
-        applyPatternToRoom(room, pattern, allowMirror, rand, pickupAnchors, (ch, tx, ty) -> {
+        applyPatternToRoom(room, pattern, true, rand, pickupAnchors, (ch, tx, ty) -> {
             RoomProp prop = createFloor3Prop(ch, tx, ty, rand);
             if (prop != null && canPlaceSolidProp(room, prop)) {
                 room.addProp(prop);
@@ -882,6 +861,17 @@ public final class RoomTemplate {
 
         addOfficeClutter(room, rand, worldMap);
         return pickupAnchors;
+    }
+
+    private static void placeDullerRoomPillars(Room room) {
+        // Leave three full walkable tiles between the columns and the north/south walls.
+        for (int x : new int[]{7, room.getWidth() - 8}) {
+            for (int y : new int[]{7, room.getHeight() - 6}) {
+                room.setTile(x, y, TileType.WALL);
+                room.addPillarCenter(x * Room.TILE_SIZE + Room.TILE_SIZE / 2,
+                        y * Room.TILE_SIZE + Room.TILE_SIZE / 2);
+            }
+        }
     }
 
     private static void paintFloor3TilesAndWalls(Room room, Random rand, WorldMap worldMap) {

@@ -9,12 +9,13 @@ import model.player.Player;
 
 /**
  * Manages Floor 2 ("Pipe Dreams") environmental hazards: passive infection progression,
- * max-infection slow/damage, and room steam-vent cycles with screen-blur recovery.
+ * stepped infection slowdown, max-infection damage, and room steam-vent cycles with screen-blur recovery.
  */
 public final class PipeDreamMechanic implements FloorMechanic {
     private static final double INFECTION_INTERVAL_SECONDS = 2.0;
     private static final int MAX_INFECTION_DAMAGE = 5;
-    private static final double MAX_INFECTION_SLOW_MULTIPLIER = 0.65;
+    private static final int INFECTION_SLOW_STEP = 10;
+    private static final double SLOW_PER_INFECTION_STEP = 0.035;
     private static final long SLOW_REFRESH_NANOS = 500_000_000L;
     private static final int MAX_CATCHUP_TICKS = 100;
     private static final double STEAM_SCREEN_RECOVERY_SECONDS = 3.0;
@@ -48,8 +49,6 @@ public final class PipeDreamMechanic implements FloorMechanic {
     }
 
     private void updateInfection(Player player, double seconds) {
-        applyMaxInfectionSlow(player);
-
         // Advances by time spent on the floor, even when standing still or reading notes.
         infectionElapsed += seconds;
         int ticks = 0;
@@ -68,13 +67,14 @@ public final class PipeDreamMechanic implements FloorMechanic {
         if (ticks == MAX_CATCHUP_TICKS) {
             infectionElapsed = 0;
         }
-        applyMaxInfectionSlow(player);
+        applyInfectionSlow(player);
     }
 
-    private static void applyMaxInfectionSlow(Player player) {
-        if (player.getInfection() >= 100 && !player.isDead()) {
+    private static void applyInfectionSlow(Player player) {
+        int steps = player.getInfection() / INFECTION_SLOW_STEP;
+        if (steps > 0 && !player.isDead()) {
             player.getMovementEffects().applySlow(
-                    INFECTION_SLOW_SOURCE, MAX_INFECTION_SLOW_MULTIPLIER, SLOW_REFRESH_NANOS);
+                    INFECTION_SLOW_SOURCE, 1.0 - steps * SLOW_PER_INFECTION_STEP, SLOW_REFRESH_NANOS);
         } else {
             player.getMovementEffects().removeSlow(INFECTION_SLOW_SOURCE);
         }

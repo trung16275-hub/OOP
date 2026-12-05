@@ -12,12 +12,12 @@ public record AntidotePickup(RoomProp prop) implements Pickup {
     public static final int INFECTION_REDUCTION = 40;
 
     public AntidotePickup(int x, int y) {
-        this(new RoomProp("/pickups/pickup_almond_water.png", x, y, 24, 26, false));
+        this(new RoomProp("/pickups/weapon/item_antidote.png", x, y, 24, 26, false));
     }
 
     @Override
     public String prompt() {
-        return "Dùng thuốc giải · -" + INFECTION_REDUCTION + "% Infection";
+        return "Dùng thuốc giải · -" + INFECTION_REDUCTION + "% lây nhiễm";
     }
 
     @Override

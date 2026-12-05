@@ -1,10 +1,9 @@
-
 package model.boss.boss2;
 
 import audio.SoundId;
 import audio.SoundService;
-import model.player.Player;
 import model.RoomEffect;
+import model.player.Player;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -22,14 +21,12 @@ public class AcidTrail implements RoomEffect {
     private final double y;
 
     private final long createdAt;
-    private long lastDamageTime;
 
     public AcidTrail(double x, double y) {
         this.x = x;
         this.y = y;
 
         this.createdAt = System.nanoTime();
-        this.lastDamageTime = 0L;
     }
 
     @Override
@@ -37,29 +34,15 @@ public class AcidTrail implements RoomEffect {
         if (player == null || player.isDead() || isExpired()) {
             return;
         }
-        if (!getBounds().intersects(getPlayerBounds(player))) {
+        if (!getBounds().intersects(player.getHurtBounds())) {
             return;
         }
         player.getMovementEffects().applySlow(AcidTrail.class, 0.5, 2_000_000_000L);
 
-        long now = System.nanoTime();
-
-        if (lastDamageTime == 0L ||
-                now - lastDamageTime >= DAMAGE_INTERVAL_NANOS) {
-
-        SoundService.play(SoundId.ENEMY_ACID_SIZZLE);
-        player.takeDamage(DAMAGE_PER_TICK, player.getCenterX() - x, player.getCenterY() - y);
-            lastDamageTime = now;
+        if (player.tryConsumeAcidDamageCooldown(DAMAGE_INTERVAL_NANOS)) {
+            SoundService.play(SoundId.ENEMY_ACID_SIZZLE);
+            player.takeDamage(DAMAGE_PER_TICK, player.getCenterX() - x, player.getCenterY() - y);
         }
-    }
-
-    private Rectangle getPlayerBounds(Player player) {
-        return new Rectangle(
-                (int) Math.floor(player.getX()),
-                (int) Math.floor(player.getY()),
-                player.getWidth(),
-                player.getHeight()
-        );
     }
 
     public Rectangle getBounds() {

@@ -16,7 +16,8 @@ public class LightSource {
     private double worldX;
     private double worldY;
     private final float radius;
-    private final Color tint;
+    private Color tint;
+    private float power = 1f;
     private final float baseIntensity; // 0.0f to 1.0f
     private double angle; // Direction in radians (0 = +X right)
 
@@ -70,8 +71,16 @@ public class LightSource {
     public double getWorldY() { return worldY; }
     public float getRadius() { return radius; }
     public Color getTint() { return tint; }
-    public float getCurrentIntensity() { return currentIntensity; }
+    public float getCurrentIntensity() { return currentIntensity * power; }
     public double getAngle() { return angle; }
+
+    public void setTint(Color tint) {
+        this.tint = tint;
+    }
+
+    public void setPower(float power) {
+        this.power = Math.clamp(power, 0f, 1f);
+    }
 
     public void setPosition(double worldX, double worldY) {
         this.worldX = worldX;

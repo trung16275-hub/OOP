@@ -7,6 +7,7 @@ import map.*;
 import model.Enemy;
 import model.Projectile;
 import model.RoomEffect;
+import model.boss.Boss4;
 import model.floor.FloorMechanic;
 import model.note.EnemyNote;
 import model.pickup.NotePickup;
@@ -27,8 +28,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 public class GamePanel extends JPanel implements Runnable {
-    // Temporary starting floor for playtesting.
-    private static final FloorTheme STARTING_FLOOR = FloorTheme.LEVEL_2_PIPEDREAM;
+    private static final FloorTheme STARTING_FLOOR = FloorTheme.LEVEL_0_LOBBY;
 
     private MainGame mainFrame;
     private Thread gameThread;
@@ -173,7 +173,7 @@ public class GamePanel extends JPanel implements Runnable {
             if (openNote != null) {
                 SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
                 boolean toggleNote = keyH.consumePickupPress();
-                keyH.consumeDashPress();
+                keyH.consumeDashPresses();
                 keyH.consumeWeaponSlotPress();
                 keyH.consumeAlmondWaterPress();
                 keyH.consumeReloadPress();
@@ -244,8 +244,20 @@ public class GamePanel extends JPanel implements Runnable {
             moveY *= 0.7071;
         }
 
-        if (keyH.consumeDashPress()) {
-            player.startDash(moveX, moveY);
+        int dashPresses = keyH.consumeDashPresses();
+        if (dashPresses > 0) {
+            if (player.isGrabbed()) {
+                for (Enemy enemy : room.getEnemies()) {
+                    if (enemy instanceof Boss4 duller && duller.isGrabbingPlayer()) {
+                        for (int i = 0; i < dashPresses && player.isGrabbed(); i++) {
+                            duller.onPlayerStruggle(player);
+                        }
+                        break;
+                    }
+                }
+            } else {
+                player.startDash(moveX, moveY);
+            }
         }
 
         if (player.isDashing()) {
@@ -259,24 +271,20 @@ public class GamePanel extends JPanel implements Runnable {
         player.updateMovement(moveX, moveY, room);
         if (stopForFloorDanger()) return;
         if (keyH.consumePickupPress() && !worldMap.getMechanic().tryInteract(worldMap, player)) {
-            if (worldMap.tryUnlockBossRoom(player.getMovementBounds())) {
-                SoundService.play(SoundId.WORLD_DOOR_UNLOCK);
-            } else {
-                String noteId = room.findNearbyEnemyNote(player.getMovementBounds());
-                if (noteId != null) {
-                    openNote = EnemyNote.find(noteId);
-                    if (openNote != null) {
-                        SoundService.play(SoundId.INTERACT_NOTE_OPEN);
-                        SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
-                        return;
-                    }
+            String noteId = room.findNearbyEnemyNote(player.getMovementBounds());
+            if (noteId != null) {
+                openNote = EnemyNote.find(noteId);
+                if (openNote != null) {
+                    SoundService.play(SoundId.INTERACT_NOTE_OPEN);
+                    SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
+                    return;
                 }
-                if (room.collectNearestPickup(player, weapons) instanceof NotePickup note) {
-                    openNote = EnemyNote.find(note.noteId());
-                    if (openNote != null) {
-                        SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
-                        return;
-                    }
+            }
+            if (room.collectNearestPickup(player, weapons) instanceof NotePickup note) {
+                openNote = EnemyNote.find(note.noteId());
+                if (openNote != null) {
+                    SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
+                    return;
                 }
             }
             if (player.isDead()) {
@@ -333,6 +341,7 @@ public class GamePanel extends JPanel implements Runnable {
                 player.setY(spawnPos.y);
                 player.syncFlashlightPosition();
                 clearRoomProjectilesAndEffects();
+                worldMap.getMechanic().onRoomEntered(room, player);
                 room.getEnemies().forEach(Enemy::onRoomEntered);
                 renderer.triggerRoomTransitionVfx();
                 SoundService.play(SoundId.WORLD_VHS_TRANSITION);

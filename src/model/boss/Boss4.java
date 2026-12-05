@@ -2,11 +2,15 @@ package model.boss;
 
 import audio.SoundId;
 import audio.SoundService;
+import map.Direction;
 import map.Room;
 import map.TileType;
 import model.player.Player;
 
 import java.awt.*;
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.Map;
 
 public class Boss4 extends Boss {
 
@@ -18,6 +22,12 @@ public class Boss4 extends Boss {
     private static final double DEFAULT_HITBOX_RADIUS = 28.0;
     private static final int DEFAULT_WIDTH = 60;
     private static final int DEFAULT_HEIGHT = 90;
+    private static final int DETOUR_STEP = Room.TILE_SIZE / 4;
+    private boolean blackoutPursuit;
+    private boolean blackoutMoving;
+    private final ArrayDeque<Point> blackoutRoute = new ArrayDeque<>();
+    private double blackoutTargetX;
+    private double blackoutTargetY;
 
     public enum State {
         SHADOW_AMBUSH,
@@ -57,8 +67,10 @@ private double wallPerimeterPos = 0.0;
     private boolean isArmActive = false;
     private boolean isGrabbingPlayer = false;
     private int struggleProgress = 0;
-    private static final int STRUGGLE_TO_ESCAPE = 6;
+    private static final int STRUGGLE_TO_ESCAPE = 3;
     private static final int SNATCH_HEAVY_DAMAGE = 45;
+    private static final double SNATCH_EXTENSION_STEP = 0.14;
+    private static final double SNATCH_PULL_SPEED = 1.4;
     private static final long SNATCH_TELEGRAPH_NANOS = 380_000_000L;
     private static final long SNATCH_COOLDOWN_NANOS = 1_800_000_000L;
     private long snatchTelegraphStartTime = 0L;
@@ -102,6 +114,7 @@ private double wallPerimeterPos = 0.0;
 
     public void updateBoss4(Player player, Room room, long now) {
     if (player == null) return;
+    blackoutMoving = false;
 
     if (state == State.DEATH) {
         releasePlayer(player);
@@ -133,6 +146,12 @@ private double wallPerimeterPos = 0.0;
         }
     }
 
+    if (blackoutPursuit && state == State.IN_WALL) {
+        submergedInWall = false;
+        isArmActive = false;
+        state = State.SHADOW_AMBUSH;
+    }
+
     switch (state) {
         case REPELLED:
             handleRepelled(player, room, now);
@@ -147,12 +166,104 @@ private double wallPerimeterPos = 0.0;
             handleWallSnatch(player, room, now);
             break;
         case SHADOW_AMBUSH:
-            handleShadowAmbush(player, room, now);
+            if (blackoutPursuit) {
+                pursueDuringBlackout(player, room, now);
+            } else {
+                handleShadowAmbush(player, room, now);
+            }
             break;
         case DEATH:
             break;
     }
 }
+
+    public void setBlackoutPursuit(boolean enabled) {
+        if (blackoutPursuit != enabled) {
+            blackoutPursuit = enabled;
+            blackoutMoving = false;
+            blackoutRoute.clear();
+            ambushCharge = 0.0;
+            if (state == State.SHADOW_AMBUSH) {
+                isArmActive = false;
+            }
+        }
+    }
+
+    private void pursueDuringBlackout(Player player, Room room, long now) {
+        double x = player.getCenterX();
+        double y = player.getCenterY();
+        if (Math.hypot(x - getCenterX(), y - getCenterY()) <= AMBUSH_LUNGE_RANGE
+                && !hasWallBetween(getCenterX(), getCenterY(), x, y, room)) {
+            blackoutRoute.clear();
+            faceToward(player);
+            if (now >= nextSnatchTime) {
+                startWallSnatch(player, room);
+            }
+            return;
+        }
+
+        if (Math.hypot(x - blackoutTargetX, y - blackoutTargetY) >= Room.TILE_SIZE) {
+            blackoutRoute.clear();
+        }
+        Point waypoint = blackoutRoute.peekFirst();
+        if (waypoint != null && Math.hypot(waypoint.x - getX(), waypoint.y - getY()) < 0.5) {
+            blackoutRoute.removeFirst();
+        }
+        if (blackoutRoute.isEmpty()) {
+            blackoutMoving = stepToward(x - getWidth() / 2.0, y - getHeight() / 2.0, room);
+            if (blackoutMoving || room == null) return;
+            buildBlackoutDetour(room, x, y);
+        }
+        waypoint = blackoutRoute.peekFirst();
+        if (waypoint != null) {
+            blackoutMoving = stepToward(waypoint.x, waypoint.y, room);
+            if (!blackoutMoving) blackoutRoute.clear();
+        }
+    }
+
+    private boolean stepToward(double targetX, double targetY, Room room) {
+        double dx = targetX - getX();
+        double dy = targetY - getY();
+        double distance = Math.hypot(dx, dy);
+        if (distance < 0.5) return false;
+        double scale = Math.min(1.0, getSpeed() / distance);
+        return tryMove(dx * scale, dy * scale, room);
+    }
+
+    private void buildBlackoutDetour(Room room, double targetX, double targetY) {
+        blackoutTargetX = targetX;
+        blackoutTargetY = targetY;
+        Point start = new Point((int) getX(), (int) getY());
+        ArrayDeque<Point> queue = new ArrayDeque<>();
+        Map<Point, Point> parents = new HashMap<>();
+        queue.add(start);
+        parents.put(start, null);
+
+        while (!queue.isEmpty()) {
+            Point current = queue.remove();
+            for (Direction dir : Direction.values()) {
+                Point next = new Point(current.x + dir.getDx() * DETOUR_STEP,
+                        current.y + dir.getDy() * DETOUR_STEP);
+                if (parents.containsKey(next) || next.x < 0 || next.y < 0
+                        || next.x + getWidth() > room.getWidth() * Room.TILE_SIZE
+                        || next.y + getHeight() > room.getHeight() * Room.TILE_SIZE
+                        || !canMoveTo(next.x, next.y, room)) {
+                    continue;
+                }
+                parents.put(next, current);
+                double centerX = next.x + getWidth() / 2.0;
+                double centerY = next.y + getHeight() / 2.0;
+                if (Math.hypot(targetX - centerX, targetY - centerY) <= AMBUSH_LUNGE_RANGE
+                        && !hasWallBetween(centerX, centerY, targetX, targetY, room)) {
+                    for (Point step = next; !step.equals(start); step = parents.get(step)) {
+                        blackoutRoute.addFirst(step);
+                    }
+                    return;
+                }
+                queue.add(next);
+            }
+        }
+    }
 
 private void ejectFromWall(Room room) {
     submergedInWall = false;
@@ -203,44 +314,26 @@ private void ejectFromWall(Room room) {
                 break;
 
             case EXTENDING:
-                armProgress += 0.06; // Tốc độ phóng tay
-                if (armProgress > 1.0) armProgress = 1.0;
-
+                armProgress = Math.min(1.0, armProgress + SNATCH_EXTENSION_STEP);
+                targetX = playerCenterX;
+                targetY = playerCenterY;
                 armEndX = armStartX + (targetX - armStartX) * armProgress;
                 armEndY = armStartY + (targetY - armStartY) * armProgress;
-
-                // Kiểm tra bàn tay có chộp trúng Player không (trong vùng an toàn thì miễn nhiễm)
-                double distToHand = Math.hypot(playerCenterX - armEndX, playerCenterY - armEndY);
-                if (distToHand <= 32.0 && !(now < safeZoneEndTime && isInsideSafeZone(playerCenterX, playerCenterY))) {
-                    isGrabbingPlayer = true;
-                    struggleProgress = 0;
-                    player.setGrabbed(true); // Khóa di chuyển của Player
-                    snatchPhase = SnatchPhase.GRABBED;
-                    SoundService.play(SoundId.BOSS4_GRAB);
-                } else if (armProgress >= 1.0) {
-                    // Chộp hụt -> thu tay về
-                    snatchPhase = SnatchPhase.RETRACTING;
+                if (armProgress >= 1.0) {
+                    if (now < safeZoneEndTime && isInsideSafeZone(playerCenterX, playerCenterY)) {
+                        snatchPhase = SnatchPhase.RETRACTING;
+                    } else {
+                        isGrabbingPlayer = true;
+                        struggleProgress = 0;
+                        player.setGrabbed(true);
+                        snatchPhase = SnatchPhase.GRABBED;
+                        SoundService.play(SoundId.BOSS4_GRAB);
+                    }
                 }
                 break;
 
             case GRABBED:
-                // Kéo Player dần về phía bức tường (armStartX, armStartY)
-                double dx = armStartX - playerCenterX;
-                double dy = armStartY - playerCenterY;
-                double dist = Math.hypot(dx, dy);
-
-                if (dist > 25.0) {
-                    double pullSpeed = 2.8;
-                    player.setX(player.getX() + (dx / dist) * pullSpeed);
-                    player.setY(player.getY() + (dy / dist) * pullSpeed);
-                    armEndX = player.getX() + player.getWidth() / 2.0;
-                    armEndY = player.getY() + player.getHeight() / 2.0;
-                } else {
-                    // Kéo hết quãng đường -> gây sát thương lớn và thả ra
-        player.takeDamage(SNATCH_HEAVY_DAMAGE, this);
-                    releasePlayer(player);
-                    snatchPhase = SnatchPhase.RETRACTING;
-                }
+                updateGrab(player, room);
                 break;
 
             case RETRACTING:
@@ -260,6 +353,25 @@ private void ejectFromWall(Room room) {
                     armEndY = armStartY + (armEndY - armStartY) * armProgress;
                 }
                 break;
+        }
+    }
+
+    private void updateGrab(Player player, Room room) {
+        if (!isWithinHitbox(player)) {
+            double dx = getCenterX() - player.getCenterX();
+            double dy = getCenterY() - player.getCenterY();
+            double distance = Math.hypot(dx, dy);
+            if (distance > 0 && player.getSpeed() > 0 && room != null) {
+                double step = Math.min(SNATCH_PULL_SPEED, distance) / (distance * player.getSpeed());
+                player.move(dx * step, dy * step, room);
+            }
+        }
+        armEndX = player.getCenterX();
+        armEndY = player.getCenterY();
+        if (isWithinHitbox(player)) {
+            player.takeDamage(SNATCH_HEAVY_DAMAGE, this);
+            releasePlayer(player);
+            snatchPhase = SnatchPhase.RETRACTING;
         }
     }
 
@@ -478,7 +590,7 @@ public void takeDamage(int amount) {
         return;
     }
 
-    if (state == State.SHADOW_AMBUSH) {
+    if (state == State.SHADOW_AMBUSH && !blackoutPursuit) {
         long now = System.nanoTime();
         state = State.PANIC_SPRINT;
         sprintStartTime = now;
@@ -540,7 +652,7 @@ public boolean isRemovable() {
 
     // Gọi hàm này khi Player bấm phím vùng thoát lúc đang bị tóm
     public void onPlayerStruggle(Player player) {
-        if (!isGrabbingPlayer) return;
+        if (!isGrabbingPlayer || isWithinHitbox(player)) return;
         struggleProgress++;
         if (struggleProgress >= STRUGGLE_TO_ESCAPE) {
             releasePlayer(player);
@@ -733,7 +845,8 @@ public String getAnimState() {
         case WALL_SNATCH -> "attack";
         case REPELLED -> "hurt";
         case DEATH -> "death";
-        case SHADOW_AMBUSH, IN_WALL -> "idle";
+        case SHADOW_AMBUSH -> blackoutMoving ? "walk" : "idle";
+        case IN_WALL -> "idle";
     };
 }
 

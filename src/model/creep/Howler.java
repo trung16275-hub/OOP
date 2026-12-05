@@ -242,6 +242,9 @@ public class Howler extends Creep {
         if (roll < bandageCutoff) {
             return List.of(new BandagePickup(spot.x, spot.y));
         }
+        if (room != null && room.getRoomType() == Room.RoomType.BOSS) {
+            return List.of();
+        }
         return List.of(new WeaponPickup(spot.x, spot.y, AlmondWater.SPRITE_PATH, new AlmondWater(1)));
     }
 }

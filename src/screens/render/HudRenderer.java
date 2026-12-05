@@ -5,6 +5,7 @@ import map.Room;
 import map.WorldMap;
 import model.Enemy;
 import model.boss.Boss;
+import model.boss.BossEncounterMember;
 import model.floor.FloorMechanic;
 import model.floor.experiment.ExperimentController;
 import model.floor.pipedream.PipeDreamMechanic;
@@ -25,6 +26,7 @@ import java.awt.GradientPaint;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
 import java.util.List;
 
@@ -144,9 +146,6 @@ public final class HudRenderer {
         String mechanicPrompt = mechanic.getInteractionPrompt(worldMap, room, playerBounds);
         if (mechanicPrompt != null) {
             renderPickupPrompt(g2, mechanicPrompt);
-        } else if (nearBossDoor && !mechanic.handlesKeyProgression()
-                && worldMap.getKeysCollected() >= worldMap.getKeysRequired()) {
-            renderPickupPrompt(g2, "Mở cửa phòng boss");
         } else if (EnemyNote.exists(noteId)) {
             renderPickupPrompt(g2, "Đọc hồ sơ");
         } else {
@@ -203,18 +202,50 @@ public final class HudRenderer {
     }
 
     private static void renderFloorProgress(Graphics2D g2, Player player, WorldMap worldMap) {
-        boolean showInfection = worldMap.getMechanic() instanceof PipeDreamMechanic;
-        boolean maxInfection = showInfection && player.getInfection() >= 100;
-        g2.setColor(new Color(20, 26, 18, 200));
-        g2.fillRoundRect(10, 94, maxInfection ? 160 : 150, showInfection ? 40 : 24, 8, 8);
-        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
-        if (showInfection) {
-            g2.setColor(maxInfection ? new Color(255, 95, 85) : new Color(190, 230, 147));
-            g2.drawString("Infection " + player.getInfection() + "%" + (maxInfection ? " !" : ""), 20, 110);
+        int keyY = 94;
+        if (worldMap.getMechanic() instanceof PipeDreamMechanic) {
+            renderInfectionMeter(g2, player.getInfection());
+            keyY = 148;
         }
+        g2.setColor(new Color(20, 26, 18, 200));
+        g2.fillRoundRect(10, keyY, 150, 24, 8, 8);
+        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
         g2.setColor(Color.WHITE);
         g2.drawString("Chìa khóa " + worldMap.getKeysCollected() + "/" + worldMap.getKeysRequired(),
-                20, showInfection ? 126 : 110);
+                20, keyY + 16);
+    }
+
+    private static void renderInfectionMeter(Graphics2D g2, int infection) {
+        int x = 10;
+        int y = 94;
+        int width = 204;
+        int barX = x + 10;
+        int barY = y + 28;
+        int barWidth = width - 20;
+        int barHeight = 11;
+        Color levelColor = infection >= 90 ? new Color(255, 94, 82)
+                : infection >= 70 ? new Color(255, 188, 75) : new Color(164, 224, 99);
+
+        g2.setColor(new Color(17, 21, 16, 240));
+        g2.fillRoundRect(x, y, width, 48, 8, 8);
+        g2.setColor(infection >= 90 ? levelColor : new Color(111, 128, 92));
+        g2.drawRoundRect(x, y, width - 1, 47, 8, 8);
+
+        g2.setColor(Color.WHITE);
+        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        g2.drawString("Lây nhiễm", barX, y + 19);
+        g2.setColor(levelColor);
+        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
+        String percentage = infection + "%";
+        g2.drawString(percentage, barX + barWidth - g2.getFontMetrics().stringWidth(percentage), y + 19);
+
+        g2.setColor(new Color(63, 67, 55));
+        g2.fillRoundRect(barX, barY, barWidth, barHeight, 5, 5);
+        int fill = Math.round(barWidth * infection / 100f);
+        if (fill > 0) {
+            g2.setColor(levelColor);
+            g2.fillRoundRect(barX, barY, fill, barHeight, 5, 5);
+        }
     }
 
     private static void renderExperimentHud(Graphics2D g2, ExperimentController experiment, Room room) {
@@ -344,6 +375,8 @@ public final class HudRenderer {
         int mapHeight = gridSize * cellSize + (gridSize - 1) * gap;
         int startX = MainGame.WINDOW_WIDTH - mapWidth - 18;
         int startY = 18;
+        Room terminalRoom = worldMap.getMechanic() instanceof ExperimentController experiment
+                ? experiment.getExitRoom() : null;
 
         Graphics2D mini = (Graphics2D) g2.create();
         try {
@@ -376,6 +409,9 @@ public final class HudRenderer {
                         mini.setColor(Color.YELLOW);
                         mini.fillOval(x + 3, y + 3, cellSize - 6, cellSize - 6);
                     }
+                    if (room == terminalRoom) {
+                        drawTerminalMapMarker(mini, x, y);
+                    }
                 }
             }
         } finally {
@@ -383,20 +419,43 @@ public final class HudRenderer {
         }
     }
 
+    private static void drawTerminalMapMarker(Graphics2D mini, int x, int y) {
+        Path2D check = new Path2D.Double();
+        check.moveTo(x + 2, y + 5.5);
+        check.lineTo(x + 4.5, y + 8);
+        check.lineTo(x + 9, y + 3);
+        mini.setStroke(new BasicStroke(3.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        mini.setColor(new Color(15, 30, 21));
+        mini.draw(check);
+        mini.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        mini.setColor(new Color(122, 255, 148));
+        mini.draw(check);
+    }
+
     private static void renderBossHealthBar(Graphics2D g2, Room room) {
         if (room == null || room.getRoomType() != Room.RoomType.BOSS) {
             return;
         }
         Boss activeBoss = null;
-        for (Enemy e : room.getEnemies()) {
-            if (e instanceof Boss boss && !boss.isDead()) {
+        BossEncounterMember boss2Member = null;
+        int encounterHp = 0;
+        int encounterMaxHp = 0;
+        for (Enemy enemy : room.getEnemies()) {
+            if (enemy instanceof BossEncounterMember member && !member.isDead()) {
+                if (boss2Member == null || member.isHealthBarEnraged()) {
+                    boss2Member = member;
+                }
+                encounterHp += member.getHp();
+                encounterMaxHp += member.getMaxHp();
+            } else if (enemy instanceof Boss boss && !boss.isDead() && activeBoss == null) {
                 activeBoss = boss;
-                break;
             }
         }
-        if (activeBoss == null) {
+        if (boss2Member == null && activeBoss == null) {
             return;
         }
+        int hp = boss2Member != null ? encounterHp : activeBoss.getHp();
+        int maxHp = boss2Member != null ? encounterMaxHp : activeBoss.getMaxHp();
 
         Graphics2D hg = (Graphics2D) g2.create();
         try {
@@ -411,21 +470,25 @@ public final class HudRenderer {
 
             hg.setFont(new Font("SansSerif", Font.BOLD, 13));
             hg.setColor(new Color(242, 236, 220));
-            hg.drawString(activeBoss.getHealthBarTitle(), bx, by - 6);
+            String title = boss2Member != null ? boss2Member.getHealthBarTitle() : activeBoss.getHealthBarTitle();
+            hg.drawString(title, bx, by - 6);
 
-            String hpText = activeBoss.getHp() + " / " + activeBoss.getMaxHp();
+            String hpText = hp + " / " + maxHp;
             FontMetrics fm = hg.getFontMetrics();
             hg.drawString(hpText, bx + barW - fm.stringWidth(hpText), by - 6);
 
             hg.setColor(new Color(45, 20, 22));
             hg.fillRoundRect(bx, by, barW, barH, 6, 6);
 
-            double ratio = Math.max(0.0, Math.min(1.0, activeBoss.getHp() / (double) Math.max(1, activeBoss.getMaxHp())));
+            double ratio = Math.max(0.0, Math.min(1.0, hp / (double) Math.max(1, maxHp)));
             int fillW = (int) Math.round(barW * ratio);
-            hg.setColor(activeBoss.isHealthBarEnraged() ? new Color(232, 111, 44) : new Color(201, 56, 46));
+            boolean enraged = boss2Member != null ? boss2Member.isHealthBarEnraged() : activeBoss.isHealthBarEnraged();
+            hg.setColor(enraged ? new Color(232, 111, 44) : new Color(201, 56, 46));
             hg.fillRoundRect(bx, by, fillW, barH, 6, 6);
 
-            double markerRatio = activeBoss.getHealthBarMarkerRatio();
+            double markerRatio = boss2Member != null
+                    ? boss2Member.getHealthBarMarkerRatio()
+                    : activeBoss.getHealthBarMarkerRatio();
             if (markerRatio > 0.0 && markerRatio < 1.0) {
                 int splitX = bx + (int) Math.round(barW * markerRatio);
                 hg.setColor(new Color(255, 255, 255, 210));

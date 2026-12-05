@@ -110,10 +110,23 @@ public final class FloorMechanicRenderer {
         }
     }
 
+    /** Returns the Floor 3 Duller boss-room ambient override, or null when inactive. */
+    public Color getDullerAmbient(WorldMap worldMap, Room room) {
+        if (worldMap != null && worldMap.getMechanic() instanceof ExperimentController experiment) {
+            return experiment.getBossRoomAmbient(room);
+        }
+        return null;
+    }
+
     /** Renders the screen-space lightmap and returns whether a Floor 1 blackout is active in this room. */
     public boolean renderLighting(Graphics2D g2, WorldMap worldMap, Room room, Player player, int camX, int camY) {
+        Color dullerAmbient = getDullerAmbient(worldMap, room);
         DarknessController darkness = getActiveDarkness(worldMap, room);
         boolean blackout = darkness != null && darkness.getState() == DarknessState.DARKNESS;
+        if (dullerAmbient != null) {
+            lightSystem.renderWithAmbient(g2, player, room, camX, camY, dullerAmbient);
+            return blackout;
+        }
         float power = darkness != null ? darkness.getRoomPower() : 1f;
         SafeZone zone = darkness != null ? darkness.getSafeZone(room) : null;
         lightSystem.render(g2, player, room, camX, camY, power, zone, blackout);

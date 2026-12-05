@@ -2,13 +2,8 @@ package model.pickup;
 
 import map.FloorTheme;
 import model.player.Player;
-import model.prop.RoomProp;
-import model.weapon.AlmondWater;
 import model.weapon.Weapon;
 import model.weapon.firearm.Ak47;
-import model.weapon.firearm.Firearm;
-import model.weapon.firearm.Pistol;
-import model.weapon.firearm.Shotgun;
 import model.weapon.melee.Bat;
 
 import java.util.List;
@@ -21,11 +16,6 @@ public final class StartingLoadout {
     private static final int BAT_OFFSET_Y = 10;
     private static final int AMMO_OFFSET_X = 8;
     private static final int AMMO_OFFSET_Y = -30;
-    private static final int FIREARM_OFFSET_X = -64;
-    private static final int FIREARM_OFFSET_Y = -64;
-    private static final int SHOTGUN_OFFSET_Y = -48;
-    private static final int FIREARM_SPRITE_SIZE = 48;
-    private static final int SHOTGUN_SPRITE_HEIGHT = 14;
 
     private StartingLoadout() {
     }
@@ -35,17 +25,9 @@ public final class StartingLoadout {
      */
     public static List<Pickup> createFloorLoadout(Player player, List<Weapon> weapons, int floorLevel) {
         if (floorLevel == FloorTheme.LEVEL_0_LOBBY.getFloorLevel()) {
-            Pickup almondWater = new WeaponPickup((int) player.getX() + 56, (int) player.getY() + 10,
-                    AlmondWater.SPRITE_PATH, new AlmondWater(3));
-            return hasWeapon(weapons, Bat.class) ? List.of(almondWater) : List.of(createBatPickup(player), almondWater);
+            return hasWeapon(weapons, Bat.class) ? List.of() : List.of(createBatPickup(player));
         }
-        if (floorLevel <= FloorTheme.LEVEL_0_LOBBY.getFloorLevel()) {
-            return List.of();
-        }
-        if (!hasWeapon(weapons, Firearm.class)) {
-            return createFirearmPickups(player, floorLevel);
-        }
-        if (floorLevel == FloorTheme.LEVEL_2_PIPEDREAM.getFloorLevel() && hasWeapon(weapons, Shotgun.class)) {
+        if (floorLevel == FloorTheme.LEVEL_2_PIPEDREAM.getFloorLevel()) {
             return List.of(createFloorAmmoPickup(player, AmmoPickup.Kind.SHOTGUN));
         }
         if (floorLevel == FloorTheme.LEVEL_3_OFFICE.getFloorLevel() && hasWeapon(weapons, Ak47.class)) {
@@ -66,16 +48,6 @@ public final class StartingLoadout {
         return new AmmoPickup(x, y, kind);
     }
 
-    public static List<Pickup> createFirearmPickups(Player player, int floorLevel) {
-        AmmoPickup.Kind kind = AmmoPickup.Kind.forFloor(floorLevel);
-        int x = (int) player.getX();
-        int y = (int) player.getY();
-        return List.of(
-                createFirearmPickup(x, y, kind),
-                createFloorAmmoPickup(player, kind)
-        );
-    }
-
     public static List<Pickup> createSpawnPickups(Player player) {
         int x = (int) player.getX();
         int y = (int) player.getY();
@@ -85,26 +57,6 @@ public final class StartingLoadout {
                 new BandagePickup(x - 38, bottom - 30),
                 new KevlarArmorPickup(x + 19, y - 32)
         );
-    }
-
-    private static FirearmPickup createFirearmPickup(int playerX, int playerY, AmmoPickup.Kind kind) {
-        return switch (kind) {
-            case AK47 -> new FirearmPickup(
-                    new RoomProp("/pickups/ak47.png",
-                            playerX + FIREARM_OFFSET_X, playerY + FIREARM_OFFSET_Y,
-                            FIREARM_SPRITE_SIZE, FIREARM_SPRITE_SIZE, false),
-                    new Ak47(false));
-            case SHOTGUN -> new FirearmPickup(
-                    new RoomProp("/pickups/weapon/item_shotgun.png",
-                            playerX + FIREARM_OFFSET_X, playerY + SHOTGUN_OFFSET_Y,
-                            FIREARM_SPRITE_SIZE, SHOTGUN_SPRITE_HEIGHT, false),
-                    new Shotgun(false));
-            default -> new FirearmPickup(
-                    new RoomProp("/pickups/pistol.png",
-                            playerX + FIREARM_OFFSET_X, playerY + FIREARM_OFFSET_Y,
-                            FIREARM_SPRITE_SIZE, FIREARM_SPRITE_SIZE, false),
-                    new Pistol(false));
-        };
     }
 
     private static boolean hasWeapon(List<Weapon> weapons, Class<? extends Weapon> weaponType) {

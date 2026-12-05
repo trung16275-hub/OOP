@@ -6,7 +6,10 @@ import audio.SoundService;
 import map.Room;
 import model.Combatant;
 import model.Enemy;
+import model.pickup.Pickup;
 import model.player.Player;
+
+import java.util.List;
 
 public class Wretch extends Enemy {
 
@@ -200,6 +203,11 @@ public class Wretch extends Enemy {
             default:
                 return 100;
         }
+    }
+
+    @Override
+    public List<Pickup> createDeathDrops(Room room) {
+        return Creep.rollAlmondWaterDrop(this, room);
     }
 }
 
