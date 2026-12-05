@@ -7,6 +7,7 @@ import model.player.Player;
 import model.prop.RoomProp;
 import model.weapon.Weapon;
 import model.weapon.firearm.Firearm;
+import model.weapon.firearm.Pistol;
 
 public record FirearmPickup(RoomProp prop, Firearm firearm) implements Pickup {
     @Override
@@ -16,20 +17,26 @@ public record FirearmPickup(RoomProp prop, Firearm firearm) implements Pickup {
 
     @Override
     public Pickup collect(Player player, List<Weapon> weapons) {
+        Firearm equipped = firearm;
         for (Weapon existing : weapons) {
             if (existing.getClass() == firearm.getClass() && existing instanceof Firearm owned) {
                 int rounds = firearm.getTotalAmmo();
                 if (rounds > 0) {
                     owned.addAmmo(rounds);
                 }
-                player.equip(owned);
-                player.stopAttackAnimation();
-                SoundService.play(SoundId.WEAPON_SWAP);
-                return null;
+                equipped = owned;
+                break;
             }
         }
-        weapons.add(firearm);
-        player.equip(firearm);
+        if (!(equipped instanceof Pistol)) {
+            Firearm retained = equipped;
+            weapons.removeIf(weapon -> weapon instanceof Firearm && !(weapon instanceof Pistol)
+                    && weapon != retained);
+        }
+        if (!weapons.contains(equipped)) {
+            weapons.add(equipped);
+        }
+        player.equip(equipped);
         player.stopAttackAnimation();
         SoundService.play(SoundId.WEAPON_SWAP);
         return null;

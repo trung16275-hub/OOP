@@ -12,8 +12,11 @@ import model.note.EnemyNote;
 import model.pickup.NotePickup;
 import model.pickup.StartingLoadout;
 import model.player.Player;
+import model.weapon.AlmondWater;
 import model.weapon.Weapon;
 import model.weapon.firearm.Firearm;
+import model.weapon.firearm.Pistol;
+import model.weapon.melee.Bat;
 import screens.input.KeyHandler;
 
 import javax.swing.*;
@@ -79,15 +82,29 @@ public class GamePanel extends JPanel implements Runnable {
         createFloor();
     }
 
-    private void toggleWeapon() {
-        if (weapons.size() < 2) {
+    public static Weapon weaponForSlot(List<Weapon> weapons, int slot) {
+        for (int i = weapons.size() - 1; i >= 0; i--) {
+            Weapon weapon = weapons.get(i);
+            boolean matches = switch (slot) {
+                case 1 -> weapon instanceof Firearm && !(weapon instanceof Pistol);
+                case 2 -> weapon instanceof Pistol;
+                case 3 -> weapon instanceof Bat;
+                default -> false;
+            };
+            if (matches) return weapon;
+        }
+        return null;
+    }
+
+    private void equipWeaponSlot(int slot) {
+        Weapon target = weaponForSlot(weapons, slot);
+        if (target == null || target == player.getCurrentWeapon()) {
             return;
         }
         if (player.getCurrentWeapon() instanceof Firearm currentFirearm) {
             currentFirearm.cancelReload();
         }
-        int currentIndex = weapons.indexOf(player.getCurrentWeapon());
-        player.equip(weapons.get((currentIndex + 1) % weapons.size()));
+        player.equip(target);
         player.stopAttackAnimation();
         SoundService.play(SoundId.WEAPON_SWAP);
     }
@@ -154,7 +171,8 @@ public class GamePanel extends JPanel implements Runnable {
                 SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
                 boolean toggleNote = keyH.consumePickupPress();
                 keyH.consumeDashPress();
-                keyH.consumeWeaponSwitchPress();
+                keyH.consumeWeaponSlotPress();
+                keyH.consumeAlmondWaterPress();
                 keyH.consumeReloadPress();
                 if (closeNote || toggleNote) {
                     openNote = null;
@@ -196,8 +214,9 @@ public class GamePanel extends JPanel implements Runnable {
         // Cập nhật trạng thái quái vật, nhân vật di chuyển
 
         //1. Cập nhật nhân vật
-        if (keyH.consumeWeaponSwitchPress()) {
-            toggleWeapon();
+        int slot = keyH.consumeWeaponSlotPress();
+        if (slot != 0) {
+            equipWeaponSlot(slot);
         }
         if (player.getCurrentWeapon() instanceof Firearm activeFirearm) {
             activeFirearm.updateReload();
@@ -275,10 +294,12 @@ public class GamePanel extends JPanel implements Runnable {
             player.setFacingLeft(movedX < 0);
         }
 
+        boolean threwWater = keyH.consumeAlmondWaterPress() && throwAlmondWater();
+
         // Fire input is processed independently of movement collision, so touching a wall does not block shooting.
         if (player.isDashing() || player.isMovementLocked()) {
             player.stopAttackAnimation();
-        } else if (keyH.spacePressed) {
+        } else if (!threwWater && keyH.spacePressed) {
             player.requestWeaponAttack();
         }
 
@@ -575,6 +596,9 @@ public class GamePanel extends JPanel implements Runnable {
         synchronized (stateLock) {
             renderer.render(g2, player, room, worldMap, projectiles, getPlayerDeathElapsedMs(),
                     enemyProjectiles, roomEffects);
+            if (!player.isDead() && !worldMap.getMechanic().isHandlingDeath()) {
+                renderer.renderInventory(g2, player, weapons);
+            }
             if (!worldMap.getMechanic().isHandlingDeath() && openNote != null) {
                 renderer.renderEnemyNote(g2, openNote);
             }
@@ -582,6 +606,15 @@ public class GamePanel extends JPanel implements Runnable {
                 drawMutedBadge(g2);
             }
         }
+    }
+
+    private boolean throwAlmondWater() {
+        for (Weapon weapon : weapons) {
+            if (weapon instanceof AlmondWater water && water.getUsesLeft() > 0) {
+                return player.throwAlmondWater(water, room, projectiles::add);
+            }
+        }
+        return false;
     }
 
     private static void drawMutedBadge(Graphics2D g2) {

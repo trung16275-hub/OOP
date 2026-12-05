@@ -6,12 +6,14 @@ import map.Room;
 
 import model.Combatant;
 import model.Enemy;
+import model.Projectile;
 import model.weapon.AlmondWater;
 import model.weapon.Weapon;
 import screens.lighting.LightSource;
 
 import java.awt.Color;
 import java.awt.Rectangle;
+import java.util.function.Consumer;
 
 public class Player extends Combatant {
     public static final int HURT_ANIMATION_DURATION_MS = 320;
@@ -43,6 +45,7 @@ public class Player extends Combatant {
     private long dashStartTime;
     private long dashEndTime;
     private long nextDashAvailableTime;
+    private long nextAlmondWaterThrowNanos;
     private double dashDirectionX;
     private double dashDirectionY;
     private double aimX = 1;
@@ -343,6 +346,21 @@ public class Player extends Combatant {
                 return attacked;
             });
         }
+    }
+
+    public boolean throwAlmondWater(AlmondWater water, Room room, Consumer<Projectile> spawnProjectile) {
+        if (isDead() || isDashing() || (isMovementLocked() && !isGrabbed())) {
+            return false;
+        }
+        long now = System.nanoTime();
+        if ((nextAlmondWaterThrowNanos != 0 && now - nextAlmondWaterThrowNanos < 0)
+                || !water.tryAttack(this, room, spawnProjectile)) {
+            return false;
+        }
+        nextAlmondWaterThrowNanos = now + water.getAttackCooldownNanos();
+        stopAttackAnimation();
+        startInteractAnimation();
+        return true;
     }
 
     @Override

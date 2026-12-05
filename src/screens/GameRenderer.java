@@ -9,6 +9,7 @@ import model.RoomEffect;
 import model.floor.FloorMechanic;
 import model.note.EnemyNote;
 import model.player.Player;
+import model.weapon.Weapon;
 import screens.effects.RoomTransitionVfx;
 import screens.lighting.LightSystem;
 import screens.render.CombatDebugRenderer;
@@ -74,6 +75,10 @@ public class GameRenderer {
 
         hudRenderer.renderHud(g2, player, room, worldMap, mechanic);
         roomTransitionVfx.render(g2);
+    }
+
+    void renderInventory(Graphics2D g2, Player player, List<Weapon> weapons) {
+        hudRenderer.renderInventory(g2, player, weapons);
     }
 
     private void renderWorld(Graphics2D g2, Player player, Room room, WorldMap worldMap,

@@ -45,9 +45,9 @@ public class IntroPanel extends JPanel {
 
     private static final String[][] CONTROL_ROWS = {
             {"W A S D / ARROWS", "Move"},
-            {"SPACE / R", "Shoot / Reload"},
+            {"SPACE / R / F", "Shoot / Reload / Throw Water"},
             {"Q", "Dash"},
-            {"T", "Switch Weapon"},
+            {"1 / 2 / 3", "Primary / Pistol / Bat"},
             {"E", "Pick Up / Interact"},
             {"M", "Mute / Unmute Audio"},
             {"F11 / ALT+ENTER", "Toggle Fullscreen"}

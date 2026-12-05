@@ -2,14 +2,17 @@ package screens.input;
 
 import java.awt.event.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class KeyHandler implements KeyListener {
     public boolean upPressed, downPressed, rightPressed, leftPressed;
     public boolean spacePressed;
     private boolean dashDown;
     private boolean dashPressed;
-    private boolean weaponSwitchDown;
-    private boolean weaponSwitchPressed;
+    private final AtomicInteger weaponSlotPressed = new AtomicInteger();
+    private final boolean[] weaponSlotDown = new boolean[3];
+    private final AtomicBoolean almondWaterPressed = new AtomicBoolean();
+    private boolean almondWaterDown;
     private boolean reloadDown;
     private boolean reloadPressed;
     private boolean pickupDown;
@@ -30,10 +33,12 @@ public class KeyHandler implements KeyListener {
         return pickupPressed.getAndSet(false);
     }
 
-    public boolean consumeWeaponSwitchPress() {
-        boolean pressed = weaponSwitchPressed;
-        weaponSwitchPressed = false;
-        return pressed;
+    public int consumeWeaponSlotPress() {
+        return weaponSlotPressed.getAndSet(0);
+    }
+
+    public boolean consumeAlmondWaterPress() {
+        return almondWaterPressed.getAndSet(false);
     }
 
     public boolean consumeReloadPress() {
@@ -61,9 +66,14 @@ public class KeyHandler implements KeyListener {
             dashDown = true;
             dashPressed = true;
         }
-        if (code == KeyEvent.VK_T && !weaponSwitchDown) {
-            weaponSwitchDown = true;
-            weaponSwitchPressed = true;
+        int slot = code - KeyEvent.VK_1;
+        if (slot >= 0 && slot < weaponSlotDown.length && !weaponSlotDown[slot]) {
+            weaponSlotDown[slot] = true;
+            weaponSlotPressed.set(slot + 1);
+        }
+        if (code == KeyEvent.VK_F && !almondWaterDown) {
+            almondWaterDown = true;
+            almondWaterPressed.set(true);
         }
         if (code == KeyEvent.VK_R && !reloadDown) {
             reloadDown = true;
@@ -87,7 +97,9 @@ public class KeyHandler implements KeyListener {
         if (code == KeyEvent.VK_D || code == KeyEvent.VK_RIGHT) rightPressed = false;
         if (code == KeyEvent.VK_SPACE) spacePressed = false;
         if (code == KeyEvent.VK_Q) dashDown = false;
-        if (code == KeyEvent.VK_T) weaponSwitchDown = false;
+        int slot = code - KeyEvent.VK_1;
+        if (slot >= 0 && slot < weaponSlotDown.length) weaponSlotDown[slot] = false;
+        if (code == KeyEvent.VK_F) almondWaterDown = false;
         if (code == KeyEvent.VK_R) reloadDown = false;
         if (code == KeyEvent.VK_E) pickupDown = false;
         if (code == KeyEvent.VK_M) muteDown = false;

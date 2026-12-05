@@ -11,8 +11,11 @@ import model.floor.pipedream.PipeDreamMechanic;
 import model.note.EnemyNote;
 import model.pickup.Pickup;
 import model.player.Player;
+import model.weapon.AlmondWater;
+import model.weapon.Weapon;
 import model.weapon.firearm.Firearm;
 import screens.AssetLoader;
+import screens.GamePanel;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -23,12 +26,16 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.util.List;
 
 /**
  * Renders all screen-space HUD and modal UI elements: interaction prompts, minimap,
  * player stats, floor/experiment progress, max-infection border, boss health bar, and enemy notes.
  */
 public final class HudRenderer {
+    private static final Font INVENTORY_LABEL_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 11);
+    private static final Font INVENTORY_COUNT_FONT = new Font(Font.MONOSPACED, Font.PLAIN, 11);
+    private static final String[] INVENTORY_LABELS = {"1 Chính", "2 Lục", "3 Bat"};
     private final EnvironmentSpriteCache sprites;
     private final BufferedImage heartImage;
     private final BufferedImage bulletImage;
@@ -432,5 +439,48 @@ public final class HudRenderer {
         } finally {
             hg.dispose();
         }
+    }
+
+    public void renderInventory(Graphics2D g2, Player player, List<Weapon> weapons) {
+        int x = 12;
+        int y = MainGame.WINDOW_HEIGHT - 48;
+        int slotWidth = 52;
+        int waterWidth = 76;
+        Graphics2D bar = (Graphics2D) g2.create();
+        try {
+            bar.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            bar.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            for (int slot = 1; slot <= INVENTORY_LABELS.length; slot++) {
+                Weapon weapon = GamePanel.weaponForSlot(weapons, slot);
+                String status = weapon instanceof Firearm firearm
+                        ? firearm.getAmmo() + "/" + firearm.getReserveAmmo()
+                        : weapon == null ? "–" : "∞";
+                drawInventorySlot(bar, x, y, slotWidth, INVENTORY_LABELS[slot - 1], status,
+                        weapon != null, weapon != null && player.getCurrentWeapon() == weapon);
+                x += slotWidth + 4;
+            }
+            int waterCount = weapons.stream()
+                    .filter(AlmondWater.class::isInstance)
+                    .map(AlmondWater.class::cast)
+                    .mapToInt(AlmondWater::getUsesLeft)
+                    .sum();
+            drawInventorySlot(bar, x + 4, y, waterWidth, "Nước", Integer.toString(waterCount),
+                    waterCount > 0, false);
+        } finally {
+            bar.dispose();
+        }
+    }
+
+    private static void drawInventorySlot(Graphics2D bar, int x, int y, int width, String label,
+                                          String status, boolean owned, boolean active) {
+        bar.setColor(active ? new Color(46, 72, 42, 220) : new Color(24, 22, 20, 195));
+        bar.fillRoundRect(x, y, width, 36, 6, 6);
+        bar.setColor(active ? new Color(125, 232, 130) : new Color(130, 120, 104, 180));
+        bar.drawRoundRect(x, y, width, 36, 6, 6);
+        bar.setColor(owned ? Color.WHITE : new Color(155, 150, 145));
+        bar.setFont(INVENTORY_LABEL_FONT);
+        bar.drawString(label, x + 6, y + 14);
+        bar.setFont(INVENTORY_COUNT_FONT);
+        bar.drawString(status, x + 6, y + 29);
     }
 }
