@@ -52,6 +52,10 @@ public abstract class Firearm extends Weapon {
         return magazineSize;
     }
 
+    public AmmoPickup.Kind getAmmoKind() {
+        return ammoKind;
+    }
+
     public int getReserveAmmo() {
         return reserveAmmo;
     }
@@ -112,6 +116,7 @@ public abstract class Firearm extends Weapon {
             return 0;
         }
         updateReload();
+        rounds = Math.min(rounds, Integer.MAX_VALUE - ammo - reserveAmmo);
         int totalAdded = 0;
         if (ammo == 0 && reloadEndNanos == 0L) {
             int toMag = Math.min(rounds, magazineSize);
@@ -119,10 +124,8 @@ public abstract class Firearm extends Weapon {
             totalAdded += toMag;
             rounds -= toMag;
         }
-        int toReserve = Math.min(rounds, Integer.MAX_VALUE - reserveAmmo);
-        reserveAmmo += toReserve;
-        totalAdded += toReserve;
-        return totalAdded;
+        reserveAmmo += rounds;
+        return totalAdded + rounds;
     }
 
     @Override

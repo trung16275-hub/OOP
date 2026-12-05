@@ -7,12 +7,15 @@ import map.Room;
 import model.Combatant;
 import model.Enemy;
 import model.Projectile;
+import model.pickup.AmmoPickup;
 import model.weapon.AlmondWater;
 import model.weapon.Weapon;
+import model.weapon.firearm.Firearm;
 import screens.lighting.LightSource;
 
 import java.awt.Color;
 import java.awt.Rectangle;
+import java.util.EnumMap;
 import java.util.function.Consumer;
 
 public class Player extends Combatant {
@@ -32,6 +35,7 @@ public class Player extends Combatant {
     private int armor = DEFAULT_ARMOR;
     private int infection;
     private Weapon currentWeapon;
+    private final EnumMap<AmmoPickup.Kind, Integer> ammoStash = new EnumMap<>(AmmoPickup.Kind.class);
     private boolean moving;
     private boolean grabbed;
     private long stunEndTimeNanos;
@@ -328,6 +332,25 @@ public class Player extends Combatant {
 
     public MovementEffects getMovementEffects() {
         return movementEffects;
+    }
+
+    public int stashAmmo(AmmoPickup.Kind kind, int rounds) {
+        if (rounds <= 0) return 0;
+        int stored = ammoStash.getOrDefault(kind, 0);
+        int added = Math.min(rounds, Integer.MAX_VALUE - stored);
+        ammoStash.put(kind, stored + added);
+        return added;
+    }
+
+    public void transferStashedAmmo(Firearm firearm) {
+        AmmoPickup.Kind kind = firearm.getAmmoKind();
+        int stored = ammoStash.getOrDefault(kind, 0);
+        int remaining = stored - firearm.addAmmo(stored);
+        if (remaining == 0) {
+            ammoStash.remove(kind);
+        } else {
+            ammoStash.put(kind, remaining);
+        }
     }
 
     public void requestWeaponAttack() {

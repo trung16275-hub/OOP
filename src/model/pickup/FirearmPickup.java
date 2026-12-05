@@ -3,6 +3,7 @@ package model.pickup;
 import audio.SoundId;
 import audio.SoundService;
 import java.util.List;
+import java.util.Iterator;
 import model.player.Player;
 import model.prop.RoomProp;
 import model.weapon.Weapon;
@@ -21,21 +22,24 @@ public record FirearmPickup(RoomProp prop, Firearm firearm) implements Pickup {
         for (Weapon existing : weapons) {
             if (existing.getClass() == firearm.getClass() && existing instanceof Firearm owned) {
                 int rounds = firearm.getTotalAmmo();
-                if (rounds > 0) {
-                    owned.addAmmo(rounds);
-                }
+                player.stashAmmo(firearm.getAmmoKind(), rounds - owned.addAmmo(rounds));
                 equipped = owned;
                 break;
             }
         }
         if (!(equipped instanceof Pistol)) {
-            Firearm retained = equipped;
-            weapons.removeIf(weapon -> weapon instanceof Firearm && !(weapon instanceof Pistol)
-                    && weapon != retained);
+            Iterator<Weapon> iterator = weapons.iterator();
+            while (iterator.hasNext()) {
+                if (iterator.next() instanceof Firearm old && !(old instanceof Pistol) && old != equipped) {
+                    player.stashAmmo(old.getAmmoKind(), old.getTotalAmmo());
+                    iterator.remove();
+                }
+            }
         }
         if (!weapons.contains(equipped)) {
             weapons.add(equipped);
         }
+        player.transferStashedAmmo(equipped);
         player.equip(equipped);
         player.stopAttackAnimation();
         SoundService.play(SoundId.WEAPON_SWAP);

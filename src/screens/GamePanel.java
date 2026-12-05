@@ -27,6 +27,9 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 public class GamePanel extends JPanel implements Runnable {
+    // Temporary starting floor for playtesting.
+    private static final FloorTheme STARTING_FLOOR = FloorTheme.LEVEL_2_PIPEDREAM;
+
     private MainGame mainFrame;
     private Thread gameThread;
     private volatile boolean isRunning;
@@ -73,7 +76,7 @@ public class GamePanel extends JPanel implements Runnable {
         SoundService.stopAllSfxLoops();
         clearRoomProjectilesAndEffects();
         renderer.clearRoomTransitionVfx();
-        this.currentFloor = FloorTheme.LEVEL_0_LOBBY.getFloorLevel();
+        this.currentFloor = STARTING_FLOOR.getFloorLevel();
         this.openNote = null;
 
         this.player = new Player();

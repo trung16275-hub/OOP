@@ -98,7 +98,7 @@ public final class ExperimentController implements FloorMechanic {
 
     @Override
     public String getInteractionPrompt(WorldMap world, Room room, Rectangle playerBounds) {
-        if (room == exitRoom && terminal.isNear(playerBounds) && !terminal.isUnlocked()) {
+        if (room == exitRoom && terminal.isNear(playerBounds) && !world.isBossRoomUnlocked()) {
             return carryingKey ? "C?m ch?a kh?a" : "C?n m?t ch?a kh?a ?? c?m";
         }
         return null;

@@ -39,6 +39,7 @@ import java.util.Queue;
  * Tạo ra chuỗi phòng liên kết trên lưới 9x9, xác định phòng Boss, Shop và đặt cửa đối xứng.
  */
 public class MapGenerator {
+    private static final boolean START_WITH_BOSS_ROOMS_UNLOCKED = true;
     private static final List<String> EXPERIMENT_NOTE_IDS = List.of(
             "experiment_1", "experiment_2", "experiment_3", "experiment_4", "experiment_5");
     private final Random rand;
@@ -103,7 +104,9 @@ public class MapGenerator {
                     int roll = rand.nextInt(10);
                     Room.RoomSize chosenSize;
 
-                    if (roll < 2) {
+                    if (floorLevel == FloorTheme.LEVEL_2_PIPEDREAM.getFloorLevel()) {
+                        chosenSize = Room.RoomSize.SCREEN;
+                    } else if (roll < 2) {
                         chosenSize = Room.RoomSize.SMALL;
                     } else if (roll < 8) {
                         chosenSize = Room.RoomSize.SCREEN;
@@ -151,6 +154,9 @@ public class MapGenerator {
             List<Room> normalRooms = placeBossKeys(map);
             placeFloor2Pickups(map, normalRooms);
             placeSteamHazards(map);
+        }
+        if (START_WITH_BOSS_ROOMS_UNLOCKED) {
+            map.unlockBossRoom();
         }
         return map;
     }
