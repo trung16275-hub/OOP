@@ -60,7 +60,7 @@ public class GamePanel extends JPanel implements Runnable {
 
             @Override
             public void onFloorEntered(FloorTheme theme, int floorLevel) {
-                renderer.showFloorBanner(theme, floorLevel);
+                renderer.showFloorBanner(theme);
             }
 
             @Override
@@ -85,8 +85,8 @@ public class GamePanel extends JPanel implements Runnable {
             }
 
             @Override
-            public void onGameOver(RunSummary summary) {
-                endGame(summary);
+            public void onGameOver() {
+                endGame();
             }
 
             @Override
@@ -94,7 +94,7 @@ public class GamePanel extends JPanel implements Runnable {
                 winGame(summary);
             }
         });
-        this.pauseOverlay = new PauseOverlay(mainFrame, session, this::restartRun, this::returnToMainMenu);
+        this.pauseOverlay = new PauseOverlay(session, this::returnToMainMenu);
 
         installInputHandlers();
         setFocusable(true);
@@ -165,18 +165,6 @@ public class GamePanel extends JPanel implements Runnable {
             }
 
             @Override
-            public void mouseDragged(MouseEvent e) {
-                if (!session.isPaused()) {
-                    return;
-                }
-                Point logical = toLogicalPoint(e.getPoint());
-                synchronized (stateLock) {
-                    pauseOverlay.onMouseDragged(logical);
-                }
-                repaint();
-            }
-
-            @Override
             public void mouseReleased(MouseEvent e) {
                 if (!session.isPaused() || !SwingUtilities.isLeftMouseButton(e)) {
                     return;
@@ -214,15 +202,6 @@ public class GamePanel extends JPanel implements Runnable {
         int lx = (int) Math.round((physical.x - offsetX) / scale);
         int ly = (int) Math.round((physical.y - offsetY) / scale);
         return new Point(lx, ly);
-    }
-
-    public void restartRun() {
-        synchronized (stateLock) {
-            pauseOverlay.resetInteraction();
-            session.initNewGame();
-            setCursor(Cursor.getDefaultCursor());
-        }
-        repaint();
     }
 
     public void returnToMainMenu() {
@@ -290,12 +269,12 @@ public class GamePanel extends JPanel implements Runnable {
         }
     }
 
-    private void endGame(RunSummary summary) {
+    private void endGame() {
         isRunning = false;
         SoundService.stopAllSfxLoops();
         SwingUtilities.invokeLater(() -> {
             if (mainFrame.getContentPane() == this) {
-                mainFrame.showGameOver(summary);
+                mainFrame.showGameOver();
             }
         });
     }

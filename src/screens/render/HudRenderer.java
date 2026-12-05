@@ -84,7 +84,7 @@ public final class HudRenderer {
         }
     }
 
-    public void renderFloorBanner(Graphics2D g2, FloorTheme theme, int floorLevel, double remainingSeconds) {
+    public void renderFloorBanner(Graphics2D g2, FloorTheme theme, double remainingSeconds) {
         if (theme == null || remainingSeconds <= 0.0) {
             return;
         }
@@ -96,26 +96,17 @@ public final class HudRenderer {
         }
 
         String title = theme.getFloorName();
-        String subtitle = switch (floorLevel) {
-            case 2 -> "Thu thập " + theme.getKeysRequired() + " chìa khóa · Né hơi nóng áp suất cao";
-            case 3 -> "Tìm thẻ khóa · Kích hoạt thiết bị thoát hiểm";
-            default -> "Thu thập " + theme.getKeysRequired() + " chìa khóa · Mở khóa cửa Boss";
-        };
-
         Graphics2D banner = (Graphics2D) g2.create();
         try {
             banner.setComposite(AlphaComposite.SrcOver.derive(alpha));
             banner.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 
             Font titleFont = new Font(Font.SANS_SERIF, Font.BOLD, 18);
-            Font subFont = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
             banner.setFont(titleFont);
             FontMetrics titleFm = banner.getFontMetrics();
-            banner.setFont(subFont);
-            FontMetrics subFm = banner.getFontMetrics();
 
-            int boxW = Math.max(titleFm.stringWidth(title), subFm.stringWidth(subtitle)) + 44;
-            int boxH = 54;
+            int boxW = titleFm.stringWidth(title) + 44;
+            int boxH = titleFm.getHeight() + 16;
             int bx = (MainGame.WINDOW_WIDTH - boxW) / 2;
             int by = 46;
 
@@ -125,15 +116,10 @@ public final class HudRenderer {
             banner.setStroke(new BasicStroke(1.5f));
             banner.drawRoundRect(bx, by, boxW, boxH, 10, 10);
 
-            banner.setFont(titleFont);
             banner.setColor(new Color(255, 232, 165));
             int tx = bx + (boxW - titleFm.stringWidth(title)) / 2;
-            banner.drawString(title, tx, by + 24);
-
-            banner.setFont(subFont);
-            banner.setColor(new Color(220, 216, 202));
-            int sx = bx + (boxW - subFm.stringWidth(subtitle)) / 2;
-            banner.drawString(subtitle, sx, by + 43);
+            int ty = by + (boxH - titleFm.getHeight()) / 2 + titleFm.getAscent();
+            banner.drawString(title, tx, ty);
         } finally {
             banner.dispose();
         }

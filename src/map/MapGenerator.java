@@ -16,7 +16,6 @@ import model.creep.Creep;
 import model.creep.Deathmoth;
 import model.creep.Duck;
 import model.creep.Faceling;
-import model.creep.Howler;
 import model.creep.ScaldHound;
 import model.creep.Stalker;
 import model.creep.Wretch;
@@ -697,29 +696,6 @@ public class MapGenerator {
         List<Enemy> pack = new ArrayList<>();
 
         switch (floorLevel) {
-            case 1 -> {
-                if (smallRoom && normalIndex % 3 == 2) {
-                    return pack;
-                }
-                switch (normalIndex % 4) {
-                    case 0 -> {
-                        pack.add(new Howler());
-                        if (!smallRoom) pack.add(new AttackCreep());
-                    }
-                    case 1 -> {
-                        pack.add(new AttackCreep());
-                        if (largeRoom) pack.add(new Howler());
-                    }
-                    case 2 -> {
-                        pack.add(new Faceling());
-                        if (largeRoom) pack.add(new Stalker());
-                    }
-                    default -> {
-                        pack.add(new Stalker());
-                        if (!smallRoom) pack.add(new Howler());
-                    }
-                }
-            }
             case 2 -> {
                 switch (normalIndex % 5) {
                     case 0 -> {

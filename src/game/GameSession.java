@@ -60,10 +60,6 @@ public class GameSession {
 
         default void onGameOver() {}
 
-        default void onGameOver(RunSummary summary) {
-            onGameOver();
-        }
-
         default void onGameWin() {}
 
         default void onGameWin(RunSummary summary) {
@@ -643,17 +639,13 @@ public class GameSession {
         }
     }
 
-    public RunSummary createRunSummary(boolean won) {
-        return new RunSummary(currentFloor, enemiesDefeated, runElapsedSeconds, won);
-    }
-
     private void endGame() {
         if (ended) {
             return;
         }
         ended = true;
         SoundService.stopAllSfxLoops();
-        callbacks.onGameOver(createRunSummary(false));
+        callbacks.onGameOver();
     }
 
     private void winGame() {
@@ -662,7 +654,7 @@ public class GameSession {
         }
         ended = true;
         SoundService.stopAllSfxLoops();
-        callbacks.onGameWin(createRunSummary(true));
+        callbacks.onGameWin(new RunSummary(currentFloor, enemiesDefeated, runElapsedSeconds));
     }
 
     /** Stops audio loops and restores the default fallback clock when disposing this session. */

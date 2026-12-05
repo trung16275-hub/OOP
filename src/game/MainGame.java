@@ -154,15 +154,11 @@ public class MainGame extends JFrame {
     }
 
     public void showGameOver() {
-        showGameOver(null);
-    }
-
-    public void showGameOver(RunSummary summary) {
         SoundService.stopAllSfxLoops();
         SoundService.setOverlayAmbient(null);
         SoundService.setAmbient(null);
         SoundService.play(SoundId.STINGER_GAME_OVER);
-        setScreen(new GameOverPanel(this, summary), true);
+        setScreen(new GameOverPanel(this), true);
     }
 
     public void showGameWin() {

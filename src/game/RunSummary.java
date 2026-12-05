@@ -1,9 +1,9 @@
 package game;
 
 /**
- * Immutable end-of-run statistics displayed on the Game Over and Victory screens.
+ * Immutable end-of-run statistics displayed on the Victory screen.
  */
-public record RunSummary(int floorReached, int kills, double elapsedSeconds, boolean won) {
+public record RunSummary(int floorReached, int kills, double elapsedSeconds) {
 
     public RunSummary {
         floorReached = Math.max(1, floorReached);

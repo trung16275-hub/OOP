@@ -41,7 +41,6 @@ public class GameRenderer {
 
     private static final double FLOOR_BANNER_DURATION_SEC = 2.8;
     private FloorTheme bannerTheme;
-    private int bannerFloorLevel;
     private double bannerRemainingSeconds;
 
     public GameRenderer() {
@@ -60,7 +59,7 @@ public class GameRenderer {
                 scene, player, room, worldMap, projectiles, playerDeathElapsedMs, enemyProjectiles, roomEffects));
 
         hudRenderer.renderHud(g2, player, room, worldMap, mechanic, muted);
-        hudRenderer.renderFloorBanner(g2, bannerTheme, bannerFloorLevel, bannerRemainingSeconds);
+        hudRenderer.renderFloorBanner(g2, bannerTheme, bannerRemainingSeconds);
         roomTransitionVfx.render(g2);
     }
 
@@ -113,9 +112,8 @@ public class GameRenderer {
         lightSystem.setTheme(theme);
     }
 
-    public void showFloorBanner(FloorTheme theme, int floorLevel) {
+    public void showFloorBanner(FloorTheme theme) {
         this.bannerTheme = theme;
-        this.bannerFloorLevel = floorLevel;
         this.bannerRemainingSeconds = FLOOR_BANNER_DURATION_SEC;
     }
 

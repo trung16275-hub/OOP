@@ -44,21 +44,24 @@ abstract class EndScreenPanel extends ArtworkMenuPanel {
     private final String fallbackTitle;
     private final Color fallbackTitleColor;
     private final RunSummary runSummary;
+    private final boolean allowRetry;
 
     private int hoveredIndex = -1;
     private int pressedIndex = -1;
-    private int selectedIndex = BTN_PLAY_AGAIN;
+    private int selectedIndex;
 
     private final Rectangle playAgainButtonBounds = new Rectangle();
     private final Rectangle mainMenuButtonBounds = new Rectangle();
     private final Rectangle summaryCardBounds = new Rectangle();
 
     protected EndScreenPanel(MainGame mainFrame, String imagePath, String fallbackTitle,
-                             Color fallbackTitleColor, RunSummary runSummary) {
+                             Color fallbackTitleColor, RunSummary runSummary, boolean allowRetry) {
         super(mainFrame, imagePath, REF_IMAGE_WIDTH, REF_IMAGE_HEIGHT);
         this.fallbackTitle = fallbackTitle;
         this.fallbackTitleColor = fallbackTitleColor;
         this.runSummary = runSummary;
+        this.allowRetry = allowRetry;
+        this.selectedIndex = allowRetry ? BTN_PLAY_AGAIN : BTN_MAIN_MENU;
 
         installMouseListeners();
         installKeyBindings();
@@ -136,6 +139,9 @@ abstract class EndScreenPanel extends ArtworkMenuPanel {
     }
 
     private void moveSelection(int delta) {
+        if (!allowRetry) {
+            return;
+        }
         selectedIndex = (selectedIndex + delta + 2) % 2;
         hoveredIndex = selectedIndex;
         SoundService.play(SoundId.UI_HOVER);
@@ -169,7 +175,7 @@ abstract class EndScreenPanel extends ArtworkMenuPanel {
     }
 
     private int findButtonAt(Point p) {
-        if (playAgainButtonBounds.contains(p)) {
+        if (allowRetry && playAgainButtonBounds.contains(p)) {
             return BTN_PLAY_AGAIN;
         }
         if (mainMenuButtonBounds.contains(p)) {
@@ -252,7 +258,7 @@ abstract class EndScreenPanel extends ArtworkMenuPanel {
         Font statFont = new Font(Font.SANS_SERIF, Font.BOLD, Math.max(12, (int) Math.round(14 * uiScale)));
 
         g2.setFont(headerFont);
-        String header = runSummary.won() ? "TỔNG KẾT CHUYẾN THÁM HIỂM" : "KẾT QUẢ LƯỢT CHƠI";
+        String header = "TỔNG KẾT CHUYẾN THÁM HIỂM";
         FontMetrics hFm = g2.getFontMetrics();
         g2.setColor(HOVER_FRAME);
         g2.drawString(header, c.x + (c.width - hFm.stringWidth(header)) / 2,
@@ -268,6 +274,9 @@ abstract class EndScreenPanel extends ArtworkMenuPanel {
     }
 
     private void drawPlayAgainButton(Graphics2D g2, double uiScale) {
+        if (!allowRetry) {
+            return;
+        }
         boolean hovered = hoveredIndex == BTN_PLAY_AGAIN || selectedIndex == BTN_PLAY_AGAIN;
         boolean pressed = pressedIndex == BTN_PLAY_AGAIN && hoveredIndex == BTN_PLAY_AGAIN;
         drawStyledButton(g2, playAgainButtonBounds, "CHƠI LẠI", hovered, pressed, uiScale, 16);
