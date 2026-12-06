@@ -263,7 +263,7 @@ public class Boss1 extends Boss {
 
     @Override
     public String getHealthBarTitle() {
-        return isEnraged() ? getName() + "  [ENRAGED]" : getName();
+        return isEnraged() ? getName() + "  [CUỒNG NỘ]" : getName();
     }
 
     @Override

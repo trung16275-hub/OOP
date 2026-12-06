@@ -19,11 +19,13 @@ import screens.effects.SmilerRenderer;
 import screens.effects.SteamScreenEffect;
 import screens.lighting.LightSystem;
 
+import java.awt.AlphaComposite;
 import java.awt.Color;
-import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.geom.Ellipse2D;
 import java.awt.image.BufferedImage;
@@ -106,7 +108,7 @@ final class FloorEffectRenderer {
             }
         }
         if (lighting.darkness() != null && lighting.darkness().showDoorWarning() && player != null) {
-            renderDoorWarning(g2, player, camX, camY);
+            renderDoorWarning(g2, player, camX, camY, lighting.darkness().getDoorWarningAlpha());
         }
     }
 
@@ -117,17 +119,37 @@ final class FloorEffectRenderer {
         }
     }
 
-    private void renderDoorWarning(Graphics2D g, Player player, int camX, int camY) {
-        String text = "Lối đi tạm thời bị chặn";
-        g.setFont(new Font("SansSerif", Font.BOLD, 13));
-        int width = g.getFontMetrics().stringWidth(text);
-        int x = Math.max(camX + 12, Math.min(camX + MainGame.WINDOW_WIDTH - width - 12,
-                (int) player.getCenterX() - width / 2));
-        int y = Math.max(camY + 24, (int) player.getY() - 10);
-        g.setColor(new Color(22, 15, 12, 220));
-        g.fillRoundRect(x - 6, y - 15, width + 12, 20, 6, 6);
-        g.setColor(new Color(255, 217, 155));
-        g.drawString(text, x, y);
+    private void renderDoorWarning(Graphics2D g, Player player, int camX, int camY, float alpha) {
+        if (alpha <= 0.01f) {
+            return;
+        }
+        Graphics2D warn = (Graphics2D) g.create();
+        try {
+            warn.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            warn.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0f, Math.min(1f, alpha))));
+            warn.setFont(HudTheme.OSD_BODY);
+            FontMetrics fm = warn.getFontMetrics();
+            String prefix = "✕";
+            String label = "LỐI ĐI BỊ CHẶN";
+            int padX = 9;
+            int gap = 6;
+            int prefixW = fm.stringWidth(prefix);
+            int boxW = padX + prefixW + gap + fm.stringWidth(label) + padX;
+            int boxH = 22;
+
+            int x = Math.max(camX + 12, Math.min(camX + MainGame.WINDOW_WIDTH - boxW - 12,
+                    (int) Math.round(player.getCenterX() - boxW / 2.0)));
+            int y = Math.max(camY + 12, (int) Math.round(player.getY() - boxH - 8));
+
+            warn.setColor(HudTheme.OSD_SCRIM_DARK);
+            warn.fillRect(x, y, boxW, boxH);
+            HudTheme.drawSideBrackets(warn, x, y, boxW, boxH, 5, HudTheme.OSD_DANGER);
+            int baseline = y + (boxH - fm.getHeight()) / 2 + fm.getAscent();
+            HudTheme.drawOsdText(warn, prefix, x + padX, baseline, HudTheme.OSD_DANGER);
+            HudTheme.drawOsdText(warn, label, x + padX + prefixW + gap, baseline, HudTheme.OSD_INK);
+        } finally {
+            warn.dispose();
+        }
     }
 
     private void renderApparition(Graphics2D g, Room room, Player player, Point point, float opacity) {
@@ -199,17 +221,28 @@ final class FloorEffectRenderer {
     private void renderExitTerminal(Graphics2D g2, ExperimentController experiment) {
         Graphics2D display = (Graphics2D) g2.create();
         try {
+            display.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             boolean granted = experiment.getTerminal().isUnlocked();
-            Color signal = granted ? new Color(130, 242, 186) : new Color(218, 191, 117);
+            Color signal = granted ? HudTheme.OSD_AMBER : HudTheme.OSD_LAB;
             RoomProp terminal = experiment.getTerminal().getProp();
             int centerX = terminal.x() + terminal.width() / 2;
             String progress = experiment.getKeysInserted() + "/" + experiment.getKeysRequired();
-            display.setFont(new Font(Font.MONOSPACED, Font.BOLD, 13));
-            display.setColor(new Color(12, 24, 28));
-            display.fillRoundRect(centerX - 18, terminal.y() + 18, 36, 19, 4, 4);
+
+            display.setFont(HudTheme.OSD_BODY);
+            FontMetrics fm = display.getFontMetrics();
+            int textW = fm.stringWidth(progress);
+            int boxW = textW + 18;
+            int boxH = 19;
+            int boxX = centerX - boxW / 2;
+            int boxY = terminal.y() + 18;
+
+            display.setColor(new Color(10, 14, 16, 235));
+            display.fillRect(boxX, boxY, boxW, boxH);
             display.setColor(signal);
-            display.drawString(progress, centerX - display.getFontMetrics().stringWidth(progress) / 2,
-                    terminal.y() + 32);
+            display.drawRect(boxX, boxY, boxW - 1, boxH - 1);
+            display.fillRect(boxX + 5, boxY + 8, 3, 3);
+            HudTheme.drawOsdText(display, progress, boxX + 12,
+                    boxY + (boxH - fm.getHeight()) / 2 + fm.getAscent(), signal);
         } finally {
             display.dispose();
         }
