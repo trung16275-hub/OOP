@@ -1,5 +1,7 @@
 # Backrooms Escape — 2D Top-Down Dungeon Crawler
 
+![HUST](https://img.shields.io/badge/HUST-Bách%20Khoa%20Hà%20Nội-A31E22?style=flat)
+![Course](https://img.shields.io/badge/Course-IT3080%20(K70)-1E3A8A?style=flat)
 ![Java](https://img.shields.io/badge/Java-17%2B-orange?logo=openjdk&logoColor=white)
 ![UI](https://img.shields.io/badge/GUI-Java%20Swing%20%2F%20AWT-blue)
 ![Dependencies](https://img.shields.io/badge/Dependencies-None%20(Pure%20JDK)-brightgreen)
