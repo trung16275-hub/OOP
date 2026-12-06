@@ -7,8 +7,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class KeyHandler implements KeyListener {
     public boolean upPressed, downPressed, rightPressed, leftPressed;
     public boolean spacePressed;
+    private boolean spaceDown;
     private boolean dashDown;
     private final AtomicInteger dashPresses = new AtomicInteger();
+    private final AtomicInteger strugglePresses = new AtomicInteger();
     private final AtomicInteger weaponSlotPressed = new AtomicInteger();
     private final boolean[] weaponSlotDown = new boolean[3];
     private final AtomicBoolean almondWaterPressed = new AtomicBoolean();
@@ -51,6 +53,10 @@ public class KeyHandler implements KeyListener {
         return dashPresses.getAndSet(0);
     }
 
+    public int consumeStrugglePresses() {
+        return strugglePresses.getAndSet(0);
+    }
+
     @Override
     public void keyPressed(KeyEvent e) {
         int code = e.getKeyCode();
@@ -59,7 +65,13 @@ public class KeyHandler implements KeyListener {
         if (code == KeyEvent.VK_S || code == KeyEvent.VK_DOWN)  downPressed = true;
         if (code == KeyEvent.VK_A || code == KeyEvent.VK_LEFT)  leftPressed = true;
         if (code == KeyEvent.VK_D || code == KeyEvent.VK_RIGHT) rightPressed = true;
-        if (code == KeyEvent.VK_SPACE) spacePressed = true;
+        if (code == KeyEvent.VK_SPACE) {
+            spacePressed = true;
+            if (!spaceDown) {
+                spaceDown = true;
+                strugglePresses.incrementAndGet();
+            }
+        }
         if (code == KeyEvent.VK_Q && !dashDown) {
             dashDown = true;
             dashPresses.incrementAndGet();
@@ -80,6 +92,7 @@ public class KeyHandler implements KeyListener {
         if (code == KeyEvent.VK_E && !pickupDown) {
             pickupDown = true;
             pickupPressed.set(true);
+            strugglePresses.incrementAndGet();
         }
         if (code == KeyEvent.VK_M && !muteDown) {
             muteDown = true;
@@ -93,7 +106,10 @@ public class KeyHandler implements KeyListener {
         if (code == KeyEvent.VK_S || code == KeyEvent.VK_DOWN)  downPressed = false;
         if (code == KeyEvent.VK_A || code == KeyEvent.VK_LEFT)  leftPressed = false;
         if (code == KeyEvent.VK_D || code == KeyEvent.VK_RIGHT) rightPressed = false;
-        if (code == KeyEvent.VK_SPACE) spacePressed = false;
+        if (code == KeyEvent.VK_SPACE) {
+            spacePressed = false;
+            spaceDown = false;
+        }
         if (code == KeyEvent.VK_Q) dashDown = false;
         int slot = code - KeyEvent.VK_1;
         if (slot >= 0 && slot < weaponSlotDown.length) weaponSlotDown[slot] = false;

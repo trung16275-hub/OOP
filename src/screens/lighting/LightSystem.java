@@ -51,9 +51,9 @@ public class LightSystem {
         );
         this.lightG = lightMap.createGraphics();
         this.lightG.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        this.lampFixtureImage = toPremultiplied(AssetLoader.loadImage("/floor3/props/lamp_fixture.png"));
-        this.bulkheadAmberImage = toPremultiplied(AssetLoader.loadImage("/floor2/props/prop_bulkhead_lamp_amber.png"));
-        this.bulkheadRedImage = toPremultiplied(AssetLoader.loadImage("/floor2/props/prop_bulkhead_lamp_red.png"));
+        this.lampFixtureImage = toPremultiplied(AssetLoader.loadImage("/floors/floor3/props/lamp_fixture.png"));
+        this.bulkheadAmberImage = toPremultiplied(AssetLoader.loadImage("/floors/floor2/props/prop_bulkhead_lamp_amber.png"));
+        this.bulkheadRedImage = toPremultiplied(AssetLoader.loadImage("/floors/floor2/props/prop_bulkhead_lamp_red.png"));
         this.tubeLightMaskWarm = createTubeLightMask(440, 120, 36.0, 205.0, 0x00FFF2C8);
         this.tubeLightMaskAmber = createTubeLightMask(380, 130, 26.0, 175.0, 0x00FFBE74);
         this.tubeLightMaskRed = createTubeLightMask(380, 130, 26.0, 175.0, 0x00FF5848);

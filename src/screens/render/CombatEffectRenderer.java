@@ -4,9 +4,7 @@ import map.Room;
 import model.combatant.CombatTelegraph;
 import model.combatant.enemy.Enemy;
 import model.combatant.RoomEffect;
-import model.combatant.enemy.boss.Boss1;
 import model.combatant.enemy.boss.Boss4;
-import model.combatant.enemy.boss.boss2.Boss2;
 import model.combatant.enemy.creep.ScaldHound;
 import model.combatant.player.Player;
 
@@ -45,13 +43,14 @@ final class CombatEffectRenderer {
                 if (enemy == null || enemy.isDead()) {
                     continue;
                 }
-                if (enemy instanceof Boss1 b1) {
-                    renderBoss1Telegraph(tg, b1);
-                } else if (enemy instanceof Boss2 b2) {
-                    renderBoss2Telegraph(tg, b2);
-                } else if (enemy instanceof Boss4 b4) {
-                    renderBoss4Telegraph(tg, b4);
-                } else if (enemy instanceof ScaldHound hound && hound.isTelegraphingSteam()) {
+                for (CombatTelegraph telegraph : enemy.getTelegraphs()) {
+                    switch (telegraph) {
+                        case CombatTelegraph.Line line -> renderLineTelegraph(tg, line);
+                        case CombatTelegraph.Circle circle -> renderCircleTelegraph(tg, circle);
+                        case CombatTelegraph.Tether tether -> renderTetherTelegraph(tg, tether);
+                    }
+                }
+                if (enemy instanceof ScaldHound hound && hound.isTelegraphingSteam()) {
                     renderScaldHoundTelegraph(tg, hound);
                 }
             }
@@ -60,50 +59,23 @@ final class CombatEffectRenderer {
         }
     }
 
-    private void renderBoss1Telegraph(Graphics2D tg, Boss1 b1) {
-        double cx = b1.getCenterX();
-        double cy = b1.getCenterY();
-        if (b1.isDashWindup()) {
-            double progress = b1.getWindupProgress();
-            double dirX = b1.getLockedDirX();
-            double dirY = b1.getLockedDirY();
-            double len = b1.getDashPreviewLength();
-            double angle = Math.atan2(dirY, dirX);
-            Graphics2D laneG = (Graphics2D) tg.create();
-            try {
-                laneG.translate(cx, cy);
-                laneG.rotate(angle);
-                int halfW = 26;
-                int fillLen = (int) Math.round(len * progress);
-                laneG.setColor(new Color(235, 70, 45, 55));
-                laneG.fillRect(0, -halfW, (int) len, halfW * 2);
-                laneG.setColor(new Color(255, 165, 65, 115));
-                laneG.fillRect(0, -halfW, fillLen, halfW * 2);
-                laneG.setColor(new Color(255, 215, 110, 210));
-                laneG.setStroke(new BasicStroke(2.2f));
-                laneG.drawRect(0, -halfW, (int) len, halfW * 2);
-            } finally {
-                laneG.dispose();
-            }
-        } else if (b1.isLungeWindup()) {
-            double progress = b1.getWindupProgress();
-            int radius = 105;
-            int innerR = (int) Math.round(radius * progress);
-            tg.setColor(new Color(255, 145, 50, 50));
-            tg.fillOval((int) (cx - innerR), (int) (cy - innerR), innerR * 2, innerR * 2);
-            tg.setColor(new Color(255, 195, 75, 210));
-            tg.setStroke(new BasicStroke(2.5f));
-            tg.drawOval((int) (cx - radius), (int) (cy - radius), radius * 2, radius * 2);
-        }
-    }
+    private static void renderTetherTelegraph(Graphics2D tg, CombatTelegraph.Tether tether) {
+        double sx = tether.startX();
+        double sy = tether.startY();
+        double tx = tether.targetX();
+        double ty = tether.targetY();
+        double progress = tether.progress();
+        int r = (int) Math.round(14 + 12 * progress);
 
-    private void renderBoss2Telegraph(Graphics2D tg, Boss2 boss) {
-        for (CombatTelegraph telegraph : boss.getTelegraphs()) {
-            switch (telegraph) {
-                case CombatTelegraph.Line line -> renderLineTelegraph(tg, line);
-                case CombatTelegraph.Circle circle -> renderCircleTelegraph(tg, circle);
-            }
-        }
+        tg.setColor(new Color(220, 45, 55, 175));
+        tg.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND,
+                0f, new float[]{6f, 6f}, 0f));
+        tg.drawLine((int) sx, (int) sy, (int) tx, (int) ty);
+        tg.setStroke(new BasicStroke(2.5f));
+        tg.setColor(new Color(255, 65, 75, 110));
+        tg.fillOval((int) (sx - r), (int) (sy - r), r * 2, r * 2);
+        tg.setColor(new Color(255, 120, 120, 230));
+        tg.drawOval((int) (sx - r), (int) (sy - r), r * 2, r * 2);
     }
 
     private static void renderLineTelegraph(Graphics2D tg, CombatTelegraph.Line line) {
@@ -150,27 +122,6 @@ final class CombatEffectRenderer {
         tg.drawOval((int) (cx - outerR), (int) (cy - outerR), outerR * 2, outerR * 2);
     }
 
-    private void renderBoss4Telegraph(Graphics2D tg, Boss4 b4) {
-        if (b4.isSnatchTelegraphing()) {
-            double sx = b4.getArmStartX();
-            double sy = b4.getArmStartY();
-            double tx = b4.getTargetX();
-            double ty = b4.getTargetY();
-            double progress = b4.getSnatchTelegraphProgress();
-            int r = (int) Math.round(14 + 12 * progress);
-
-            tg.setColor(new Color(220, 45, 55, 175));
-            tg.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND,
-                    0f, new float[]{6f, 6f}, 0f));
-            tg.drawLine((int) sx, (int) sy, (int) tx, (int) ty);
-            tg.setStroke(new BasicStroke(2.5f));
-            tg.setColor(new Color(255, 65, 75, 110));
-            tg.fillOval((int) (sx - r), (int) (sy - r), r * 2, r * 2);
-            tg.setColor(new Color(255, 120, 120, 230));
-            tg.drawOval((int) (sx - r), (int) (sy - r), r * 2, r * 2);
-        }
-    }
-
     void renderDullerStruggle(Graphics2D g2, Room room, Player player) {
         if (player == null || player.isDead() || !player.isGrabbed()) return;
         for (Enemy enemy : room.getEnemies()) {
@@ -181,10 +132,10 @@ final class CombatEffectRenderer {
         }
     }
 
-    private void drawDullerStruggle(Graphics2D g2, Boss4 duller, Player player) {
+    private static void drawDullerStruggle(Graphics2D g2, Boss4 duller, Player player) {
         Graphics2D tg = (Graphics2D) g2.create();
         try {
-            int barW = 158;
+            int barW = 166;
             int barH = 10;
             int bx = (int) Math.round(player.getCenterX() - barW / 2.0);
             int by = (int) Math.round(player.getY() - 28);
@@ -194,7 +145,7 @@ final class CombatEffectRenderer {
             tg.fillRoundRect(bx - 4, by - 18, barW + 8, barH + 22, 6, 6);
             tg.setColor(new Color(255, 95, 95));
             tg.setFont(new Font("SansSerif", Font.BOLD, 11));
-            String prompt = "Bấm Q   " + duller.getStruggleProgress() + "/" + duller.getStruggleRequired();
+            String prompt = "Bấm SPACE / E   " + duller.getStruggleProgress() + "/" + duller.getStruggleRequired();
             tg.drawString(prompt, bx, by - 4);
             tg.setColor(new Color(60, 25, 30));
             tg.fillRect(bx, by, barW, barH);
@@ -230,6 +181,31 @@ final class CombatEffectRenderer {
         g2.setColor(new Color(100, 200, 255, 55));
         g2.fillOval((int) b4.getSafeZoneX() - r, (int) b4.getSafeZoneY() - r, r * 2, r * 2);
         g2.setColor(oldColor);
+    }
+
+    void renderBoss4ExposedRing(Graphics2D g2, Boss4 b4) {
+        if (!b4.isExposed()) {
+            return;
+        }
+        Graphics2D ringG = (Graphics2D) g2.create();
+        try {
+            ringG.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            double pulse = 0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 90.0);
+            int cx = (int) Math.round(b4.getCenterX());
+            int footY = (int) Math.round(b4.getY() + b4.getHeight() - 10);
+            int rx = (int) Math.round(36 + 5 * pulse);
+            int ry = (int) Math.round(16 + 3 * pulse);
+            ringG.setColor(new Color(255, 215, 70, 65));
+            ringG.fillOval(cx - rx - 4, footY - ry - 4, (rx + 4) * 2, (ry + 4) * 2);
+            ringG.setColor(new Color(255, 224, 95, 235));
+            ringG.setStroke(new BasicStroke(3.0f));
+            ringG.drawOval(cx - rx, footY - ry, rx * 2, ry * 2);
+            ringG.setColor(new Color(255, 248, 190, 210));
+            ringG.setStroke(new BasicStroke(1.4f));
+            ringG.drawOval(cx - rx + 5, footY - ry + 3, (rx - 5) * 2, (ry - 3) * 2);
+        } finally {
+            ringG.dispose();
+        }
     }
 
     void renderBoss4WallShadow(Graphics2D g2, Boss4 b4) {

@@ -50,7 +50,12 @@ public final class Faceling extends Creep {
     }
 
     @Override
-    public void updateBehavior(Player player, Room room) {
+    protected void onEntryGraceActive() {
+        moving = false;
+    }
+
+    @Override
+    protected void updateCreepBehavior(Player player, Room room) {
         moving = false;
         if (player == null || player.isDead() || isDead() || isStaggered()) {
             return;
@@ -82,7 +87,7 @@ public final class Faceling extends Creep {
 
         double oldX = getX();
         double oldY = getY();
-        move(dx / distance, dy / distance, room);
+        chase(player, room);
         moving = Math.abs(getX() - oldX) > 0.01 || Math.abs(getY() - oldY) > 0.01;
     }
 

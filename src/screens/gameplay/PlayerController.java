@@ -121,19 +121,25 @@ final class PlayerController {
             moveY *= 0.7071;
         }
 
-        int dashPresses = input.consumeDashPresses();
-        if (dashPresses > 0) {
-            if (player.isGrabbed()) {
-                struggle(room, dashPresses);
-            } else {
-                player.startDash(moveX, moveY);
-            }
+        int strugglePresses = input.consumeStrugglePresses();
+        if (player.isGrabbed() && strugglePresses > 0) {
+            input.consumePickupPress();
+            struggle(room, strugglePresses);
         }
 
-        if (player.isDashing()) {
-            player.setFlashlightDirection(player.getDashDirectionX(), player.getDashDirectionY());
-        } else if (moveX != 0 || moveY != 0) {
-            player.setFlashlightDirection(moveX, moveY);
+        int dashPresses = input.consumeDashPresses();
+        if (dashPresses > 0 && !player.isGrabbed()) {
+            player.startDash(moveX, moveY);
+        }
+
+        if (!player.isMovementLocked()) {
+            if (player.isDashing()) {
+                player.setAimDirection(player.getDashDirectionX(), player.getDashDirectionY());
+                player.setFlashlightDirection(player.getDashDirectionX(), player.getDashDirectionY());
+            } else if (moveX != 0 || moveY != 0) {
+                player.setAimDirection(moveX, moveY);
+                player.setFlashlightDirection(moveX, moveY);
+            }
         }
         player.updateMovement(moveX, moveY, room);
     }
@@ -158,14 +164,14 @@ final class PlayerController {
         } else {
             SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
         }
-        if (movedX != 0) {
-            player.setAimDirection(movedX, 0);
-            player.setFacingLeft(movedX < 0);
-        }
     }
 
     // Returns true when reading a note or a fatal pickup ends the current tick.
     boolean interact(WorldMap worldMap, Room room) {
+        if (player.isGrabbed()) {
+            input.consumePickupPress();
+            return false;
+        }
         if (!input.consumePickupPress() || worldMap.getMechanic().tryInteract(worldMap, player)) {
             return false;
         }
@@ -207,6 +213,7 @@ final class PlayerController {
         SoundService.stopLoop(SoundId.PLAYER_FOOTSTEP_LOOP);
         boolean toggleNote = input.consumePickupPress();
         input.consumeDashPresses();
+        input.consumeStrugglePresses();
         input.consumeWeaponSlotPress();
         input.consumeAlmondWaterPress();
         input.consumeReloadPress();

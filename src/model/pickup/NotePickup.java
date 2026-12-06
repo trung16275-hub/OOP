@@ -17,7 +17,7 @@ public record NotePickup(RoomProp prop, String noteId, String prompt, boolean st
     }
 
     public NotePickup(int x, int y, String noteId, String prompt, boolean staysOnFloor) {
-        this(new RoomProp("/floor3/props/clutter_scattered_documents.png", x, y, 36, 24, false),
+        this(new RoomProp("/floors/floor3/props/clutter_scattered_documents.png", x, y, 36, 24, false),
                 noteId, prompt, staysOnFloor);
     }
 

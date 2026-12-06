@@ -17,7 +17,7 @@ import java.awt.image.BufferedImage;
  * Renders Floor 1 Smiler apparitions in darkness and the blackout death jumpscare.
  */
 public final class SmilerRenderer {
-    private static final String APPARITION_ASSET = "/floor1/smiler_dark.jpg";
+    private static final String APPARITION_ASSET = "/floors/floor1/smiler_dark.jpg";
     private static final double APPARITION_TARGET_WIDTH = 70.0;
     private static final double APPARITION_TARGET_HEIGHT = 46.0;
     private static final int BLACK_CUTOFF = 24;

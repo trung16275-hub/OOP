@@ -96,7 +96,7 @@ final class RoomRenderer {
         wallCornerBottomRightImage = rotate90Clockwise(wallCornerTopRightImage);
 
         portalSpritePath = switch (theme) {
-            case LEVEL_0_LOBBY -> "/floor1/tiles_addon/tile_portal_noclip.gif";
+            case LEVEL_0_LOBBY -> "/floors/floor1/tiles_addon/tile_portal_noclip.gif";
             case LEVEL_2_PIPEDREAM -> path + "wall_doorway_opened.png";
             case LEVEL_3_OFFICE -> path + "wall_doorway_opened.png";
         };
@@ -295,7 +295,7 @@ final class RoomRenderer {
             }
             if (needsFloor1FloorTint(p)) {
                 raw = applyRgbTint(raw, floor1TintR, floor1TintG, floor1TintB);
-            } else if (p.startsWith("/floor1/tiles_addon/wall_wallpaper_")) {
+            } else if (p.startsWith("/floors/floor1/tiles_addon/wall_wallpaper_")) {
                 raw = harmonizeFloor1WallTile(raw);
             }
             return toPremultiplied(raw);
@@ -533,19 +533,19 @@ final class RoomRenderer {
     }
 
     private boolean needsFloor1FloorTint(String path) {
-        if (!path.startsWith("/floor1/")) {
+        if (!path.startsWith("/floors/floor1/")) {
             return false;
         }
-        if (path.startsWith("/floor1/tiles/tile_floor_") && !path.endsWith("tile_floor_backrooms.png")) {
+        if (path.startsWith("/floors/floor1/tiles/tile_floor_") && !path.endsWith("tile_floor_backrooms.png")) {
             return true;
         }
-        return path.startsWith("/floor1/tiles_addon/tile_floor_")
+        return path.startsWith("/floors/floor1/tiles_addon/tile_floor_")
                 && !path.contains("damp_carpet")
                 && !path.contains("stain_mold");
     }
 
     private void calibrateFloor1PaletteTint(BufferedImage backroomsTile) {
-        BufferedImage cleanTile = AssetLoader.loadImage("/floor1/tiles/tile_floor_clean.png");
+        BufferedImage cleanTile = AssetLoader.loadImage("/floors/floor1/tiles/tile_floor_clean.png");
         if (cleanTile == null) {
             return;
         }

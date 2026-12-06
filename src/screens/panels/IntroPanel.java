@@ -15,7 +15,7 @@ import java.awt.image.BufferedImage;
 import javax.swing.*;
 
 public class IntroPanel extends JPanel {
-    private static final String INTRO_IMAGE_PATH = "/introoutro/game_intro_panel.png";
+    private static final String INTRO_IMAGE_PATH = "/ui/screens/game_intro_panel.png";
     private static final double REF_IMAGE_WIDTH = 2754.0;
     private static final double REF_IMAGE_HEIGHT = 1536.0;
 
@@ -44,7 +44,7 @@ public class IntroPanel extends JPanel {
     private static final Color PRESSED_FRAME = new Color(212, 152, 68, 220);
 
     private static final String[][] CONTROL_ROWS = {
-            {"W A S D / ARROWS", "Move"},
+            {"W A S D / ARROWS", "Move & Aim (8-Dir)"},
             {"SPACE / R / F", "Shoot / Reload / Throw Water"},
             {"Q", "Dash"},
             {"1 / 2 / 3", "Primary / Pistol / Bat"},

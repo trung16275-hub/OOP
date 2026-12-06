@@ -103,9 +103,7 @@ public class MapGenerator {
                     int roll = rand.nextInt(10);
                     Room.RoomSize chosenSize;
 
-                    if (floorLevel == FloorTheme.LEVEL_2_PIPEDREAM.getFloorLevel()) {
-                        chosenSize = Room.RoomSize.SCREEN;
-                    } else if (roll < 2) {
+                    if (roll < 2) {
                         chosenSize = Room.RoomSize.SMALL;
                     } else if (roll < 8) {
                         chosenSize = Room.RoomSize.SCREEN;
@@ -190,7 +188,7 @@ public class MapGenerator {
                 if (placed == 0) {
                     Point pistolSpot = choosePickupSpot(room);
                     room.getPickups().add(new FirearmPickup(
-                            new RoomProp("/pickups/pistol.png", pistolSpot.x, pistolSpot.y, 32, 32, false),
+                            new RoomProp("/pickups/weapons/pistol.png", pistolSpot.x, pistolSpot.y, 32, 32, false),
                             new Pistol(true)));
                 }
                 if (++placed == map.getKeysRequired()) return;
@@ -251,6 +249,9 @@ public class MapGenerator {
             room.getPickups().add(new AntidotePickup(antidoteSpot.x, antidoteSpot.y));
             if (room.getEnemies().isEmpty()) {
                 spawnCreep(room, i % 2 == 0 ? new Wretch() : new Deathmoth());
+                if (room.getRoomSize() == Room.RoomSize.BIG) {
+                    spawnCreep(room, i % 2 == 0 ? new ScaldHound() : new Clump());
+                }
             }
         }
 
@@ -274,10 +275,24 @@ public class MapGenerator {
     private void placeSteamHazards(WorldMap map) {
         for (Room room : map.getRooms()) {
             boolean hasKey = room.getPickups().stream().anyMatch(KeyPickup.class::isInstance);
-            int ventsPerWall = hasKey ? 2 : 1;
+            Room.RoomSize size = room.getRoomSize();
             List<Rectangle> safeAreas = steamSafeAreas(room);
-            for (Direction wall : List.of(Direction.NORTH, Direction.WEST)) {
-                placeOppositeSteamVents(room, wall, safeAreas, ventsPerWall);
+            if (size == Room.RoomSize.SMALL) {
+                if (hasKey) {
+                    placeOppositeSteamVents(room, Direction.NORTH, safeAreas, 1);
+                    placeOppositeSteamVents(room, Direction.WEST, safeAreas, 1);
+                } else {
+                    Direction axis = rand.nextBoolean() ? Direction.NORTH : Direction.WEST;
+                    placeOppositeSteamVents(room, axis, safeAreas, 1);
+                }
+            } else {
+                int ventsPerWall = switch (size) {
+                    case BIG -> hasKey ? 2 : 1;
+                    default -> hasKey ? 2 : 1;
+                };
+                for (Direction wall : List.of(Direction.NORTH, Direction.WEST)) {
+                    placeOppositeSteamVents(room, wall, safeAreas, ventsPerWall);
+                }
             }
         }
     }
@@ -287,11 +302,12 @@ public class MapGenerator {
         List<SteamHazard> oppositeSpots = findSteamVentSpots(room, wall.opposite(), safeAreas);
         List<SteamHazard> firstVents = new ArrayList<>();
         List<SteamHazard> oppositeVents = new ArrayList<>();
+        int minSpacing = room.getRoomSize() == Room.RoomSize.BIG ? 5 * Room.TILE_SIZE : 3 * Room.TILE_SIZE;
 
         // Facing vents can share a lane, leaving more room to wait between jets.
         for (SteamHazard spot : firstSpots) {
             if (firstVents.size() == count) break;
-            if (distanceToNearestVent(spot, firstVents) < 3 * Room.TILE_SIZE) continue;
+            if (distanceToNearestVent(spot, firstVents) < minSpacing) continue;
             for (SteamHazard opposite : oppositeSpots) {
                 if (steamLane(spot) != steamLane(opposite)) continue;
                 firstVents.add(spot);
@@ -300,16 +316,28 @@ public class MapGenerator {
             }
         }
 
-        fillSteamWall(room, firstSpots, firstVents, count);
-        fillSteamWall(room, oppositeSpots, oppositeVents, count);
+        fillSteamWall(room, firstSpots, firstVents, count, minSpacing);
+        fillSteamWall(room, oppositeSpots, oppositeVents, count, minSpacing);
     }
 
-    private void fillSteamWall(Room room, List<SteamHazard> spots, List<SteamHazard> vents, int count) {
+    private void fillSteamWall(Room room, List<SteamHazard> spots, List<SteamHazard> vents,
+                               int count, int minSpacing) {
         while (vents.size() < count) {
             SteamHazard next = spots.stream()
                     .filter(spot -> !vents.contains(spot))
+                    .filter(spot -> vents.isEmpty() || distanceToNearestVent(spot, vents) >= minSpacing)
                     .max(Comparator.comparingInt(spot -> distanceToNearestVent(spot, vents)))
-                    .orElseThrow(() -> new IllegalStateException("Not enough safe steam vent positions"));
+                    .orElse(null);
+            if (next == null && minSpacing > 2 * Room.TILE_SIZE) {
+                next = spots.stream()
+                        .filter(spot -> !vents.contains(spot))
+                        .filter(spot -> vents.isEmpty() || distanceToNearestVent(spot, vents) >= 2 * Room.TILE_SIZE)
+                        .max(Comparator.comparingInt(spot -> distanceToNearestVent(spot, vents)))
+                        .orElse(null);
+            }
+            if (next == null) {
+                break;
+            }
             vents.add(next);
         }
         room.getSteamHazards().addAll(vents);
@@ -335,7 +363,9 @@ public class MapGenerator {
         boolean sideWall = wall.getDx() != 0;
         int first = sideWall ? top : left;
         int last = sideWall ? bottom : right;
-        int length = (sideWall ? right - left + 1 : bottom - top + 1) * tile;
+        int spanTiles = sideWall ? right - left + 1 : bottom - top + 1;
+        int lengthTiles = room.getRoomSize() == Room.RoomSize.BIG ? Math.min(spanTiles, 16) : spanTiles;
+        int length = lengthTiles * tile;
         for (int offset = first; offset <= last; offset++) {
             int x = sideWall ? (wall == Direction.WEST ? left : right) : offset;
             int y = sideWall ? offset : (wall == Direction.NORTH ? top : bottom);
@@ -391,6 +421,19 @@ public class MapGenerator {
                 Rectangle clearance = new Rectangle(px - 8, py - 8, 48, 48);
                 if (!room.checkCollision(clearance) && room.findNearestPickup(clearance) == null) {
                     spots.add(new Point(px + 4, py + 8));
+                }
+            }
+        }
+        if (spots.isEmpty()) {
+            for (int y = 1; y < room.getHeight() - 1; y++) {
+                for (int x = 1; x < room.getWidth() - 1; x++) {
+                    if (room.getTile(x, y) != TileType.FLOOR) continue;
+                    int px = x * Room.TILE_SIZE;
+                    int py = y * Room.TILE_SIZE;
+                    Rectangle box = new Rectangle(px, py, Room.TILE_SIZE, Room.TILE_SIZE);
+                    if (!room.checkCollision(box) && room.findNearestPickup(box) == null) {
+                        spots.add(new Point(px + 4, py + 8));
+                    }
                 }
             }
         }
@@ -555,17 +598,11 @@ private void populateEnemies(WorldMap map, int floorLevel) {
             r.setCleared(false);
 
         } else if (floorLevel == 2 && r.getRoomType() == Room.RoomType.NORMAL) {
-            Enemy creep = switch (creepSpawned) {
-                case 0 -> new Wretch();
-                case 1 -> new Deathmoth();
-                case 2 -> new ScaldHound();
-                case 3 -> new Clump();
-                default -> null;
-            };
-
-            if (creep != null) {
-                spawnCreep(r, creep);
-                creepSpawned++;
+            if (r.getRoomSize() == Room.RoomSize.BIG) {
+                spawnCreep(r, createFloor2Creep(creepSpawned++));
+                spawnCreep(r, createFloor2Creep(creepSpawned++));
+            } else if (creepSpawned < 4) {
+                spawnCreep(r, createFloor2Creep(creepSpawned++));
             } else {
                 r.setCleared(true);
             }
@@ -576,8 +613,22 @@ private void populateEnemies(WorldMap map, int floorLevel) {
     }
 }
 
+    private Enemy createFloor2Creep(int index) {
+        return switch (Math.floorMod(index, 4)) {
+            case 0 -> new Wretch();
+            case 1 -> new Deathmoth();
+            case 2 -> new ScaldHound();
+            default -> new Clump();
+        };
+    }
+
     private void spawnCreep(Room room, Enemy creep) {
-        Point spawnPoint = room.getCenterSpawnPosition(creep.getWidth(), creep.getHeight());
+        Point center = room.getCenterSpawnPosition(creep.getWidth(), creep.getHeight());
+        double offsetX = room.getEnemies().isEmpty() ? 0 : (room.getEnemies().size() % 2 == 1 ? -72 : 72);
+        Point spawnPoint = room.findFreePosition(creep, center.x + offsetX, center.y, room.getEnemies());
+        if (spawnPoint == null) {
+            spawnPoint = center;
+        }
         creep.setX(spawnPoint.x);
         creep.setY(spawnPoint.y);
         room.addEnemy(creep);

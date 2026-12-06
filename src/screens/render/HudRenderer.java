@@ -10,6 +10,7 @@ import model.floor.FloorMechanic;
 import model.floor.experiment.ExperimentController;
 import model.floor.pipedream.PipeDreamMechanic;
 import model.note.EnemyNote;
+import model.pickup.LiquidPain;
 import model.pickup.Pickup;
 import model.combatant.player.Player;
 import model.weapon.Weapon;
@@ -40,9 +41,9 @@ final class HudRenderer {
 
     HudRenderer(RoomRenderer roomRenderer) {
         this.roomRenderer = roomRenderer;
-        armorImage = AssetLoader.loadImage("/player/informationBar/armor.png");
-        heartImage = AssetLoader.loadImage("/player/informationBar/heart.png");
-        bulletImage = AssetLoader.loadImage("/player/informationBar/bullet.png");
+        armorImage = AssetLoader.loadImage("/ui/hud/armor.png");
+        heartImage = AssetLoader.loadImage("/ui/hud/heart.png");
+        bulletImage = AssetLoader.loadImage("/ui/hud/bullet.png");
     }
 
     void render(Graphics2D g2, Player player, Room room, WorldMap worldMap, FloorMechanic mechanic) {
@@ -79,6 +80,9 @@ final class HudRenderer {
                 renderExperimentHud(g2, experiment, room);
             } else if (worldMap != null) {
                 renderFloorProgress(g2, player, worldMap);
+            }
+            if (player.hasDamageReductionBuff()) {
+                renderLiquidPainBuff(g2, player, mechanic);
             }
         }
 
@@ -152,6 +156,35 @@ final class HudRenderer {
         g2.setColor(Color.WHITE);
         g2.drawString("Chìa khóa " + worldMap.getKeysCollected() + "/" + worldMap.getKeysRequired(),
                 20, keyY + 16);
+    }
+
+    private void renderLiquidPainBuff(Graphics2D g2, Player player, FloorMechanic mechanic) {
+        int y = mechanic instanceof PipeDreamMechanic ? 178
+                : (mechanic instanceof ExperimentController ? 139 : 124);
+        int x = 10;
+        int seconds = player.getDamageReductionRemainingSeconds();
+        int pct = (int) Math.round((1.0 - player.getDamageTakenMultiplier()) * 100.0);
+        String text = "-" + pct + "% DMG · " + seconds + "s";
+
+        Graphics2D buff = (Graphics2D) g2.create();
+        try {
+            buff.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+            FontMetrics fm = buff.getFontMetrics();
+            int width = 34 + fm.stringWidth(text) + 12;
+            int height = 24;
+            buff.setColor(new Color(38, 16, 26, 215));
+            buff.fillRoundRect(x, y, width, height, 8, 8);
+            buff.setColor(new Color(214, 96, 138, 210));
+            buff.drawRoundRect(x, y, width - 1, height - 1, 8, 8);
+            BufferedImage icon = roomRenderer.getCachedImage(LiquidPain.SPRITE_PATH);
+            if (icon != null) {
+                buff.drawImage(icon, x + 8, y + 3, 12, 18, null);
+            }
+            buff.setColor(new Color(255, 206, 224));
+            buff.drawString(text, x + 26, y + 16);
+        } finally {
+            buff.dispose();
+        }
     }
 
     private static void renderInfectionMeter(Graphics2D g2, int infection) {

@@ -41,7 +41,12 @@ public class Deathmoth extends Creep {
     }
 
     @Override
-    public void updateBehavior(Player player, Room room) {
+    protected void onEntryGraceActive() {
+        moving = false;
+    }
+
+    @Override
+    protected void updateCreepBehavior(Player player, Room room) {
         if (player == null || player.isDead()
                 || isDead() || isStaggered()) {
             moving = false;
@@ -82,7 +87,7 @@ public class Deathmoth extends Creep {
             double oldX = getX();
             double oldY = getY();
 
-            move(-dx / distance, -dy / distance, room);
+            moveWithSteering(-dx / distance, -dy / distance, room);
 
             moving = Math.abs(getX() - oldX) > 0.01
                     || Math.abs(getY() - oldY) > 0.01;

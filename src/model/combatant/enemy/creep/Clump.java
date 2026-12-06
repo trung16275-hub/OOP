@@ -45,7 +45,12 @@ public class Clump extends Creep {
     }
 
     @Override
-    public void updateBehavior(Player player, Room room) {
+    protected void onEntryGraceActive() {
+        moving = false;
+    }
+
+    @Override
+    protected void updateCreepBehavior(Player player, Room room) {
         if (player == null || player.isDead() || isDead() || isStaggered()) {
             moving = false;
             return;

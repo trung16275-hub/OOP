@@ -260,6 +260,7 @@ final class EntityRenderer {
         }
 
         combatEffectRenderer.renderBoss4SafeZone(g2, duller);
+        combatEffectRenderer.renderBoss4ExposedRing(g2, duller);
         if (duller.isSubmergedInWall()) {
             combatEffectRenderer.renderBoss4WallShadow(g2, duller);
         } else {

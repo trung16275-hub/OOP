@@ -11,10 +11,10 @@ import java.util.Properties;
 
 /**
  * Loads data-driven audio definitions (paths, categories, gains, cooldowns, voice limits)
- * from {@code /audio/audio.properties} on the classpath or {@code assets/audio/audio.properties}.
+ * from {@code /config/audio.properties} on the classpath or {@code assets/config/audio.properties}.
  */
 public final class AudioConfig {
-    public static final String DEFAULT_CONFIG_PATH = "/audio/audio.properties";
+    public static final String DEFAULT_CONFIG_PATH = "/config/audio.properties";
 
     /** Immutable configuration entry for a single {@link SoundId}. */
     public record SoundEntry(

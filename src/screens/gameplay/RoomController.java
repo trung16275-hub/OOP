@@ -20,11 +20,13 @@ import java.util.List;
 final class RoomController {
     private static final FloorTheme STARTING_FLOOR = FloorTheme.LEVEL_0_LOBBY;
     private static final int ROOMS_PER_FLOOR = 8;
+    private static final long PORTAL_ARM_DELAY_NANOS = 1_300_000_000L;
 
     private final MapGenerator mapGenerator = new MapGenerator();
     private WorldMap worldMap;
     private Room room;
     private int currentFloor = STARTING_FLOOR.getFloorLevel();
+    private long portalArmedAtNanos;
 
     Room getRoom() {
         return room;
@@ -36,6 +38,7 @@ final class RoomController {
 
     void resetFloor() {
         currentFloor = STARTING_FLOOR.getFloorLevel();
+        portalArmedAtNanos = 0L;
     }
 
     void exitFloor(Player player) {
@@ -45,6 +48,7 @@ final class RoomController {
     }
 
     void generateFloor(Player player) {
+        portalArmedAtNanos = 0L;
         worldMap = mapGenerator.generateFloor(currentFloor, ROOMS_PER_FLOOR);
         room = worldMap.getSpawnRoom();
         if (room != null) {
@@ -136,13 +140,14 @@ final class RoomController {
         if (room.getRoomType() == Room.RoomType.BOSS && !worldMap.isFloorCleared()) {
             room.spawnPortal();
             worldMap.setFloorCleared(true);
+            portalArmedAtNanos = System.nanoTime() + PORTAL_ARM_DELAY_NANOS;
             SoundService.setOverlayAmbient(null);
             SoundService.play(SoundId.WORLD_PORTAL_SPAWN);
         }
     }
 
     boolean isPlayerOnPortal(Player player) {
-        if (!worldMap.isFloorCleared()) {
+        if (!worldMap.isFloorCleared() || System.nanoTime() < portalArmedAtNanos) {
             return false;
         }
         int tileX = (int) player.getCenterX() / Room.TILE_SIZE;

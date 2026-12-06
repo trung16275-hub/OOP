@@ -342,12 +342,17 @@ public class Room {
     }
 
     public boolean checkCombatantCollision(Combatant mover, Rectangle bounds) {
+        if (mover != null && mover.ignoresCombatantCollision()) {
+            return false;
+        }
         if (player != null && player != mover && !player.isDead()
+                && !player.ignoresCombatantCollision()
                 && bounds.intersects(player.getMovementBounds())) {
             return true;
         }
         for (Enemy enemy : enemies) {
             if (enemy != null && enemy != mover && !enemy.isDead()
+                    && !enemy.ignoresCombatantCollision()
                     && bounds.intersects(enemy.getMovementBounds())) {
                 return true;
             }

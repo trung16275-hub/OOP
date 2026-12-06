@@ -9,9 +9,9 @@ import model.combatant.player.Player;
 import model.weapon.Weapon;
 
 public record KevlarArmorPickup(RoomProp prop, int amount) implements Pickup {
-    public static final int ARMOR_AMOUNT = 30;
+    public static final int ARMOR_AMOUNT = 25;
     public static final String DISPLAY_NAME = "Kevlar Armor";
-    public static final String SPRITE_PATH = "/pickups/pickup_kevlar_armor.png";
+    public static final String SPRITE_PATH = "/pickups/consumables/pickup_kevlar_armor.png";
 
     public KevlarArmorPickup {
         if (amount <= 0) {
@@ -30,6 +30,9 @@ public record KevlarArmorPickup(RoomProp prop, int amount) implements Pickup {
 
     @Override
     public Pickup collect(Player player, List<Weapon> weapons) {
+        if (player.getArmor() >= Player.MAX_ARMOR) {
+            return this;
+        }
         player.addArmor(amount);
         SoundService.play(SoundId.INTERACT_ARMOR_EQUIP);
         return null;
