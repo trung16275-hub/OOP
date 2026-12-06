@@ -14,7 +14,7 @@ public final class Floor3KeyPickup extends KeyPickup {
 
     @Override
     public String prompt() {
-        return "Chìa Khóa Lối Ra";
+        return "Chìa khóa lối ra";
     }
 
     @Override

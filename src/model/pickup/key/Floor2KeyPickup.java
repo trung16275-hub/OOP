@@ -13,7 +13,7 @@ public final class Floor2KeyPickup extends KeyPickup {
 
     @Override
     public String prompt() {
-        return "Chìa khóa nhiễm độc · +" + INFECTION_GAIN + "% Infection";
+        return "Chìa khóa nhiễm độc · +" + INFECTION_GAIN + "% lây nhiễm";
     }
 
     @Override
