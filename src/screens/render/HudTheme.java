@@ -7,6 +7,7 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
@@ -140,8 +141,16 @@ final class HudTheme {
             g2.setColor(OSD_INK);
         }
 
-        int textX = x + (width - fm.stringWidth(key)) / 2;
-        int textY = y + (height - fm.getHeight()) / 2 + fm.getAscent();
+        Rectangle2D vb = OSD_TINY.createGlyphVector(g2.getFontRenderContext(), key).getVisualBounds();
+        int textX;
+        int textY;
+        if (!vb.isEmpty()) {
+            textX = (int) Math.round(x + (width - vb.getWidth()) / 2.0 - vb.getX());
+            textY = (int) Math.round(y + (height - vb.getHeight()) / 2.0 - vb.getY());
+        } else {
+            textX = x + (width - fm.stringWidth(key)) / 2;
+            textY = y + (height - fm.getHeight()) / 2 + fm.getAscent();
+        }
         g2.drawString(key, textX, textY);
         g2.setFont(prevFont);
         return width;
