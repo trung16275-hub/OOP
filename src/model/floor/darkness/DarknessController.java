@@ -321,6 +321,21 @@ public final class DarknessController implements FloorMechanic {
         return doorWarning > 0;
     }
 
+    public double getStateRemainingRatio() {
+        if (duration <= 0) {
+            return 0.0;
+        }
+        return Math.max(0.0, Math.min(1.0, (duration - elapsed) / duration));
+    }
+
+    public float getDoorWarningAlpha() {
+        if (doorWarning <= 0) {
+            return 0f;
+        }
+        double fadeWindow = 0.25;
+        return (float) Math.min(1.0, doorWarning / fadeWindow);
+    }
+
     public SafeZone getSafeZone(Room room) {
         return zones.get(room);
     }

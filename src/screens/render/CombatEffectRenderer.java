@@ -10,7 +10,7 @@ import model.combatant.player.Player;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
-import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.Stroke;
@@ -135,24 +135,38 @@ final class CombatEffectRenderer {
     private static void drawDullerStruggle(Graphics2D g2, Boss4 duller, Player player) {
         Graphics2D tg = (Graphics2D) g2.create();
         try {
-            int barW = 166;
-            int barH = 10;
-            int bx = (int) Math.round(player.getCenterX() - barW / 2.0);
-            int by = (int) Math.round(player.getY() - 28);
-            double ratio = duller.getStruggleProgress() / (double) duller.getStruggleRequired();
+            tg.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            int barW = 176;
+            int boxW = barW + 16;
+            int boxH = 38;
+            int bx = (int) Math.round(player.getCenterX() - boxW / 2.0);
+            int by = (int) Math.round(player.getY() - boxH - 12);
+            double ratio = Math.max(0.0, Math.min(1.0,
+                    duller.getStruggleProgress() / (double) Math.max(1, duller.getStruggleRequired())));
 
-            tg.setColor(new Color(15, 12, 16, 210));
-            tg.fillRoundRect(bx - 4, by - 18, barW + 8, barH + 22, 6, 6);
-            tg.setColor(new Color(255, 95, 95));
-            tg.setFont(new Font("SansSerif", Font.BOLD, 11));
-            String prompt = "Bấm SPACE / E   " + duller.getStruggleProgress() + "/" + duller.getStruggleRequired();
-            tg.drawString(prompt, bx, by - 4);
-            tg.setColor(new Color(60, 25, 30));
-            tg.fillRect(bx, by, barW, barH);
-            tg.setColor(new Color(90, 235, 145));
-            tg.fillRect(bx, by, (int) Math.round(barW * ratio), barH);
-            tg.setColor(new Color(230, 230, 230, 180));
-            tg.drawRect(bx, by, barW, barH);
+            boolean pulse = (System.currentTimeMillis() / 110L) % 2 == 0;
+            Color bracket = pulse ? HudTheme.OSD_DANGER : HudTheme.OSD_AMBER;
+
+            tg.setColor(HudTheme.OSD_SCRIM_DARK);
+            tg.fillRect(bx, by, boxW, boxH);
+            HudTheme.drawSideBrackets(tg, bx, by, boxW, boxH, 6, bracket);
+
+            int keyY = by + 5;
+            int cursorX = bx + 8;
+            int wSpace = HudTheme.drawKeycap(tg, "SPACE", cursorX, keyY, 15, true);
+            cursorX += wSpace + 3;
+            tg.setFont(HudTheme.OSD_TINY);
+            HudTheme.drawOsdText(tg, "/", cursorX, keyY + 11, HudTheme.OSD_MUTED);
+            cursorX += 8;
+            int wE = HudTheme.drawKeycap(tg, "E", cursorX, keyY, 15, true);
+
+            String countText = "VÙNG VẪY " + duller.getStruggleProgress() + "/" + duller.getStruggleRequired();
+            FontMetrics fm = tg.getFontMetrics();
+            int countW = fm.stringWidth(countText);
+            HudTheme.drawOsdText(tg, countText, bx + boxW - 8 - countW, keyY + 11, HudTheme.OSD_INK);
+
+            Color barColor = ratio >= 0.65 ? HudTheme.OSD_AMBER : HudTheme.OSD_DANGER;
+            HudTheme.drawSegmentedBar(tg, bx + 8, by + 24, barW, 8, ratio, barColor, HudTheme.OSD_TRACK, 8);
         } finally {
             tg.dispose();
         }
