@@ -39,7 +39,7 @@ Người chơi bị mắc kẹt trong không gian phi tuyến tính của **The 
 | :--- | :--- | :--- | :--- | :--- |
 | **Tầng 1** | **The Lobby** (Level 0) | Howler | Bóng tối & bóng ma Smiler rình rập khi mất ánh sáng | **The Fluorescent Sovereign** (320 HP) — Charge Dash, Lunge Bite, cuồng nộ dưới 50% HP.<br>**Thưởng**: *Shotgun* |
 | **Tầng 2** | **Pipe Dreams** (Level 2) | Wretch, Deathmoth, Scald-Hound, Clump | Van hơi nước (Steam Vent) phun nhiệt định kỳ & khí độc nhiễm khuẩn (Infection) | **The Boiler Cathedral** (320 HP) — Đạn axit đón đầu, vũng axit làm chậm, Boiler Surge, Acid Explosion, tách đôi thành 2 **Twin Minion** dưới 38% HP (kích hoạt Frenzy khi còn 1 con).<br>**Thưởng**: *AK-47* |
-| **Tầng 3** | **The Office** (Level 3) | Clump, thí nghiệm trong buồng chứa (Specimen Containers) | Khu thí nghiệm với buồng mẫu vật có thể tương tác/vỡ & các phòng văn phòng nhiều vật cản | **Duller** (360 HP) — Lặn vào tường chu vi, Shadow Slash, Phantom Lunge, kéo người chơi về tường bằng **Wall Snatch** (nhấn liên tục `SPACE` / `E` hoặc dùng Almond Water để thoát), lộ điểm yếu `EXPOSED` nhận ×1.30 sát thương. |
+| **Tầng 3** | **The Office** (Level 3) | Thí nghiệm trong buồng chứa (Specimen Containers) | Khu thí nghiệm với buồng mẫu vật có thể tương tác/vỡ & các phòng văn phòng nhiều vật cản | **Duller** (360 HP) — Lặn vào tường chu vi, Shadow Slash, Phantom Lunge, kéo người chơi về tường bằng **Wall Snatch** (nhấn liên tục `SPACE` / `E` hoặc dùng Almond Water để thoát), lộ điểm yếu `EXPOSED` nhận ×1.30 sát thương. |
 
 ---
 
